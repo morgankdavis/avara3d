@@ -124,7 +124,9 @@ target_include_directories(a3d_external_imgui SYSTEM INTERFACE
 		"$<BUILD_INTERFACE:${A3D_EXTERNAL_VINCLUDE_ROOT}/imgui>"
 		"$<BUILD_INTERFACE:${A3D_EXTERNAL_VINCLUDE_ROOT}/imgui/backends>")
 
-if(EMSCRIPTEN)
+if (EMSCRIPTEN)
+	target_compile_definitions(imgui PUBLIC IMGUI_IMPL_OPENGL_ES3)
+
 	target_compile_options(imgui PRIVATE
 			-Wno-deprecated-pragma
 	)
