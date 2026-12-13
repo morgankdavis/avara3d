@@ -343,7 +343,7 @@ const OGLMaterial& OGLResourceCache::ensureMaterial(Material& material) {
 
 const OGLTexture& OGLResourceCache::ensureTexture(Texture& texture, bool mipmapsRequired) {
 
-    auto result = _textureMap.try_emplace(&texture, OGLTexture {});
+    auto  result = _textureMap.try_emplace(&texture, OGLTexture {});
     auto& resource = result.first->second;
 
     const bool contentsDirty = util::bitmask::contains(texture.dirtyMask(), Texture::DirtyMask::Contents);
@@ -440,22 +440,12 @@ const OGLSampler& OGLResourceCache::ensureSampler(const Sampler& sampler) {
     glSamplerParameteri(id, GL_TEXTURE_WRAP_R, static_cast<GLint>(GLWrapModeForWrapMode(sampler.wrapR())));
 
 #ifdef A3D_GL_DESKTOP
+    if (GLAD_GL_EXT_texture_filter_anisotropic) {
+        GLfloat largest = 1.0f;
+        glGetFloatv(GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT, &largest);
 
-    #if defined(GL_EXT_texture_filter_anisotropic)
-
-    float anisotropy = sampler.maxAnisotropy();
-
-    float largest = 0.0f;
-    glGetFloatv(GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT, &largest);
-
-    if (largest > 0.0f && anisotropy > largest) {
-        anisotropy = largest;
+        glSamplerParameterf(id, GL_TEXTURE_MAX_ANISOTROPY_EXT, math::min(sampler.maxAnisotropy(), largest));
     }
-
-    glSamplerParameterf(id, GL_TEXTURE_MAX_ANISOTROPY_EXT, anisotropy);
-
-    #endif
-
 #endif
 
     const auto [it, inserted] = _samplerMap.emplace(sampler, OGLSampler {.id = id});

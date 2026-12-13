@@ -28,16 +28,16 @@ class Texture;
 /**
  * @brief Describes the surface appearance and render state of Mesh geometry.
  *
- * Ambient, diffuse, specular, and emission properties may be absent, a constant
- * Color, or a shared Texture. Copying a Material copies its values while retaining
- * shared ownership of any Texture objects referenced by its properties.
+ * Ambient, diffuse, specular, and emission properties can each hold a Color
+ * or a TextureBinding, or be empty. Copying a Material copies each binding's
+ * Sampler and optional UV mapping while sharing the referenced Texture.
  */
 class Material {
 
 public:
     // [Public Types]
 
-    /** @brief Material property contents: absent, a shared Texture, or a constant Color. */
+    /** @brief Holds a TextureBinding, a constant Color, or std::monostate for an absent property. */
     using Property = std::variant<std::monostate, TextureBinding, Color>;
 
     /** @brief Identifies one of the material's lighting properties. */

@@ -23,29 +23,25 @@ class CubeImage;
 class Image;
 
 /**
- * @brief Image or cubemap data together with the Sampler used to read it.
+ * @brief Holds a shared Image or CubeImage for use in rendering.
  *
- * Texture contents and Sampler are held with shared ownership. Copying a Texture
- * therefore shares the referenced Image or CubeImage and Sampler.
+ * Copying a Texture shares the underlying image. Each TextureBinding
+ * specifies how to sample the Texture and whether to use mesh UVs.
  */
 class Texture {
 
 public:
     // [Public Types]
 
-    /** @brief Texture contents: empty, a 2D Image, or a CubeImage. */
+    /** @brief Holds a shared Image or CubeImage, or std::monostate for an empty Texture. */
     using Contents = std::variant<std::monostate, std::shared_ptr<Image>, std::shared_ptr<CubeImage>>;
 
     // [Public Lifecycle Functions]
 
-    /** @brief Creates an empty Texture with no contents or Sampler and mapping channel 0. */
+    /** @brief Creates an empty Texture. */
     Texture();
 
-    /**
-     * @brief Creates a Texture with shared @p contents, @p sampler, and mapping channel.
-     *
-     * Omitting @p sampler creates a new default Sampler for the Texture.
-     */
+    /** @brief Creates a Texture with the supplied @p contents. */
     explicit Texture(const Contents& contents);
 
     Texture(const Texture& other);

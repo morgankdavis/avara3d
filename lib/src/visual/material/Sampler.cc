@@ -8,9 +8,9 @@
 
 #include "a3d/visual/material/Sampler.h"
 
-#include <utility>
+#include <stdexcept>
 
-using namespace std;
+#include "a3d/Math.h"
 
 namespace a3d {
 
@@ -44,17 +44,13 @@ void Sampler::magnificationFilter(FilterMode mode) {
 }
 
 float Sampler::maxAnisotropy() const {
-#ifdef A3D_GL_ES
-    return 0;
-#else
     return _maxAnisotropy;
-#endif
 }
 
 void Sampler::maxAnisotropy(float max) {
-#ifdef A3D_GL_ES
-    throw Exception("Anisotropy is not supported on this platform.");
-#endif
+    if (max < 1.0f) {
+        throw std::invalid_argument("Maximum anisotropy must be at least 1.");
+    }
 
     _maxAnisotropy = max;
 }
