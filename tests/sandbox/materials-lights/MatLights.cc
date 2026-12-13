@@ -159,7 +159,7 @@ void MatLights::inputDidUpdate(Runner&                         runner,
     }
 
     if (input->keyPressed(Key::T)) {
-        log::app::i()("T``REE:\n{}", util::string::Tree(*(scene.rootNode())));
+        log::app::i()("TREE:\n{}", util::string::Tree(*(scene.rootNode())));
     }
 
     using FilterMode = Sampler::FilterMode;
