@@ -46,7 +46,7 @@ public:
      *
      * Omitting @p sampler creates a new default Sampler for the Texture.
      */
-    explicit Texture(const Contents& contents;
+    explicit Texture(const Contents& contents);
 
     Texture(const Texture& other);
     Texture& operator=(const Texture& other);

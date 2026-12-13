@@ -48,7 +48,7 @@ unique_ptr<Scene> GeoPrim::init() {
         _window->cursorCaptured(CAPTURE_CURSOR);
 
         auto visualWorld = make_unique<VisualWorld>(*_window);
-        visualWorld->background(Background {Color::Black()});
+        visualWorld->background(Color::Black());
 
         auto scene = make_unique<Scene>(std::move(visualWorld), nullptr, Window::InputContext());
         scene->debugOptions(Scene::DebugOptions::ShowStatsOverlay);

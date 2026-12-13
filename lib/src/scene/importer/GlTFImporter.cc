@@ -44,6 +44,7 @@
 #include "a3d/visual/material/Material.h"
 #include "a3d/visual/material/Sampler.h"
 #include "a3d/visual/material/Texture.h"
+#include "a3d/visual/material/TextureBinding.h"
 
 using namespace a3d::math;
 using namespace std;
@@ -81,8 +82,7 @@ GlTFImporter::GlTFImporter(const filesystem::path& path, Scene::ImportOptions op
     _images {},
     _lights {},
     _materials {},
-    _textures {},
-    _samplers {} {
+    _textures {} {
 
     auto extension = path.extension();
     if (!(extension == ".gltf" || extension == ".glb")) {
@@ -498,14 +498,17 @@ shared_ptr<a3d::Material> GlTFImporter::materialFromGlTFPrimitive(fastgltf::Asse
             // ambient, diffuse
 
             if (auto& pbrData = material.pbrData; pbrData.baseColorTexture) {
+                const auto index = pbrData.baseColorTexture->textureIndex;
+                auto       texture = textureFromGlTFTextureIndex(asset, index);
 
-                auto baseColorTextureIndex = (*pbrData.baseColorTexture).textureIndex;
-                if (auto a3dTexture = textureFromGlTFTextureIndex(asset, baseColorTextureIndex); a3dTexture) {
-                    a3dMaterial = make_shared<a3d::Material>(monostate {}, a3dTexture, monostate {});
+                if (!texture) {
+                    auto missing = Material::MissingTextureMaterial();
+                    _materials.emplace(*materialIndex, missing);
+                    return missing;
                 }
-                else {
-                    a3dMaterial = a3d::Material::MissingTextureMaterial();
-                }
+
+                auto sampler = samplerFromGlTFTexture(asset, asset.textures[index]);
+                a3dMaterial = Material::DiffuseMaterial(TextureBinding {texture, sampler});
             }
             else {
 
@@ -520,7 +523,7 @@ shared_ptr<a3d::Material> GlTFImporter::materialFromGlTFPrimitive(fastgltf::Asse
 
             if (a3dMaterial) {
 
-                if (!material.name.empty() && a3dMaterial != Material::MissingTextureMaterial()) {
+                if (!material.name.empty()) {
                     a3dMaterial->name(string(material.name));
                 }
 
@@ -535,15 +538,10 @@ shared_ptr<a3d::Material> GlTFImporter::materialFromGlTFPrimitive(fastgltf::Asse
                     if (auto image = imageFromGlTFTexture(asset, glTFTexture)) {
 
                         auto specularImage = PhongSpecularImageFromGlTFSpecularImage(*image);
-
+                        auto texture = make_shared<Texture>(Texture::Contents {specularImage});
                         auto sampler = samplerFromGlTFTexture(asset, glTFTexture);
-                        if (!sampler) {
-                            sampler = make_shared<Sampler>();
-                        }
 
-                        auto texture = make_shared<Texture>(specularImage, sampler);
-
-                        a3dMaterial->specular(texture);
+                        a3dMaterial->specular(TextureBinding {texture, sampler});
                     }
                     else {
                         a3dMaterial->specular(Material::MissingTextureProperty());
@@ -585,12 +583,7 @@ shared_ptr<a3d::Texture> GlTFImporter::textureFromGlTFTextureIndex(fastgltf::Ass
 
         if (auto a3dImage = imageFromGlTFTexture(asset, texture); a3dImage) {
 
-            auto a3dSampler = samplerFromGlTFTexture(asset, texture);
-            if (!a3dSampler) {
-                a3dSampler = make_shared<a3d::Sampler>();
-            }
-
-            auto a3dTexture = make_shared<a3d::Texture>(a3dImage, a3dSampler);
+            auto a3dTexture = make_shared<Texture>(Texture::Contents {a3dImage});
             _textures[textureIndex] = a3dTexture;
             return a3dTexture;
         }
@@ -602,37 +595,27 @@ shared_ptr<a3d::Texture> GlTFImporter::textureFromGlTFTextureIndex(fastgltf::Ass
     return nullptr;
 }
 
-shared_ptr<a3d::Sampler> GlTFImporter::samplerFromGlTFTexture(fastgltf::Asset&   asset,
-                                                              fastgltf::Texture& texture) {
+Sampler GlTFImporter::samplerFromGlTFTexture(const fastgltf::Asset& asset, const fastgltf::Texture& texture) {
+    Sampler sampler;
 
-    if (auto samplerIndex = texture.samplerIndex) {
-
-        if (_samplers.find(*samplerIndex) == _samplers.end()) {
-
-            auto& sampler = asset.samplers[*samplerIndex];
-
-            log::d()("Importing sampler '{}'...", sampler.name);
-
-            auto a3dSampler = make_shared<a3d::Sampler>();
-
-            if (sampler.minFilter) {
-                a3dSampler->minificationFilter(Sampler::FilterMode(*sampler.minFilter));
-            }
-            if (sampler.magFilter) {
-                a3dSampler->magnificationFilter(Sampler::FilterMode(*sampler.magFilter));
-            }
-            a3dSampler->wrapS(Sampler::WrapMode(sampler.wrapS));
-            a3dSampler->wrapT(Sampler::WrapMode(sampler.wrapT));
-
-            _samplers[*samplerIndex] = a3dSampler;
-            return a3dSampler;
-        }
-        else {
-            return _samplers[*samplerIndex];
-        }
+    if (!texture.samplerIndex) {
+        return sampler;
     }
 
-    return nullptr;
+    const auto& source = asset.samplers[*texture.samplerIndex];
+
+    if (source.minFilter) {
+        sampler.minificationFilter(static_cast<Sampler::FilterMode>(*source.minFilter));
+    }
+
+    if (source.magFilter) {
+        sampler.magnificationFilter(static_cast<Sampler::FilterMode>(*source.magFilter));
+    }
+
+    sampler.wrapS(static_cast<Sampler::WrapMode>(source.wrapS));
+    sampler.wrapT(static_cast<Sampler::WrapMode>(source.wrapT));
+
+    return sampler;
 }
 
 shared_ptr<a3d::Image> GlTFImporter::imageFromGlTFTexture(fastgltf::Asset& asset, fastgltf::Texture& texture) {

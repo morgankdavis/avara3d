@@ -11,7 +11,9 @@
 #include <algorithm>
 #include <cstdlib>
 #include <cstring>
+#include <memory>
 #include <utility>
+#include <variant>
 #include <vector>
 
 #include "a3d/render/backend/opengl/gl.h" // must be before imgui_impl_opengl3.h
@@ -50,8 +52,8 @@
 #include "a3d/visual/light/PointLight.h"
 #include "a3d/visual/light/SpotLight.h"
 #include "a3d/visual/material/Material.h"
-#include "a3d/visual/material/Sampler.h"
 #include "a3d/visual/material/Texture.h"
+#include "a3d/visual/material/TextureBinding.h"
 
 #define A3D_GL_CHECK()                                                                                         \
     do {                                                                                                       \
@@ -89,7 +91,7 @@ namespace {
     enum class MaterialContentsType : unsigned {
         None = 0,
         Color = 1,
-        Sampler = 2
+        Texture = 2
     };
 
     static_assert(sizeof(vec4) == 16);
@@ -229,17 +231,6 @@ namespace {
 
     void LogGLInfo();
 
-    void SendMaterialUniforms(const Material&              material,
-                              GLSLProgram&                 program,
-                              const std::array<GLuint, 4>& glTextureHandles,
-                              OGLRenderer::GLStateCache&   state);
-
-    void SendMaterialPropertyUniforms(const Material::Property&  property,
-                                      Material::PropertyType     type,
-                                      GLuint                     glTextureHandle,
-                                      GLSLProgram&               program,
-                                      OGLRenderer::GLStateCache& state);
-
     void SendDrawUniforms(const DrawItem& item, GLSLProgram& program);
 
     void SendEnvironmentUniforms(GLuint               glEnvironmentUBO,
@@ -251,10 +242,6 @@ namespace {
     void ApplyBlendFunction(Material::BlendFunction func);
 
     GLenum GLDepthFuncFromDepthFunc(DepthFunc func);
-
-    GLenum GLFilterModeForFilterMode(Sampler::FilterMode mode);
-
-    GLenum GLWrapModeForWrapMode(Sampler::WrapMode mode);
 
 } // namespace
 
@@ -619,13 +606,25 @@ void OGLRenderer::drawBackground(const BackgroundPass& backgroundPass,
         _skyboxProgram->setUniform("backgroundUsesCubemap", false);
         _skyboxProgram->setUniform("backgroundColor", color->rgba());
     }
-    else if (get_if<shared_ptr<Texture>>(&contents)) {
+    else if (const auto* binding = std::get_if<TextureBinding>(&contents)) {
+        const auto& texture = binding->texture();
+        if (!texture || !std::holds_alternative<std::shared_ptr<CubeImage>>(texture->contents())) {
+            log::e()("Skybox requires a CubeImage.");
+            return;
+        }
+
+        const auto&    gpu = _resourceCache.ensureMaterial(*backgroundPass.material);
+        constexpr auto slot = static_cast<unsigned>(Material::PropertyType::Emission);
+        const auto&    pair = gpu.bindings[slot];
+
+        if (!pair.texture || !pair.sampler) {
+            log::e()("Failed to resolve the skybox texture or sampler.");
+            return;
+        }
 
         _skyboxProgram->setUniform("backgroundUsesCubemap", true);
-
-        // the Background setter has already validated that this Texture
-        // contains a CubeImage. bindMaterial() resolves and binds cubeSampler.
-        bindMaterial(*backgroundPass.material);
+        _skyboxProgram->bindTexture("cubeSampler", GL_TEXTURE_CUBE_MAP, GL_TEXTURE0, pair.texture, pair.sampler,
+                                    0);
     }
     else {
 
@@ -829,55 +828,58 @@ void OGLRenderer::bindPipeline(PipelineId pipelineId) {
 }
 
 void OGLRenderer::bindMaterial(const Material& material) {
-    //if (_state.material == &material) return;
     if (_state.material == &material) {
-        _resourceCache.ensureMaterial(const_cast<Material&>(material)); // will apply sampler dirties
         return;
     }
 
-    // look at the currently bound pipeline
-    const OGLPipeline& pipeline = _resourceCache.pipeline(_state.pipelineId);
-
-    // TODO: !!! THIS IS A DIRTY HACK !!!
-    GLSLProgram* program;
-    switch (pipeline.desc.shaderKind) {
-        case ShaderKind::Default:
-            program = _defaultProgram.get();
-            break;
-        case ShaderKind::Ground:
-            program = _groundProgram.get();
-            break;
-        case ShaderKind::Skybox:
-            program = _skyboxProgram.get();
-            break;
-        default:
-            _state.material = &material;
-            return;
+    const auto kind = _resourceCache.pipeline(_state.pipelineId).desc.shaderKind;
+    if (kind != ShaderKind::Default && kind != ShaderKind::Ground) {
+        return;
     }
 
-    // resolve material once (uploads textures  applies sampler states via cache)
-    const auto&           mr = _resourceCache.ensureMaterial(const_cast<Material&>(material));
-    std::array<GLuint, 4> glTextureHandles = {
-        (GLuint) mr.tex[0],
-        (GLuint) mr.tex[1],
-        (GLuint) mr.tex[2],
-        (GLuint) mr.tex[3],
+    auto&       program = programForShaderKind(kind);
+    const auto& gpu = _resourceCache.ensureMaterial(const_cast<Material&>(material));
+
+    program.setUniform("specularExponent", gpu.specularExponent);
+    program.setUniform("uvScale", gpu.uvScale);
+    program.setUniform("locksAmbientWithDiffuse", material.locksAmbientWithDiffuse());
+
+    using Type = Material::PropertyType;
+
+    const auto sendProperty = [&](Type type, const Material::Property& property, const char* contentsName,
+                                  const char* colorName, const char* samplerName) {
+        auto contents = MaterialContentsType::None;
+
+        if (const auto* color = std::get_if<Color>(&property)) {
+            contents = MaterialContentsType::Color;
+            program.setUniform(colorName, color->rgb());
+        }
+        else if (const auto* binding = std::get_if<TextureBinding>(&property)) {
+            const auto  unit = static_cast<unsigned>(type);
+            const auto& pair = gpu.bindings[unit];
+            const auto& texture = binding->texture();
+
+            if (pair.texture && pair.sampler && texture
+                && std::holds_alternative<std::shared_ptr<Image>>(texture->contents())) {
+                contents = MaterialContentsType::Texture;
+                program.bindTexture(samplerName, GL_TEXTURE_2D, GL_TEXTURE0 + unit, pair.texture, pair.sampler,
+                                    unit);
+            }
+            else {
+                contents = MaterialContentsType::Color;
+                program.setUniform(colorName, Color::Magenta().rgb());
+            }
+        }
+
+        program.setUniform(contentsName, static_cast<unsigned>(contents));
     };
 
-    //Program& program = Program::Default();
-    // OK if SendMaterialUniforms still calls prog.use() because it matches the pipeline now
-
-    // TODO: !!! THIS IS A DIRTY HACK !!!
-    if (pipeline.desc.shaderKind == ShaderKind::Default || pipeline.desc.shaderKind == ShaderKind::Ground) {
-
-        SendMaterialUniforms(material, *program, glTextureHandles, _state);
-    }
-    else if (pipeline.desc.shaderKind == ShaderKind::Skybox) {
-
-        constexpr auto emissionSlot = static_cast<size_t>(Material::PropertyType::Emission);
-        program->bindTexture("cubeSampler", GL_TEXTURE_CUBE_MAP, GL_TEXTURE0, glTextureHandles[emissionSlot],
-                             0);
-    }
+    sendProperty(Type::Ambient, material.ambient(), "ambientContentsType", "colors.ambient", "ambientSampler");
+    sendProperty(Type::Diffuse, material.diffuse(), "diffuseContentsType", "colors.diffuse", "diffuseSampler");
+    sendProperty(Type::Specular, material.specular(), "specularContentsType", "colors.specular",
+                 "specularSampler");
+    sendProperty(Type::Emission, material.emission(), "emissionContentsType", "colors.emission",
+                 "emissionSampler");
 
     _state.material = &material;
 }
@@ -1132,145 +1134,6 @@ namespace {
         log::i()("GL_VENDOR: {}", reinterpret_cast<const char*>(vendor));
         log::i()("GL_RENDERER: {}", reinterpret_cast<const char*>(renderer));
         log::i()("GL_VERSION: {}", reinterpret_cast<const char*>(version));
-    }
-
-    void SendMaterialUniforms(const Material&              material,
-                              GLSLProgram&                 program,
-                              const std::array<GLuint, 4>& glTextureHandles,
-                              OGLRenderer::GLStateCache&   state) {
-        // sends uniforms for the Material, and MaterialProperties it has
-
-        program.setUniform("specularExponent", material.specularExponent());
-        program.setUniform("uvScale", material.uvScale());
-        program.setUniform("locksAmbientWithDiffuse", material.locksAmbientWithDiffuse());
-
-        // material uniforms persist across draws -- clear unused properties to prevent
-        // state leaking between materials.
-        const auto none = static_cast<unsigned>(MaterialContentsType::None);
-        program.setUniform("ambientContentsType", none);
-        program.setUniform("diffuseContentsType", none);
-        program.setUniform("specularContentsType", none);
-        program.setUniform("emissionContentsType", none);
-
-        for (auto& [property, type] : material.properties()) {
-            if (!holds_alternative<monostate>(*property)) {
-                const int    slot = static_cast<underlying_type<Material::PropertyType>::type>(type);
-                const GLuint h = (slot >= 0) ? glTextureHandles[(size_t) slot] : 0u;
-                SendMaterialPropertyUniforms(*property, type, h, program, state);
-            }
-        }
-    }
-
-    void SendMaterialPropertyUniforms(const Material::Property&  property,
-                                      Material::PropertyType     type,
-                                      GLuint                     glTextureHandle,
-                                      GLSLProgram&               program,
-                                      OGLRenderer::GLStateCache& state) {
-        std::visit(
-            [&type, &program, &glTextureHandle](auto&& property) -> void {
-                using T = std::decay_t<decltype(property)>;
-
-                if constexpr (std::is_same_v<T, shared_ptr<Texture>>) {
-                    std::visit(
-                        [&type, &glTextureHandle, &program](auto&& contents) -> void {
-                            using T = std::decay_t<decltype(contents)>;
-
-                            if constexpr (std::is_same_v<T, shared_ptr<Image>>) {
-                                string modeUniformName;
-                                string samplerUniformName;
-                                GLenum slot;
-                                GLint  index;
-
-                                switch (type) {
-                                    case Material::PropertyType::Ambient:
-                                        modeUniformName = "ambientContentsType";
-                                        //samplerUniformName = "samplers.ambient";
-                                        samplerUniformName = "ambientSampler";
-                                        slot = GL_TEXTURE0;
-                                        index = 0;
-                                        break;
-                                    case Material::PropertyType::Diffuse:
-                                        modeUniformName = "diffuseContentsType";
-                                        //samplerUniformName = "samplers.diffuse";
-                                        samplerUniformName = "diffuseSampler";
-                                        slot = GL_TEXTURE1;
-                                        index = 1;
-                                        break;
-                                    case Material::PropertyType::Specular:
-                                        modeUniformName = "specularContentsType";
-                                        //samplerUniformName = "samplers.specular";
-                                        samplerUniformName = "specularSampler";
-                                        slot = GL_TEXTURE2;
-                                        index = 2;
-                                        break;
-                                    case Material::PropertyType::Emission:
-                                        modeUniformName = "emissionContentsType";
-                                        //samplerUniformName = "samplers.emission";
-                                        samplerUniformName = "emissionSampler";
-                                        slot = GL_TEXTURE3;
-                                        index = 3;
-                                        break;
-                                    default:
-                                        throw logic_error(std::format("Invalid MaterialPropertyType: {}",
-                                                                      util::enums::enum_name<
-                                                                          Material::PropertyType>(type)));
-                                        return;
-                                }
-
-                                program.setUniform(modeUniformName.c_str(),
-                                                   static_cast<underlying_type<MaterialContentsType>::
-                                                                   type>(MaterialContentsType::Sampler));
-                                program.bindTexture(samplerUniformName.c_str(), GL_TEXTURE_2D, slot,
-                                                    glTextureHandle, index);
-                            }
-                            else if constexpr (std::is_same_v<T, shared_ptr<CubeImage>>) {
-                                program.bindTexture("cubeSampler", GL_TEXTURE_CUBE_MAP, GL_TEXTURE0,
-                                                    glTextureHandle, 0);
-                            }
-                            else if constexpr (std::is_same_v<T, std::monostate>) {
-                                log::e()("Empty texture variant.");
-                            }
-                        },
-                        property->contents());
-                }
-                else if constexpr (std::is_same_v<T, Color>) {
-                    string modeUniformName;
-                    string colorUniformName;
-
-                    switch (type) {
-                        case Material::PropertyType::Ambient:
-                            modeUniformName = "ambientContentsType";
-                            colorUniformName = "colors.ambient";
-                            break;
-                        case Material::PropertyType::Diffuse:
-                            modeUniformName = "diffuseContentsType";
-                            colorUniformName = "colors.diffuse";
-                            break;
-                        case Material::PropertyType::Specular:
-                            modeUniformName = "specularContentsType";
-                            colorUniformName = "colors.specular";
-                            break;
-                        case Material::PropertyType::Emission:
-                            modeUniformName = "emissionContentsType";
-                            colorUniformName = "colors.emission";
-                            break;
-                        default:
-                            throw logic_error(std::format("Invalid MaterialPropertyType: {}",
-                                                          util::enums::enum_name<
-                                                              Material::PropertyType>(type)));
-                            return;
-                    }
-
-                    program.setUniform(modeUniformName.c_str(),
-                                       static_cast<underlying_type<
-                                           MaterialContentsType>::type>(MaterialContentsType::Color));
-                    program.setUniform(colorUniformName.c_str(), property.r(), property.g(), property.b());
-                }
-                else if constexpr (std::is_same_v<T, std::monostate>) {
-                    log::w()("NULL material property contents.");
-                }
-            },
-            property);
     }
 
     void SendDrawUniforms(const DrawItem& item, GLSLProgram& program) {
@@ -1533,37 +1396,6 @@ namespace {
                 return GL_NEVER;
         }
         return GL_LESS;
-    }
-
-    GLenum GLFilterModeForFilterMode(Sampler::FilterMode mode) {
-        switch (mode) {
-            case Sampler::FilterMode::Nearest:
-                return GL_NEAREST;
-            case Sampler::FilterMode::Linear:
-                return GL_LINEAR;
-            case Sampler::FilterMode::NearestMipmapNearest:
-                return GL_NEAREST_MIPMAP_NEAREST;
-            case Sampler::FilterMode::LinearMipmapNearest:
-                return GL_LINEAR_MIPMAP_NEAREST;
-            case Sampler::FilterMode::NearestMipmapLinear:
-                return GL_NEAREST_MIPMAP_LINEAR;
-            case Sampler::FilterMode::LinearMipmapLinear:
-                return GL_LINEAR_MIPMAP_LINEAR;
-        }
-    }
-
-    GLenum GLWrapModeForWrapMode(Sampler::WrapMode mode) {
-        switch (mode) {
-            case Sampler::WrapMode::ClampToEdge:
-                return GL_CLAMP_TO_EDGE;
-            //#ifdef A3D_GL_DESKTOP
-            //		case WRAP_MODE::CLAMP_TO_BORDER:		return GL_CLAMP_TO_BORDER;
-            //#endif
-            case Sampler::WrapMode::Repeat:
-                return GL_REPEAT;
-            default: /* MIRRORED_REPEAT */
-                return GL_MIRRORED_REPEAT;
-        }
     }
 
 } // namespace

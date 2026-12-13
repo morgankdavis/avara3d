@@ -343,7 +343,7 @@ const OGLMaterial& OGLResourceCache::ensureMaterial(Material& material) {
 
 const OGLTexture& OGLResourceCache::ensureTexture(Texture& texture, bool mipmapsRequired) {
 
-    auto  result = _textureMap.try_emplace(&texture, OGLTexture {});
+    auto result = _textureMap.try_emplace(&texture, OGLTexture {});
     auto& resource = result.first->second;
 
     const bool contentsDirty = util::bitmask::contains(texture.dirtyMask(), Texture::DirtyMask::Contents);
@@ -399,6 +399,8 @@ const OGLTexture& OGLResourceCache::ensureTexture(Texture& texture, bool mipmaps
         }
 
         glBindTexture(target, static_cast<GLuint>(resource.id));
+
+        log::i()("Generating mipmaps for texture {}", resource.id);
 
         glGenerateMipmap(target);
 

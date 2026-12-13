@@ -94,7 +94,7 @@ unique_ptr<Scene> RigidBody::init() {
                               .startDistance = 50.0f,
                               .endDistance = 400.0f,
                               .transitionExponent = 1.0f});
-        visualWorld->background(Background {Color::Black()});
+        visualWorld->background(Color::Black());
 
         auto physicsWorld = make_unique<PhysicsWorld>();
 

@@ -13,12 +13,15 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <variant>
 #include <vector>
 
+#include "a3d/Color.h"
+#include "a3d/Image.h"
+#include "a3d/Math.h"
 #include "a3d/scene/Scene.h"
 #include "a3d/scene/HitTestResult.h"
 #include "a3d/visual/Atmosphere.h"
-#include "a3d/visual/Background.h"
 #include "a3d/visual/Fog.h"
 #include "a3d/visual/Ground.h"
 #include "a3d/visual/Surface.h"
@@ -28,7 +31,7 @@ namespace a3d {
 
 struct FrameStats;
 
-class Color;
+class CubeImage;
 class FrameStatsHistory;
 class Material;
 class Mesh;
@@ -54,6 +57,15 @@ class VisualWorld {
 
 public:
     // [Public Types]
+
+    /** @brief A cubemap background with an independent orientation. */
+    struct Skybox {
+        std::shared_ptr<CubeImage> image;
+        math::quat                 orientation {1.0f};
+    };
+
+    /** @brief A solid color, a skybox, or a 2D image (reserved for future use). */
+    using Background = std::variant<Color, Skybox, Image>;
 
     /** @brief Rendering capabilities available through this VisualWorld. */
     struct Capabilities {
@@ -121,13 +133,9 @@ public:
     const std::optional<Background>&   background() const;
 
     /**
-     * @brief Sets or disables the Scene background.
-     *
-     * Background contents must be a Color or a Texture containing a CubeImage.
-     * A cubemap Texture must have a non-null Sampler. Its wrapping is set to
-     * ClampToEdge on all three axes.
-     *
-     * @throws std::invalid_argument if the supplied background contents are invalid.
+     * @brief Sets the Scene background. Pass std::nullopt to disable it.
+     * @throws std::invalid_argument if a Skybox has no image.
+     * @throws std::logic_error if a 2D Image is supplied.
      */
     void                               background(const std::optional<Background>& background);
 

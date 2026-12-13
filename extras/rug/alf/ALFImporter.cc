@@ -89,7 +89,7 @@ unique_ptr<Scene> ext::ALFImporter::scene(VisualWorld& visualWorld) {
             auto color = Color(node.attribute("color").as_string());
             auto color1 = Color(node.attribute("color.1").as_string());
 
-            visualWorld.background(Background {color});
+            visualWorld.background(color);
         }
         else if (tag == "GroundColor") {
             auto color = Color(node.attribute("color").as_string());

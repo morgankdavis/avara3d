@@ -8,6 +8,8 @@
 
 #include "a3d/render/RenderGatherer.h"
 
+#include <variant>
+
 #include "a3d/Color.h"
 #include "a3d/mesh/AABB.h"
 #include "a3d/mesh/Mesh.h"
@@ -66,8 +68,11 @@ GatherOutput RenderGatherer::Gather(const Scene&               scene,
     auto       visibleMeshAABB = AABB::Invalid();
 
     output.backgroundMaterial = scene.visualWorld()->backgroundMaterial();
+
     if (const auto& background = scene.visualWorld()->background()) {
-        output.backgroundOrientation = background->orientation;
+        if (const auto* skybox = std::get_if<VisualWorld::Skybox>(&*background)) {
+            output.backgroundOrientation = skybox->orientation;
+        }
     }
 
     output.ground = scene.visualWorld()->ground();

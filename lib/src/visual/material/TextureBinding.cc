@@ -17,6 +17,9 @@ using namespace std;
 
 namespace a3d {
 
+TextureBinding::TextureBinding(std::shared_ptr<Texture> texture, Sampler sampler):
+    TextureBinding(std::move(texture), std::move(sampler), UVMapping {}) {}
+
 TextureBinding::TextureBinding(shared_ptr<Texture> texture, Sampler sampler, optional<UVMapping> uvMapping):
     _texture {std::move(texture)},
     _sampler {std::move(sampler)},
@@ -52,11 +55,11 @@ void TextureBinding::sampler(Sampler sampler) {
     _sampler = std::move(sampler);
 }
 
-optional<UVMapping>& TextureBinding::uvMapping() {
+optional<TextureBinding::UVMapping>& TextureBinding::uvMapping() {
     return _uvMapping;
 }
 
-const optional<UVMapping>& TextureBinding::uvMapping() const {
+const optional<TextureBinding::UVMapping>& TextureBinding::uvMapping() const {
     return _uvMapping;
 }
 

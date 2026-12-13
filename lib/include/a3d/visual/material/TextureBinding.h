@@ -33,8 +33,11 @@ public:
     // [Public Lifecycle Functions]
 
     explicit TextureBinding(std::shared_ptr<Texture> texture,
-                            Sampler                  sampler   = {},
-                            std::optional<UVMapping> uvMapping = UVMapping {});
+                            Sampler                  sampler = {});
+
+    explicit TextureBinding(std::shared_ptr<Texture> texture,
+                            Sampler                  sampler,
+                            std::optional<UVMapping> uvMapping);
 
     // [Public Member Functions]
 

@@ -3,7 +3,7 @@
 
 const uint MATERIAL_PROPERTY_CONTENTS_TYPE_NONE = 0u;
 const uint MATERIAL_PROPERTY_CONTENTS_TYPE_COLOR = 1u;
-const uint MATERIAL_PROPERTY_CONTENTS_TYPE_SAMPLER = 2u;
+const uint MATERIAL_PROPERTY_CONTENTS_TYPE_TEXTURE = 2u;
 
 const uint MATERIAL_PROPERTY_TYPE_AMBIENT = 0u;
 const uint MATERIAL_PROPERTY_TYPE_DIFFUSE = 1u;
@@ -46,7 +46,7 @@ vec4 GetBaseColor(uint propertyType, uint propertyContentsType, vec2 texCoord) {
             switch (propertyContentsType) {
                 case MATERIAL_PROPERTY_CONTENTS_TYPE_COLOR:
                     return vec4(colors.ambient, 1.0);
-                case MATERIAL_PROPERTY_CONTENTS_TYPE_SAMPLER:
+                case MATERIAL_PROPERTY_CONTENTS_TYPE_TEXTURE:
                     return texture(ambientSampler, texCoord / uvScale);
                 default :
                     return vec4(0.0, 0.0, 0.0, 1.0);
@@ -56,7 +56,7 @@ vec4 GetBaseColor(uint propertyType, uint propertyContentsType, vec2 texCoord) {
             switch (propertyContentsType) {
                 case MATERIAL_PROPERTY_CONTENTS_TYPE_COLOR:
                     return vec4(colors.diffuse, 1.0);
-                case MATERIAL_PROPERTY_CONTENTS_TYPE_SAMPLER:
+                case MATERIAL_PROPERTY_CONTENTS_TYPE_TEXTURE:
                     return texture(diffuseSampler, texCoord / uvScale);
                 default :
                     return vec4(0.0, 0.0, 0.0, 1.0);
@@ -66,7 +66,7 @@ vec4 GetBaseColor(uint propertyType, uint propertyContentsType, vec2 texCoord) {
             switch (propertyContentsType) {
                 case MATERIAL_PROPERTY_CONTENTS_TYPE_COLOR:
                     return vec4(colors.specular, 1.0);
-                case MATERIAL_PROPERTY_CONTENTS_TYPE_SAMPLER:
+                case MATERIAL_PROPERTY_CONTENTS_TYPE_TEXTURE:
                     return texture(specularSampler, texCoord / uvScale);
                 default :
                     return vec4(0.0, 0.0, 0.0, 1.0);
@@ -76,7 +76,7 @@ vec4 GetBaseColor(uint propertyType, uint propertyContentsType, vec2 texCoord) {
             switch (propertyContentsType) {
                 case MATERIAL_PROPERTY_CONTENTS_TYPE_COLOR:
                     return vec4(colors.emission, 1.0);
-                case MATERIAL_PROPERTY_CONTENTS_TYPE_SAMPLER:
+                case MATERIAL_PROPERTY_CONTENTS_TYPE_TEXTURE:
                     return texture(emissionSampler, texCoord / uvScale);
                 default :
                     return vec4(0.0, 0.0, 0.0, 1.0);

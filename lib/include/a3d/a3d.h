@@ -76,7 +76,6 @@
 #include "a3d/util/String.h"
 #include "a3d/util/Timer.h"
 #include "a3d/visual/Atmosphere.h"
-#include "a3d/visual/Background.h"
 #include "a3d/visual/Fog.h"
 #include "a3d/visual/Ground.h"
 #include "a3d/visual/Surface.h"

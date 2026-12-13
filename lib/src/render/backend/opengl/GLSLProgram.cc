@@ -300,11 +300,14 @@ void GLSLProgram::bindTexture(const char*     name,
                               const int&      target,
                               const unsigned& slot,
                               const unsigned& textureID,
+                              const unsigned& samplerID,
                               unsigned        index) {
 
     glActiveTexture(slot);
     glBindTexture(target, textureID);
-    setUniform(name, (int) index);
+    glBindSampler(index, samplerID);
+
+    setUniform(name, static_cast<int>(index));
 }
 
 unsigned GLSLProgram::getAttributeLocation(const char* name) const {
@@ -401,7 +404,7 @@ bool GLSLProgram::compile(const string& source, ShaderType type) {
         _logString = nullopt;
         glGetShaderiv(shaderID, GL_INFO_LOG_LENGTH, &logSize);
         if (logSize > 0) {
-        // win11
+            // win11
             vector<GLchar> c_log(logSize);
             glGetShaderInfoLog(shaderID, logSize, nullptr, c_log.data());
             _logString = string(c_log.data());
