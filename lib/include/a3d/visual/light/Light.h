@@ -28,6 +28,10 @@ class SpotLight;
  * Concrete lights use the containing Node transform where spatial information
  * is required. Directional and spot lights use the Node's world-forward
  * direction; point and spot lights use its world position.
+ *
+ * Each factory returns a uniquely owned light. Include the concrete light's
+ * header or @c a3d/a3d.h when using a factory. Pass the result directly to
+ * Node::LightNode() or Node::light(), or use @c std::move for a named result.
  */
 class Light {
 
@@ -35,28 +39,28 @@ public:
     // [Public Static Member Functions]
 
     /** @brief Creates a white AmbientLight. */
-    static std::shared_ptr<AmbientLight>     Ambient();
+    static std::unique_ptr<AmbientLight>     Ambient();
 
     /** @brief Creates an AmbientLight with @p color. */
-    static std::shared_ptr<AmbientLight>     Ambient(const Color& color);
+    static std::unique_ptr<AmbientLight>     Ambient(const Color& color);
 
     /** @brief Creates a white DirectionalLight. */
-    static std::shared_ptr<DirectionalLight> Directional();
+    static std::unique_ptr<DirectionalLight> Directional();
 
     /** @brief Creates a DirectionalLight with @p color. */
-    static std::shared_ptr<DirectionalLight> Directional(const Color& color);
+    static std::unique_ptr<DirectionalLight> Directional(const Color& color);
 
     /** @brief Creates a white PointLight. */
-    static std::shared_ptr<PointLight>       Point();
+    static std::unique_ptr<PointLight>       Point();
 
     /** @brief Creates a PointLight with @p color. */
-    static std::shared_ptr<PointLight>       Point(const Color& color);
+    static std::unique_ptr<PointLight>       Point(const Color& color);
 
     /** @brief Creates a white SpotLight. */
-    static std::shared_ptr<SpotLight>        Spot();
+    static std::unique_ptr<SpotLight>        Spot();
 
     /** @brief Creates a SpotLight with @p color. */
-    static std::shared_ptr<SpotLight>        Spot(const Color& color);
+    static std::unique_ptr<SpotLight>        Spot(const Color& color);
 
 protected:
     // [Protected Lifecycle Functions]
@@ -72,9 +76,11 @@ protected:
     Light(Light&&) noexcept            = default;
     Light& operator=(Light&&) noexcept = default;
 
+public:
+    // [Public Lifecycle Functions]
+
     virtual ~Light() = 0;
 
-public:
     // [Public Member Functions]
 
     /** @brief Returns the optional light name. */

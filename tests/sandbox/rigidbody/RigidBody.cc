@@ -246,7 +246,7 @@ unique_ptr<Scene> RigidBody::init() {
         boxesLight->outerAngle(radians(25.0));
         boxesLight->attenuation(Attenuation {.quadratic = 0.035f});
         boxesLight->featheringMode(SpotLight::FeatheringMode::Soft);
-        auto boxesLightNode = Node::LightNode(boxesLight);
+        auto boxesLightNode = Node::LightNode(std::move(boxesLight));
         boxesLightNode->position({-6.4, 1.2, -2.5});
         boxesLightNode->orientation({0.0999, 0.1969, -0.0202, 0.9751});
         scene->rootNode()->addChild(boxesLightNode);
@@ -388,7 +388,7 @@ void RigidBody::inputDidUpdate(Runner&                         runner,
                 flashLight->outerAngle(radians(7.5f));
                 flashLight->featheringMode(SpotLight::FeatheringMode::Sharp);
                 flashLight->attenuation(Attenuation {.quadratic = 0.001f});
-                cameraNode->light(flashLight);
+                cameraNode->light(std::move(flashLight));
             }
         }
     }
@@ -725,7 +725,7 @@ namespace {
         physicsBody->ccdSweptSphereRadius(radius * 0.8f);
         physicsBody->ccdEnabled(true);
 
-        static auto light = Light::Point();
+        static auto light = make_shared<PointLight>();
         light->attenuation(Attenuation {.quadratic = 0.04f});
         node->light(light);
 
@@ -915,7 +915,7 @@ namespace {
 
                     auto light = Light::Point(color);
                     light->attenuation(Attenuation {.quadratic = 0.25f});
-                    node->light(light);
+                    node->light(std::move(light));
 
                     added.push_back(node);
                     parent.addChild(node);
