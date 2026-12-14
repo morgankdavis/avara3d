@@ -18,7 +18,6 @@
 #include "a3d/physics/PhysicsBody.h"
 #include "a3d/physics/shape/PhysicsShape.h"
 #include "a3d/physics/PhysicsWorld.h"
-#include "a3d/physics/backend/bullet/BulletMotionState.h"
 #include "a3d/physics/backend/bullet/BulletShapeProxy.h"
 #include "a3d/physics/backend/bullet/BulletUtilities.h"
 #include "a3d/physics/backend/bullet/BulletWorldProxy.h"
@@ -49,7 +48,7 @@ namespace {
 
 BulletBodyProxy::BulletBodyProxy(PhysicsBody& body, PhysicsBody::Type type):
     PhysicsBodyProxy {body, type},
-    _motionState {},
+    _motionState {body},
     _centerOfMassOffsetShape {},
     _btBody {},
     _ccdEnabled {false},
@@ -61,17 +60,13 @@ BulletBodyProxy::BulletBodyProxy(PhysicsBody& body, PhysicsBody::Type type):
     // make a "shell" of a body and modify its properties as they are set
     // https://pybullet.org/Bullet/phpBB3/viewtopic.php?p=43923&sid=187e552b028cd64fe2e831df414d382a#p43923
 
-//	_btMotionState = make_shared<btDefaultMotionState>(btTransform::getIdentity());
-//	_motionState = make_shared<MotionState>(body, btTransform::getIdentity());
-    _motionState = make_unique<BulletMotionState>(body);
-
     // it seems as though adding a body to the world with mass=0 forever casts it
     // as a static body. adding it, setting it to 0, the setting it to something
     // different seems to work fine, though.
     btRigidBody::btRigidBodyConstructionInfo rigidBodyInfo((/*body.type()*/ type == PhysicsBody::Type::Static
                                                                 ? 0.0f
                                                                 : 1.0f), // important!
-                                                           _motionState.get(), nullptr);
+                                                           &_motionState, nullptr);
     rigidBodyInfo.m_friction = 0.5;
     rigidBodyInfo.m_rollingFriction = 0.0;
     rigidBodyInfo.m_spinningFriction = 0.0;
@@ -509,7 +504,7 @@ void BulletBodyProxy::resting(bool resting) {
 
 void BulletBodyProxy::worldTransform(const mat4& transform) {
 
-    btTransform btTransform = _motionState->centerOfMassWorldTransform(transform);
+    btTransform btTransform = _motionState.centerOfMassWorldTransform(transform);
 
     // if (auto* ms = _btBody->getMotionState()) {
     //     ms->setWorldTransform(btTransform);
