@@ -10,13 +10,14 @@
 #define AVARA3D_MESH_PRIMITIVE_PLANE_H
 
 #include <memory>
+#include <optional>
 
 #include "a3d/mesh/MeshElement.h"
+#include "a3d/visual/material/Material.h"
 
 namespace a3d {
 
 class Mesh;
-class Material;
 
 /**
  * @brief Rectangular grid mesh element centered at the origin in the XY plane.
@@ -29,11 +30,11 @@ public:
     // [Public Static Member Functions]
 
     /** @brief Creates a Mesh containing a Plane and optional @p material. */
-    static std::shared_ptr<Mesh> Mesh(float                     width, // x
-                                      float                     height, // y
-                                      unsigned                  widthSegements = DEFAULT_SEGMENTS,
-                                      unsigned                  heightSegments = DEFAULT_SEGMENTS,
-                                      std::shared_ptr<Material> material       = nullptr);
+    static std::shared_ptr<a3d::Mesh> Mesh(float                   width, // x
+                                           float                   height, // y
+                                           unsigned                widthSegements = DEFAULT_SEGMENTS,
+                                           unsigned                heightSegments = DEFAULT_SEGMENTS,
+                                           std::optional<Material> material       = std::nullopt);
 
     // [Public Lifecycle Functions]
 

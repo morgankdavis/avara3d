@@ -20,6 +20,13 @@ struct VertexPNT {
     math::vec2 texCoord;
 };
 
+struct VertexPNT2 {
+    math::vec3 position;
+    math::vec3 normal;
+    math::vec2 texCoord0;
+    math::vec2 texCoord1;
+};
+
 struct VertexPC {
     math::vec3 position;
     math::vec3 color;

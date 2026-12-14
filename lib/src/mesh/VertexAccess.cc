@@ -44,6 +44,11 @@ math::vec3 VertexAccess::ReadVec3(const std::byte* base, uint16_t offset) {
     return {tmp[0], tmp[1], tmp[2]};
 }
 
+void VertexAccess::WriteVec2(std::byte* base, uint16_t offset, const math::vec2& vec) {
+    const float tmp[2] = {vec.x, vec.y};
+    memcpy(base + offset, tmp, sizeof(tmp));
+}
+
 void VertexAccess::WriteVec3(std::byte* base, uint16_t offset, const math::vec3& vec) {
     float tmp[3] = {vec.x, vec.y, vec.z};
     memcpy(base + offset, tmp, sizeof(tmp));

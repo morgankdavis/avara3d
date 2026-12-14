@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <variant>
 
 #include "a3d/a3d.h"
 
@@ -270,10 +271,12 @@ void App::frameDidBegin(Runner&                        runner,
     const float angle =
         BACKGROUND_START_ANGLE + static_cast<float>(_backgroundRotationTime) * BACKGROUND_ROTATION_SPEED;
 
-    if (const auto& current = visualWorld.background()) {
-        auto background = *current;
-        background.orientation = quaternion(BACKGROUND_ROTATION_AXIS, angle);
-        visualWorld.background(background);
+    if (const auto& background = visualWorld.background()) {
+        if (const auto* current = std::get_if<VisualWorld::Skybox>(&*background)) {
+            auto skybox = *current;
+            skybox.orientation = quaternion(BACKGROUND_ROTATION_AXIS, angle);
+            visualWorld.background(skybox);
+        }
     }
 
     if (_cameraNode) {
@@ -647,7 +650,9 @@ namespace {
 
         auto world = make_unique<VisualWorld>(context);
 
-        world->background(Background {make_shared<Texture>(std::move(util::fs::CubeImageAt("nebula.webp")))});
+        world->background(VisualWorld::Skybox {
+            .image = util::fs::CubeImageAt("nebula.webp"),
+        });
 
         world->surface(SphereSurface {.center = {0.0f, -5000.0f, 0.0f}, .radius = 5000.0f});
 

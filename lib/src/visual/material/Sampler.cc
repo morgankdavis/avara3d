@@ -8,74 +8,22 @@
 
 #include "a3d/visual/material/Sampler.h"
 
-#include <utility>
+#include <stdexcept>
 
-#include "a3d/IdGenerator.h"
-
-using namespace std;
+#include "a3d/Math.h"
 
 namespace a3d {
 
 // [Public Lifecycle Functions]
 
 Sampler::Sampler():
-// TODO: are these sensible?
-    _id {IdGenerator<SamplerId>::next()},
+    // TODO: are these sensible?
     _minificationFilter {FilterMode::LinearMipmapLinear},
     _magnificationFilter {FilterMode::Linear},
     _maxAnisotropy {4},
     _wrapS {WrapMode::Repeat},
     _wrapT {WrapMode::Repeat},
-    _wrapR {WrapMode::Repeat},
-    _dirtyMask {DirtyMask::All} {}
-
-Sampler::Sampler(const Sampler& other):
-    Sampler() {
-
-    *this = other;
-}
-
-Sampler& Sampler::operator=(const Sampler& other) {
-
-    if (this == &other) {
-        return *this;
-    }
-
-    _minificationFilter = other._minificationFilter;
-    _magnificationFilter = other._magnificationFilter;
-    _maxAnisotropy = other._maxAnisotropy;
-    _wrapS = other._wrapS;
-    _wrapT = other._wrapT;
-    _wrapR = other._wrapR;
-    _dirtyMask = DirtyMask::All;
-
-    return *this;
-}
-
-Sampler::Sampler(Sampler&& other):
-    Sampler() {
-
-    *this = std::move(other);
-}
-
-Sampler& Sampler::operator=(Sampler&& other) {
-
-    if (this == &other) {
-        return *this;
-    }
-
-    _minificationFilter = other._minificationFilter;
-    _magnificationFilter = other._magnificationFilter;
-    _maxAnisotropy = other._maxAnisotropy;
-    _wrapS = other._wrapS;
-    _wrapT = other._wrapT;
-    _wrapR = other._wrapR;
-    _dirtyMask = DirtyMask::All;
-
-    return *this;
-}
-
-Sampler::~Sampler() {}
+    _wrapR {WrapMode::Repeat} {}
 
 // [Public Member Functions]
 
@@ -85,8 +33,6 @@ Sampler::FilterMode Sampler::minificationFilter() const {
 
 void Sampler::minificationFilter(FilterMode mode) {
     _minificationFilter = mode;
-
-    _dirtyMask = util::bitmask::add(_dirtyMask, DirtyMask::MinificationFilter);
 }
 
 Sampler::FilterMode Sampler::magnificationFilter() const {
@@ -95,26 +41,18 @@ Sampler::FilterMode Sampler::magnificationFilter() const {
 
 void Sampler::magnificationFilter(FilterMode mode) {
     _magnificationFilter = mode;
-
-    _dirtyMask = util::bitmask::add(_dirtyMask, DirtyMask::MagnificationFilter);
 }
 
 float Sampler::maxAnisotropy() const {
-#ifdef A3D_GL_ES
-    return 0;
-#else
     return _maxAnisotropy;
-#endif
 }
 
 void Sampler::maxAnisotropy(float max) {
-#ifdef A3D_GL_ES
-    throw Exception("Anisotropy is not supported on this platform.");
-#endif
+    if (max < 1.0f) {
+        throw std::invalid_argument("Maximum anisotropy must be at least 1.");
+    }
 
     _maxAnisotropy = max;
-
-    _dirtyMask = util::bitmask::add(_dirtyMask, DirtyMask::MaxAnisotropy);
 }
 
 Sampler::WrapMode Sampler::wrapS() const {
@@ -123,8 +61,6 @@ Sampler::WrapMode Sampler::wrapS() const {
 
 void Sampler::wrapS(WrapMode mode) {
     _wrapS = mode;
-
-    _dirtyMask = util::bitmask::add(_dirtyMask, DirtyMask::WrapS);
 }
 
 Sampler::WrapMode Sampler::wrapT() const {
@@ -133,8 +69,6 @@ Sampler::WrapMode Sampler::wrapT() const {
 
 void Sampler::wrapT(WrapMode mode) {
     _wrapT = mode;
-
-    _dirtyMask = util::bitmask::add(_dirtyMask, DirtyMask::WrapT);
 }
 
 Sampler::WrapMode Sampler::wrapR() const {
@@ -143,22 +77,6 @@ Sampler::WrapMode Sampler::wrapR() const {
 
 void Sampler::wrapR(WrapMode mode) {
     _wrapR = mode;
-
-    _dirtyMask = util::bitmask::add(_dirtyMask, DirtyMask::WrapR);
-}
-
-// [Internal Member Functions]
-
-SamplerId Sampler::id() const noexcept {
-    return _id;
-}
-
-Sampler::DirtyMask Sampler::dirtyMask() const {
-    return _dirtyMask;
-}
-
-void Sampler::dirtyMask(DirtyMask mask) {
-    _dirtyMask = mask;
 }
 
 } // namespace a3d

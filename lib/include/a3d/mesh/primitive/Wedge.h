@@ -10,13 +10,14 @@
 #define AVARA3D_MESH_PRIMITIVE_WEDGE_H
 
 #include <memory>
+#include <optional>
 
 #include "a3d/mesh/MeshElement.h"
+#include "a3d/visual/material/Material.h"
 
 namespace a3d {
 
 class Mesh;
-class Material;
 
 /**
  * @brief Wedge mesh element extending along X, Y, and Z.
@@ -34,13 +35,13 @@ public:
     // slanted side faces +Y.
     // pointy end faces -X, thick end faces +X.
     /** @brief Creates a Mesh containing a Wedge and optional @p material. */
-    static std::shared_ptr<Mesh> Mesh(float                     length,
-                                      float                     width,
-                                      float                     height,
-                                      unsigned                  runSegments   = DEFAULT_RUN_SEGMENTS,
-                                      unsigned                  widthSegments = DEFAULT_WIDTH_SEGMENTS,
-                                      unsigned                  riseSegments  = DEFAULT_RISE_SEGMENTS,
-                                      std::shared_ptr<Material> material      = nullptr);
+    static std::shared_ptr<a3d::Mesh> Mesh(float                   length,
+                                           float                   width,
+                                           float                   height,
+                                           unsigned                runSegments   = DEFAULT_RUN_SEGMENTS,
+                                           unsigned                widthSegments = DEFAULT_WIDTH_SEGMENTS,
+                                           unsigned                riseSegments  = DEFAULT_RISE_SEGMENTS,
+                                           std::optional<Material> material      = std::nullopt);
 
     // [Public Lifecycle Functions]
 

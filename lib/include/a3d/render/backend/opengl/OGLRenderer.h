@@ -27,7 +27,6 @@ class GLSLProgram;
 class Mesh;
 class MeshElement;
 class Line;
-class Texture;
 
 class OGLRenderer : public Renderer {
 
@@ -50,7 +49,7 @@ public:
 
     // [Internal Static Members]
 
-    using GLGetProcAddress = void* (*) (const char* name);
+    using GLGetProcAddress = void* (*)(const char* name);
     static bool                    InitGL(GLGetProcAddress getProcAddress);
 
     // [Internal Lifecycle Functions]

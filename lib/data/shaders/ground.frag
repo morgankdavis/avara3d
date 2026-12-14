@@ -89,7 +89,8 @@ void main() {
 
     if (groundFillType == GROUND_FILL_TYPE_MATERIAL) {
 
-        vec2 texCoord = worldPosition.xz;
+        // Ground supplies only channel 0, generated from world-space XZ.
+        vec2 texCoord[2] = vec2[2](worldPosition.xz, vec2(0.0));
 
         if (Environment.defaultLightingEnabled > 0u) {
 

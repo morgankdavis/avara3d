@@ -10,13 +10,14 @@
 #define AVARA3D_MESH_PRIMITIVE_ROUNDEDBOX_H
 
 #include <memory>
+#include <optional>
 
 #include "a3d/mesh/MeshElement.h"
+#include "a3d/visual/material/Material.h"
 
 namespace a3d {
 
 class Mesh;
-class Material;
 
 /**
  * @brief Rounded box mesh element centered at the origin.
@@ -31,15 +32,15 @@ public:
     // [Public Static Member Functions]
 
     /** @brief Creates a Mesh containing a RoundedBox and optional @p material. */
-    static std::shared_ptr<Mesh> Mesh(float                     radius,
-                                      float                     length,
-                                      float                     width,
-                                      float                     height,
-                                      unsigned                  slices         = DEFAULT_SLICES,
-                                      unsigned                  lengthSegments = DEFAULT_SEGMENTS,
-                                      unsigned                  widthSegments  = DEFAULT_SEGMENTS,
-                                      unsigned                  heightSegments = DEFAULT_SEGMENTS,
-                                      std::shared_ptr<Material> material       = nullptr);
+    static std::shared_ptr<a3d::Mesh> Mesh(float                   radius,
+                                           float                   length,
+                                           float                   width,
+                                           float                   height,
+                                           unsigned                slices         = DEFAULT_SLICES,
+                                           unsigned                lengthSegments = DEFAULT_SEGMENTS,
+                                           unsigned                widthSegments  = DEFAULT_SEGMENTS,
+                                           unsigned                heightSegments = DEFAULT_SEGMENTS,
+                                           std::optional<Material> material       = std::nullopt);
 
     // [Public Lifecycle Functions]
 

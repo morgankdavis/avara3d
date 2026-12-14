@@ -66,6 +66,7 @@ public:
                                    const int&      target,
                                    const unsigned& slot,
                                    const unsigned& textureID,
+                                   const unsigned& samplerID,
                                    unsigned        index);
 
     unsigned           getAttributeLocation(const char* name) const;

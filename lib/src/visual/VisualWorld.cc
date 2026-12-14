@@ -37,6 +37,7 @@
 #include "a3d/util/Flow.h"
 #include "a3d/visual/material/Sampler.h"
 #include "a3d/visual/material/Texture.h"
+#include "a3d/visual/material/TextureBinding.h"
 #include "a3d/visual/camera/PerspectiveCamera.h"
 
 using namespace a3d::math;
@@ -83,15 +84,13 @@ namespace {
                                                  const vec3&             worldDelta,
                                                  bool                    boundingBoxOnly);
 
-    bool BackgroundContentsEqual(const Material::Property& a, const Material::Property& b);
-
 } // namespace
 
 // [Public Lifecycle Functions]
 
 VisualWorld::VisualWorld(RenderContext& context):
     _background {},
-    _backgroundMaterial {},
+    _backgroundContents {},
     _fog {},
     _atmosphere {},
     _ground {},
@@ -128,50 +127,53 @@ VisualWorld::Capabilities VisualWorld::capabilities() const {
     return capabilities;
 }
 
-const optional<Background>& VisualWorld::background() const {
+const std::optional<VisualWorld::Background>& VisualWorld::background() const {
     return _background;
 }
 
-void VisualWorld::background(const optional<Background>& background) {
-
+void VisualWorld::background(const std::optional<Background>& background) {
     if (!background) {
-        _background = {};
-        _backgroundMaterial = nullptr;
+        _background.reset();
+        _backgroundContents = std::monostate {};
         return;
     }
 
-    const auto& contents = background->contents;
+    const auto& contents = *background;
+    auto*       current = _background ? &*_background : nullptr;
 
-    if (auto texture = get_if<shared_ptr<Texture>>(&contents)) {
+    if (const auto* color = std::get_if<Color>(&contents)) {
+        const auto* currentColor = std::get_if<Color>(current);
 
-        if (!*texture) {
-            throw invalid_argument("Background texture cannot be null.");
+        if (currentColor && currentColor->rgba() == color->rgba()) {
+            return;
         }
 
-        auto cubeImage = get_if<shared_ptr<CubeImage>>(&((*texture)->contents()));
-
-        if (!cubeImage || !*cubeImage) {
-            throw invalid_argument("Background texture must contain a CubeImage.");
-        }
-
-        auto sampler = (*texture)->sampler();
-
-        if (!sampler) {
-            throw invalid_argument("Background cubemap Texture must have a Sampler.");
-        }
-
-        sampler->wrapS(Sampler::WrapMode::ClampToEdge);
-        sampler->wrapT(Sampler::WrapMode::ClampToEdge);
-        sampler->wrapR(Sampler::WrapMode::ClampToEdge);
+        _backgroundContents = *color;
     }
-    else if (!holds_alternative<Color>(contents)) {
-        throw invalid_argument("Background contents must be a Color or cubemap Texture.");
+    else if (const auto* skybox = std::get_if<Skybox>(&contents)) {
+        if (!skybox->image) {
+            throw std::invalid_argument("Skybox image cannot be null.");
+        }
+
+        auto* currentSkybox = std::get_if<Skybox>(current);
+
+        if (currentSkybox && currentSkybox->image == skybox->image) {
+            currentSkybox->orientation = skybox->orientation;
+            return;
+        }
+
+        Sampler sampler;
+        sampler.wrapS(Sampler::WrapMode::ClampToEdge);
+        sampler.wrapT(Sampler::WrapMode::ClampToEdge);
+        sampler.wrapR(Sampler::WrapMode::ClampToEdge);
+
+        _backgroundContents = TextureBinding {Texture {skybox->image}, sampler, std::nullopt};
     }
-
-    const bool contentsChanged = !_background || !BackgroundContentsEqual(_background->contents, contents);
-
-    if (contentsChanged || !_backgroundMaterial) {
-        _backgroundMaterial = Material::EmissionMaterial(contents);
+    else if (std::holds_alternative<Image>(contents)) {
+        throw std::logic_error("2D image backgrounds are not implemented.");
+    }
+    else {
+        throw std::invalid_argument("Invalid background.");
     }
 
     _background = background;
@@ -654,8 +656,8 @@ bool VisualWorld::draw(const Scene&             scene,
     return true;
 }
 
-shared_ptr<Material> VisualWorld::backgroundMaterial() {
-    return _backgroundMaterial;
+const Material::Property& VisualWorld::backgroundContents() const {
+    return _backgroundContents;
 }
 
 // [Private Member Functions]
@@ -954,25 +956,6 @@ namespace {
                     modelTransform,
                 },
         };
-    }
-
-    bool BackgroundContentsEqual(const Material::Property& a, const Material::Property& b) {
-
-        if (a.index() != b.index()) {
-            return false;
-        }
-
-        if (const auto* aTexture = get_if<shared_ptr<Texture>>(&a)) {
-            const auto* bTexture = get_if<shared_ptr<Texture>>(&b);
-            return bTexture && *aTexture == *bTexture;
-        }
-
-        if (const auto* aColor = get_if<Color>(&a)) {
-            const auto* bColor = get_if<Color>(&b);
-            return bColor && aColor->rgba() == bColor->rgba();
-        }
-
-        return holds_alternative<monostate>(a);
     }
 
 } // namespace

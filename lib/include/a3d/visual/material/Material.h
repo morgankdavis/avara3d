@@ -9,35 +9,33 @@
 #ifndef AVARA3D_VISUAL_MATERIAL_MATERIAL_H
 #define AVARA3D_VISUAL_MATERIAL_MATERIAL_H
 
-#include <climits>
-#include <memory>
+#include <array>
+#include <cstddef>
+#include <cstdint>
 #include <optional>
 #include <string>
+#include <utility>
 #include <variant>
-#include <vector>
 
 #include "a3d/Color.h"
-#include "a3d/Id.h"
-#include "a3d/util/Bitmask.h"
+#include "a3d/visual/material/TextureBinding.h"
 
 namespace a3d {
-
-class Texture;
 
 /**
  * @brief Describes the surface appearance and render state of Mesh geometry.
  *
- * Ambient, diffuse, specular, and emission properties may be absent, a constant
- * Color, or a shared Texture. Copying a Material copies its values while retaining
- * shared ownership of any Texture objects referenced by its properties.
+ * Ambient, diffuse, specular, and emission properties can each hold a Color
+ * or a TextureBinding, or be empty. Copying a Material copies its bindings
+ * and shares the underlying images.
  */
 class Material {
 
 public:
     // [Public Types]
 
-    /** @brief Material property contents: absent, a shared Texture, or a constant Color. */
-    using Property = std::variant<std::monostate, std::shared_ptr<Texture>, Color>;
+    /** @brief Holds a TextureBinding, a constant Color, or std::monostate for an absent property. */
+    using Property = std::variant<std::monostate, TextureBinding, Color>;
 
     /** @brief Identifies one of the material's lighting properties. */
     enum class PropertyType : uint8_t {
@@ -74,19 +72,14 @@ public:
 
     // [Public Static Member Functions]
 
-    /**
-     * @brief Returns the shared mutable fallback Material used for geometry without a usable material.
-     *
-     * The same Material instance is returned on each call, so modifying it changes
-     * the fallback appearance for all users of the default material.
-     */
-    static std::shared_ptr<Material> DefaultMaterial();
+    /** @brief Creates an independent Material with the engine's fallback appearance. */
+    static Material DefaultMaterial();
 
     /** @brief Creates a Material containing only the supplied diffuse @p property. */
-    static std::shared_ptr<Material> DiffuseMaterial(Property property);
+    static Material DiffuseMaterial(Property property);
 
     /** @brief Creates a Material containing only the supplied emission @p property. */
-    static std::shared_ptr<Material> EmissionMaterial(Property property);
+    static Material EmissionMaterial(Property property);
 
     // [Public Lifecycle Functions]
 
@@ -102,13 +95,13 @@ public:
              const Property& specular,
              const Property& emission);
 
-    Material(const Material& other);
-    Material& operator=(const Material& other);
+    Material(const Material&)            = default;
+    Material& operator=(const Material&) = default;
 
-    Material(Material&& other) noexcept;
-    Material& operator=(Material&& other) noexcept;
+    Material(Material&&) noexcept            = default;
+    Material& operator=(Material&&) noexcept = default;
 
-    ~Material();
+    ~Material() = default;
 
     // [Public Member Functions]
 
@@ -175,21 +168,6 @@ public:
      */
     void                              fillMode(FillMode mode);
 
-    /**
-     * @brief Returns the uniform texture-coordinate scale.
-     *
-     * Texture coordinates are divided by this value; values greater than one
-     * enlarge texture features and values below one increase repetition.
-     */
-    float                             uvScale() const;
-
-    /**
-     * @brief Sets the uniform texture-coordinate scale.
-     *
-     * @throws std::invalid_argument if @p scale is less than or equal to zero.
-     */
-    void                              uvScale(float scale);
-
     /** @brief Returns the alpha render mode. */
     AlphaMode                         alphaMode() const;
 
@@ -226,33 +204,26 @@ public:
     /** @brief Enables or disables depth-buffer writes for the material. */
     void                              depthWriteEnabled(bool enabled);
 
+    // [Internal Constants]
+
+    static constexpr std::size_t      PROPERTY_COUNT = 4;
+
     // [Internal Types]
 
-    using PropertyList = std::vector<std::pair<const Property*, PropertyType>>;
-
-    enum class DirtyMask : uint32_t {
-        None = 0,
-        All  = UINT_MAX
-    };
+    using PropertyList = std::array<std::pair<const Property*, PropertyType>, PROPERTY_COUNT>;
 
     // [Internal Static Member Functions]
 
-    static std::shared_ptr<Material> MissingTextureMaterial();
-    static Property                  MissingTextureProperty();
+    static Material MissingTextureMaterial();
+    static Property MissingTextureProperty();
 
     // [Internal Member Functions]
 
-    PropertyList                     properties() const;
-
-    MaterialId                       id() const noexcept;
-
-    DirtyMask                        dirtyMask() const;
-    void                             dirtyMask(DirtyMask mask);
+    PropertyList properties() const;
 
 private:
     // [Private Member Variables]
 
-    MaterialId                 _id;
     std::optional<std::string> _name;
     Property                   _ambient;
     Property                   _diffuse;
@@ -262,21 +233,13 @@ private:
     bool                       _locksAmbientWithDiffuse;
     bool                       _doubleSided;
     FillMode                   _fillMode;
-    float                      _uvScale;
     AlphaMode                  _alphaMode;
     float                      _alphaCutoff;
     BlendFunction              _blendFunction;
     bool                       _depthTestEnabled;
     bool                       _depthWriteEnabled;
-    DirtyMask                  _dirtyMask;
 };
 
-namespace util::bitmask {
-
-    template<>
-    struct enable_ops<Material::DirtyMask> : std::true_type {};
-
-} // namespace util::bitmask
 } // namespace a3d
 
 #endif // AVARA3D_VISUAL_MATERIAL_MATERIAL_H

@@ -8,6 +8,8 @@
 
 #include "a3d/mesh/primitive/Plane.h"
 
+#include <utility>
+
 #include <generator/generator.hpp>
 
 #include "a3d/mesh/Mesh.h"
@@ -27,10 +29,10 @@ shared_ptr<Mesh> Plane::Mesh(float                      width,
                              float                      height,
                              unsigned                   widthSegements,
                              unsigned                   heightSegments,
-                             const shared_ptr<Material> material) {
+                             optional<Material>         material) {
 
     return make_shared<a3d::Mesh>("Plane", make_unique<Plane>(width, height, widthSegements, heightSegments),
-                                  material);
+                                  std::move(material));
 }
 
 // [Public Lifecycle Functions]

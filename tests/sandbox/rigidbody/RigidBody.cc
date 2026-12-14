@@ -94,7 +94,7 @@ unique_ptr<Scene> RigidBody::init() {
                               .startDistance = 50.0f,
                               .endDistance = 400.0f,
                               .transitionExponent = 1.0f});
-        visualWorld->background(Background {Color::Black()});
+        visualWorld->background(Color::Black());
 
         auto physicsWorld = make_unique<PhysicsWorld>();
 
@@ -153,11 +153,9 @@ unique_ptr<Scene> RigidBody::init() {
         auto               planeNode = Node::NamedNode("Ground plane node");
         planeNode->mesh(Box::Mesh(PLANE_LENGTH, .1f, PLANE_WIDTH));
 
-        shared_ptr<Material> planeMaterial =
-            make_shared<Material>(monostate {}, Color::DarkGray(), Color::LightGray());
-        planeMaterial->locksAmbientWithDiffuse(true);
-        planeMaterial->uvScale(PLANE_LENGTH / 10.0);
-        planeMaterial->doubleSided(false);
+        Material planeMaterial {monostate {}, Color::DarkGray(), Color::LightGray()};
+        planeMaterial.locksAmbientWithDiffuse(true);
+        planeMaterial.doubleSided(false);
         planeNode->mesh()->addMaterial(planeMaterial);
         planeNode->position({planeNode->position().x, 0, planeNode->position().z});
 
@@ -264,7 +262,7 @@ unique_ptr<Scene> RigidBody::init() {
         //         node->name(name);
         //         node->position(position);
         //
-        //         auto material = make_shared<Material>(monostate {}, monostate {}, monostate {}, color);
+        //         auto material = Material::EmissionMaterial(color);
         //         node->mesh()->addMaterial(material);
         //
         //         auto body = make_unique<PhysicsBody>(PhysicsBody::Type::Kinematic, contactTestShape);
@@ -705,8 +703,8 @@ namespace {
     void ShootSlurm(Scene& scene, const vec3& location, const vec3& direction) {
 
         static auto mesh = util::fs::MeshAt("slurm/slurm.gltf");
-        mesh->materials()[0]->emission(mesh->materials()[0]->diffuse());
-        mesh->materials()[1]->emission(mesh->materials()[1]->diffuse());
+        mesh->materials()[0].emission(mesh->materials()[0].diffuse());
+        mesh->materials()[1].emission(mesh->materials()[1].diffuse());
 
         auto node = Node::MeshNode(mesh);
         node->name("Slurm");
@@ -786,7 +784,7 @@ namespace {
         auto ringVisualNode = Node::MeshNode(torusMesh);
 
         auto colorProperty = Color::LightGray();
-        auto colorMaterial = make_shared<Material>(monostate {}, colorProperty, monostate {});
+        auto colorMaterial = Material::DiffuseMaterial(colorProperty);
         torusMesh->addMaterial(colorMaterial);
 
         auto body = make_unique<PhysicsBody>(PhysicsBody::Type::Dynamic, shape);
@@ -839,15 +837,13 @@ namespace {
                                       make_move_iterator(elements.end()));
         }
 
-        auto decomposedTeapotMaterials = vector<shared_ptr<Material>>();
+        auto decomposedTeapotMaterials = vector<Material>();
         decomposedTeapotMaterials.reserve(decomposedElements.size());
         for (int m = 0; m < decomposedElements.size(); ++m) {
-            auto randomColorProperty = Color::Random();
-            decomposedTeapotMaterials.push_back(make_shared<Material>(monostate {}, monostate {}, monostate {},
-                                                                      randomColorProperty));
+            decomposedTeapotMaterials.push_back(Material::EmissionMaterial(Color::Random()));
         }
 
-        auto hacdTeapotMesh = make_shared<Mesh>(decomposedElements, decomposedTeapotMaterials);
+        auto hacdTeapotMesh = make_shared<Mesh>(decomposedElements, std::move(decomposedTeapotMaterials));
         auto decomposedTeapotNode = Node::MeshNode(hacdTeapotMesh);
         decomposedTeapotNode->name("A Goddamn Teapot.");
         decomposedTeapotNode->scale(decomposedTeapotNode->scale() * 20.0f);
@@ -891,7 +887,7 @@ namespace {
 
                     auto mesh = Box::Mesh(boxSize.x, boxSize.y, boxSize.z);
                     auto color = Color::Random();
-                    auto material = make_shared<Material>(color, color, color);
+                    Material material {color, color, color};
                     // auto material = Material::EmissionMaterial(color);
                     mesh->addMaterial(material);
 
@@ -967,7 +963,7 @@ namespace {
         auto physicsBody = make_unique<PhysicsBody>(PhysicsBody::Type::Dynamic, physicsShape);
         node->mesh(mesh);
         static auto materialProperty = Color::Yellow();
-        static auto material = make_shared<Material>(monostate {}, materialProperty, monostate {});
+        static auto material = Material::DiffuseMaterial(materialProperty);
         node->mesh()->addMaterial(material);
         node->physicsBody(std::move(physicsBody));
         node->position({0, 15, 0});
@@ -978,7 +974,7 @@ namespace {
 
         auto sphereMesh = Sphere::Mesh(.25, 8);
 
-        auto colorMaterial = make_shared<Material>(monostate {}, color, monostate {});
+        auto colorMaterial = Material::DiffuseMaterial(color);
 
         sphereMesh->addMaterial(colorMaterial);
 
@@ -1246,7 +1242,7 @@ namespace {
         auto ringVisualNode = Node::MeshNode(torusMesh);
 
         auto colorProperty = Color::LightGray();
-        auto colorMaterial = make_shared<Material>(monostate {}, colorProperty, monostate {});
+        auto colorMaterial = Material::DiffuseMaterial(colorProperty);
         torusMesh->addMaterial(colorMaterial);
 
         auto body = make_unique<PhysicsBody>(PhysicsBody::Type::Dynamic, shape);

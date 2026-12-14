@@ -8,6 +8,8 @@
 
 #include "a3d/mesh/primitive/Spring.h"
 
+#include <utility>
+
 #include <generator/generator.hpp>
 
 #include "a3d/mesh/Mesh.h"
@@ -28,11 +30,11 @@ shared_ptr<Mesh> Spring::Mesh(float                      minorRadius,
                               float                      length,
                               unsigned                   slices,
                               unsigned                   segments,
-                              const shared_ptr<Material> material) {
+                              optional<Material>         material) {
 
     return make_shared<a3d::Mesh>("Spring",
                                   make_unique<Spring>(minorRadius, majorRadius, length, slices, segments),
-                                  material);
+                                  std::move(material));
 }
 
 // [Public Lifecycle Functions]

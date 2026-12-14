@@ -10,19 +10,23 @@
 #define AVARA3D_RENDER_BACKEND_OPENGL_OGLRESOURCECACHE_H
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <unordered_map>
 #include <vector>
 
 #include "a3d/render/PipelineDesc.h"
 #include "a3d/render/backend/opengl/GLTypes.h"
+#include "a3d/visual/material/Material.h"
+#include "a3d/visual/material/Sampler.h"
+#include "a3d/visual/material/Texture.h"
 
 namespace a3d {
 
-class Material;
 class MeshElement;
 class OGLMemoryTracker;
-class Texture;
+class TextureBinding;
 
 // [Internal Types]
 
@@ -41,16 +45,27 @@ struct OGLMeshElement {
     VertexLayout vertexLayoutKey = VertexLayout::None;
 };
 
-static constexpr size_t NUM_MATERIAL_PROPERTY_SLOTS = 4;
-
-struct OGLMaterial {
-    std::array<gl::uint_t, NUM_MATERIAL_PROPERTY_SLOTS> tex              = {};
-    float                                               specularExponent = 75.0f;
-    float                                               uvScale          = 1.0f;
+struct OGLTexture {
+    gl::uint_t id               = 0;
+    bool       mipmapsGenerated = false;
 };
 
-struct OGLTexture {
+struct OGLSampler {
     gl::uint_t id = 0;
+};
+
+struct OGLTextureBinding {
+    gl::uint_t texture = 0;
+    gl::uint_t sampler = 0;
+};
+
+struct OGLMaterial {
+    std::array<OGLTextureBinding, Material::PROPERTY_COUNT> bindings {};
+    float                                                   specularExponent = 64.0f;
+};
+
+struct SamplerHash {
+    std::size_t operator()(const Sampler& sampler) const noexcept;
 };
 
 class OGLResourceCache {
@@ -73,18 +88,32 @@ public:
     PipelineId            ensurePipeline(const PipelineDesc& desc, gl::uint_t program);
     const OGLPipeline&    pipeline(PipelineId pipelineId) const;
     const OGLMeshElement& ensureMeshElement(MeshElement& element);
-    const OGLMaterial&    ensureMaterial(Material& material);
-    const OGLTexture&     ensureTexture(Texture& texture);
+    OGLMaterial           resolveMaterial(const Material& material);
+    OGLTextureBinding     resolveTextureBinding(const TextureBinding& binding);
+    OGLTexture            ensureTexture(const Texture& texture, bool mipmapsRequired = false);
+    void                  releaseExpiredTextures();
+    const OGLSampler&     ensureSampler(const Sampler& sampler);
 
 private:
+    // [Private Types]
+
+    struct CachedTexture {
+        std::weak_ptr<const void> image;
+        OGLTexture                resource;
+    };
+
+    // [Private Member Functions]
+
+    void                                                           releaseTexture(OGLTexture& resource);
+
     // [Private Member Variables]
 
     OGLMemoryTracker&                                              _memoryTracker;
     std::unordered_map<PipelineDesc, PipelineId, PipelineDescHash> _pipelineMap;
     std::vector<OGLPipeline>                                       _pipelineList;
     std::unordered_map<MeshElement*, OGLMeshElement>               _meshElementMap;
-    std::unordered_map<Material*, OGLMaterial>                     _materialMap;
-    std::unordered_map<Texture*, OGLTexture>                       _textureMap;
+    std::unordered_map<const void*, CachedTexture>                 _textureMap;
+    std::unordered_map<Sampler, OGLSampler, SamplerHash>           _samplerMap;
 };
 
 } // namespace a3d

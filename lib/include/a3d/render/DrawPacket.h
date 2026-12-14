@@ -15,10 +15,10 @@
 #include "a3d/mesh/Line.h"
 #include "a3d/render/PipelineDesc.h"
 #include "a3d/visual/Ground.h"
+#include "a3d/visual/material/Material.h"
 
 namespace a3d {
 
-class Material;
 class MeshElement;
 class Node;
 
@@ -27,7 +27,7 @@ class Node;
 struct BackgroundPass {
     PipelineId                pipelineId  = INVALID_PIPELINE_ID;
     PipelineDesc              desc        = {};
-    std::shared_ptr<Material> material    = nullptr; // gross
+    Material::Property        contents    = {};
     math::quat                orientation = math::quat(1.0f);
 };
 
@@ -50,7 +50,7 @@ struct DrawItem {
     PipelineDesc desc         = {};
     uint32_t     elementIndex = 0;
     MeshElement* element      = nullptr;
-    Material*    material     = nullptr;
+    const Material* material  = nullptr;
     math::vec4   tint         = math::vec4(0.0f); // RGB color, a blend strength
     math::mat4   model        = math::mat4(1.0);
     float        depth        = 0.0f;

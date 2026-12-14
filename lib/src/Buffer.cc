@@ -109,7 +109,11 @@ Buffer& Buffer::operator=(Buffer&& other) noexcept {
 
 // [Public Member Functions]
 
-byte* Buffer::data() const {
+byte* Buffer::data() {
+    return _data.get();
+}
+
+const byte* Buffer::data() const {
     return _data.get();
 }
 
@@ -117,8 +121,12 @@ size_t Buffer::size() const {
     return _size;
 }
 
-byte* Buffer::operator*() const {
-    return _data.get();
+byte* Buffer::operator*() {
+    return data();
+}
+
+const byte* Buffer::operator*() const {
+    return data();
 }
 
 byte Buffer::operator[](size_t idx) const {

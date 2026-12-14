@@ -49,7 +49,7 @@ unique_ptr<Scene> Scratch::init() {
 
         auto visualWorld = make_unique<VisualWorld>(*_window);
 
-        visualWorld->background(Background {Color(u8vec3 {109, 136, 164})});
+        visualWorld->background(Color(u8vec3 {109, 136, 164}));
 
         visualWorld->defaultLightingEnabled(true);
 

@@ -17,6 +17,7 @@
 #include <fastgltf/types.hpp>
 
 #include "a3d/scene/Scene.h"
+#include "a3d/visual/material/Material.h"
 
 namespace a3d {
 
@@ -24,12 +25,10 @@ class Camera;
 class Color;
 class Image;
 class Light;
-class Material;
 class Mesh;
 class MeshElement;
 class Node;
 class Sampler;
-class Texture;
 
 class GlTFImporter {
 
@@ -56,28 +55,26 @@ private:
     std::shared_ptr<Mesh>        meshFromGlTFMeshIndex(fastgltf::Asset& asset, std::size_t meshIndex);
     std::unique_ptr<MeshElement> meshElementFromGlTFPrimitive(fastgltf::Asset&     asset,
                                                               fastgltf::Primitive& primitive);
-    std::shared_ptr<Material> materialFromGlTFPrimitive(fastgltf::Asset& asset, fastgltf::Primitive& primitive);
-    std::shared_ptr<Texture>  textureFromGlTFTextureIndex(fastgltf::Asset& asset, std::size_t textureIndex);
+    Material                     materialFromGlTFPrimitive(fastgltf::Asset&     asset,
+                                                           fastgltf::Primitive& primitive);
 
-    std::shared_ptr<Sampler>  samplerFromGlTFTexture(fastgltf::Asset& asset, fastgltf::Texture& texture);
-    std::shared_ptr<Image>    imageFromGlTFTexture(fastgltf::Asset& asset, fastgltf::Texture& texture);
-    std::shared_ptr<Light>    lightFromGlTFNode(fastgltf::Asset& asset, fastgltf::Node& node);
-    std::shared_ptr<Camera>   cameraFromGlTFNode(fastgltf::Asset& asset, fastgltf::Node& node);
+    Sampler samplerFromGlTFTexture(const fastgltf::Asset& asset, const fastgltf::Texture& texture);
+    std::shared_ptr<const Image> imageFromGlTFTexture(fastgltf::Asset& asset, fastgltf::Texture& texture);
+    std::shared_ptr<Light>       lightFromGlTFNode(fastgltf::Asset& asset, fastgltf::Node& node);
+    std::shared_ptr<Camera>      cameraFromGlTFNode(fastgltf::Asset& asset, fastgltf::Node& node);
 
     // [Private Member Variables]
 
-    bool                      _parsed;
-    fastgltf::Asset           _asset;
-    std::unique_ptr<Scene>    _scene;
-    std::filesystem::path     _path;
-    Scene::ImportOptions      _options;
-    std::map<std::size_t, std::shared_ptr<Camera>>   _cameras;
-    std::map<std::size_t, std::shared_ptr<Mesh>>     _meshes;
-    std::map<std::size_t, std::shared_ptr<Image>>    _images;
-    std::map<std::size_t, std::shared_ptr<Light>>    _lights;
-    std::map<std::size_t, std::shared_ptr<Material>> _materials;
-    std::map<std::size_t, std::shared_ptr<Texture>>  _textures;
-    std::map<std::size_t, std::shared_ptr<Sampler>>  _samplers;
+    bool                         _parsed;
+    fastgltf::Asset              _asset;
+    std::unique_ptr<Scene>       _scene;
+    std::filesystem::path        _path;
+    Scene::ImportOptions         _options;
+    std::map<std::size_t, std::shared_ptr<Camera>>      _cameras;
+    std::map<std::size_t, std::shared_ptr<Mesh>>        _meshes;
+    std::map<std::size_t, std::shared_ptr<const Image>> _images;
+    std::map<std::size_t, std::shared_ptr<Light>>       _lights;
+    std::map<std::size_t, Material>                     _materials;
 };
 
 } // namespace a3d

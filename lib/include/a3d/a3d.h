@@ -76,7 +76,6 @@
 #include "a3d/util/String.h"
 #include "a3d/util/Timer.h"
 #include "a3d/visual/Atmosphere.h"
-#include "a3d/visual/Background.h"
 #include "a3d/visual/Fog.h"
 #include "a3d/visual/Ground.h"
 #include "a3d/visual/Surface.h"
@@ -93,5 +92,6 @@
 #include "a3d/visual/material/Material.h"
 #include "a3d/visual/material/Sampler.h"
 #include "a3d/visual/material/Texture.h"
+#include "a3d/visual/material/TextureBinding.h"
 
 #endif // AVARA3D_A3D_H

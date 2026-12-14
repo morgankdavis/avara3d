@@ -13,7 +13,7 @@ const float ALPHA_REJECTION_THRESHOLD = 0.5;
 in vec3 frag_vertPos_world;
 in vec3 frag_vertPos_eye;
 in vec3 frag_vertNorm_eye;
-in vec2 frag_texCoord;
+in vec2 frag_texCoord[2];
 
 uniform vec4   tint;
 

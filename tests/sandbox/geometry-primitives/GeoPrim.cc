@@ -48,7 +48,7 @@ unique_ptr<Scene> GeoPrim::init() {
         _window->cursorCaptured(CAPTURE_CURSOR);
 
         auto visualWorld = make_unique<VisualWorld>(*_window);
-        visualWorld->background(Background {Color::Black()});
+        visualWorld->background(Color::Black());
 
         auto scene = make_unique<Scene>(std::move(visualWorld), nullptr, Window::InputContext());
         scene->debugOptions(Scene::DebugOptions::ShowStatsOverlay);
@@ -60,7 +60,7 @@ unique_ptr<Scene> GeoPrim::init() {
         auto pointLight = make_shared<PointLight>(Color::LightGray());
         auto pointLightNode = Node::LightNode(pointLight);
         pointLightNode->position({0, 0, 4.5});
-        auto lightMaterial = make_shared<Material>(monostate {}, monostate {}, monostate {}, Color::White());
+        auto lightMaterial = Material::EmissionMaterial(Color::White());
         auto sphere = Sphere::Mesh(0.25f, 12, lightMaterial);
         pointLightNode->mesh(sphere);
         auto pointLightPivotNode = Node::NamedNode("point light pivot");

@@ -9,17 +9,19 @@
 #ifndef AVARA3D_VISUAL_MATERIAL_SAMPLER_H
 #define AVARA3D_VISUAL_MATERIAL_SAMPLER_H
 
-#include <climits>
-
-#include "a3d/Id.h"
-#include "a3d/util/Bitmask.h"
+#include <cstdint>
 
 namespace a3d {
 
 class Color;
 class Image;
 
-/** @brief Describes filtering, anisotropy, and coordinate wrapping for a Texture. */
+/**
+ * @brief Describes texture filtering, anisotropy, and coordinate wrapping.
+ *
+ * Each TextureBinding stores its own Sampler value. Bindings can share
+ * an image while using different sampling settings.
+ */
 class Sampler {
 
 public:
@@ -49,26 +51,34 @@ public:
     /** @brief Creates a Sampler with default filtering, anisotropy, and wrapping state. */
     Sampler();
 
-    Sampler(const Sampler& other);
-    Sampler& operator=(const Sampler& other);
+    Sampler(const Sampler&)            = default;
+    Sampler& operator=(const Sampler&) = default;
 
-    Sampler(Sampler&& other);
-    Sampler& operator=(Sampler&& other);
+    Sampler(Sampler&&) noexcept            = default;
+    Sampler& operator=(Sampler&&) noexcept = default;
 
-    ~Sampler();
+    ~Sampler() = default;
+
+    /** @brief Returns whether all sampling settings match those of @p other. */
+    bool       operator==(const Sampler& other) const = default;
 
     // [Public Member Functions]
 
     /** @brief Returns the texture minification filter. */
     FilterMode minificationFilter() const;
 
-    /** @brief Sets the texture minification filter. */
+    /**
+     * @brief Sets the texture minification filter.
+     *
+     * The renderer generates mipmaps the first time a binding requires them
+     * for the current texture contents.
+     */
     void       minificationFilter(FilterMode mode);
 
     /** @brief Returns the texture magnification filter. */
     FilterMode magnificationFilter() const;
 
-    /** @brief Sets the magnification filter; magnification supports Nearest or Linear filtering. */
+    /** @brief Sets the magnification filter to FilterMode::Nearest or FilterMode::Linear. */
     void       magnificationFilter(FilterMode mode);
 
     /** @brief Returns the requested maximum anisotropy. */
@@ -77,7 +87,10 @@ public:
     /**
      * @brief Sets the requested maximum anisotropy.
      *
-     * The renderer may clamp the request to the active rendering API's supported maximum.
+     * The renderer limits anisotropy to the device maximum. Backends that
+     * do not support anisotropic filtering ignore this setting.
+     *
+     * @throws std::invalid_argument if @p max is less than 1.0f.
      */
     void       maxAnisotropy(float max);
 
@@ -99,46 +112,17 @@ public:
     /** @brief Sets the R-coordinate wrap mode used by cubemap sampling. */
     void       wrapR(WrapMode mode);
 
-    // [Internal Types]
-
-    enum class DirtyMask : uint32_t {
-        None                = 0,
-        MinificationFilter  = 1 << 0,
-        MagnificationFilter = 1 << 1,
-        MaxAnisotropy       = 1 << 2,
-        WrapS               = 1 << 3,
-        WrapT               = 1 << 4,
-        WrapR               = 1 << 5,
-        All                 = UINT_MAX
-    };
-
-    // [Internal Member Functions]
-
-    SamplerId id() const noexcept;
-
-    DirtyMask dirtyMask() const;
-    void      dirtyMask(DirtyMask mask);
-
 private:
     // [Private Member Variables]
 
-    SamplerId  _id;
     FilterMode _minificationFilter;
     FilterMode _magnificationFilter;
     float      _maxAnisotropy;
     WrapMode   _wrapS;
     WrapMode   _wrapT;
     WrapMode   _wrapR;
-
-    DirtyMask  _dirtyMask;
 };
 
-namespace util::bitmask {
-
-    template<>
-    struct enable_ops<Sampler::DirtyMask> : std::true_type {};
-
-} // namespace util::bitmask
 } // namespace a3d
 
 #endif // AVARA3D_VISUAL_MATERIAL_SAMPLER_H

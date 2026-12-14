@@ -9,9 +9,11 @@
 #include "a3d/scene/importer/GlTFImporter.h"
 
 #include <algorithm>
+#include <cstdint>
 #include <filesystem>
 #include <format>
 #include <stdexcept>
+#include <string_view>
 #include <utility>
 #include <variant>
 
@@ -21,15 +23,18 @@
 #include <fastgltf/types.hpp>
 #include <fastgltf/util.hpp>
 
+#include "a3d/Assert.h"
 #include "a3d/Buffer.h"
 #include "a3d/Color.h"
 #include "a3d/Image.h"
+#include "a3d/Math.h"
 #include "a3d/log/Log.h"
 #include "a3d/mesh/Mesh.h"
 #include "a3d/mesh/IndexFormats.h"
 #include "a3d/mesh/MeshElement.h"
 #include "a3d/mesh/PrimitiveTopology.h"
-#include "a3d/mesh/VertexFormats.h"
+#include "a3d/mesh/VertexAccess.h"
+#include "a3d/mesh/VertexLayoutDesc.h"
 #include "a3d/scene/Node.h"
 #include "a3d/scene/Scene.h"
 #include "a3d/util/Chrono.h"
@@ -44,6 +49,7 @@
 #include "a3d/visual/material/Material.h"
 #include "a3d/visual/material/Sampler.h"
 #include "a3d/visual/material/Texture.h"
+#include "a3d/visual/material/TextureBinding.h"
 
 using namespace a3d::math;
 using namespace std;
@@ -53,18 +59,21 @@ namespace {
 
     // [Private Non-Member Prototypes]
 
-    fastgltf::Options      GlTFOptionsFromImportOptions(Scene::ImportOptions options);
-    std::span<const byte>  BytesFromDataSource(const fastgltf::DataSource& src);
-    std::span<const byte>  BytesFromBufferView(const fastgltf::Asset& asset, size_t bufferViewIndex);
-    mat4                   TransformFromGlTFNode(fastgltf::Node& node);
-    Color                  ColorFromGlTFColorArray(const fastgltf::math::nvec3& v);
-    Color                  ColorFromGlTFColorArray(const fastgltf::math::nvec4& v);
-    float                  PhongExponentFromGlTFRoughness(float roughness);
-    Color                  PhongSpecularFromGlTFMaterial(const fastgltf::Material& material);
-    std::shared_ptr<Image> PhongSpecularImageFromGlTFSpecularImage(const Image& image);
-    void                   ReadIndicesU32(const fastgltf::Asset&    asset,
-                                          const fastgltf::Accessor& idxAccessor,
-                                          vector<uint32_t>&         out);
+    fastgltf::Options       GlTFOptionsFromImportOptions(Scene::ImportOptions options);
+    std::span<const byte>   BytesFromDataSource(const fastgltf::DataSource& src);
+    std::span<const byte>   BytesFromBufferView(const fastgltf::Asset& asset, size_t bufferViewIndex);
+    mat4                    TransformFromGlTFNode(fastgltf::Node& node);
+    Color                   ColorFromGlTFColorArray(const fastgltf::math::nvec3& v);
+    Color                   ColorFromGlTFColorArray(const fastgltf::math::nvec4& v);
+    float                   PhongExponentFromGlTFRoughness(float roughness);
+    Color                   PhongSpecularFromGlTFMaterial(const fastgltf::Material& material);
+    shared_ptr<const Image> PhongSpecularImageFromGlTFSpecularImage(const Image& image);
+    Material::Property      TexturePropertyFromGlTF(const fastgltf::TextureInfo& info,
+                                                    const Texture&               texture,
+                                                    const Sampler&               sampler);
+    void                    ReadIndicesU32(const fastgltf::Asset&    asset,
+                                           const fastgltf::Accessor& idxAccessor,
+                                           vector<uint32_t>&         out);
 
 } // namespace
 
@@ -80,9 +89,7 @@ GlTFImporter::GlTFImporter(const filesystem::path& path, Scene::ImportOptions op
     _meshes {},
     _images {},
     _lights {},
-    _materials {},
-    _textures {},
-    _samplers {} {
+    _materials {} {
 
     auto extension = path.extension();
     if (!(extension == ".gltf" || extension == ".glb")) {
@@ -266,7 +273,8 @@ shared_ptr<a3d::Mesh> GlTFImporter::meshFromGlTFMeshIndex(fastgltf::Asset& asset
         log::d()("Importing mesh '{}'...", mesh.name);
 
         auto elements = vector<unique_ptr<MeshElement>>();
-        auto materials = vector<shared_ptr<Material>>();
+        auto materials = vector<Material>();
+        materials.reserve(mesh.primitives.size());
 
         for (auto& primitive : mesh.primitives) {
 
@@ -280,15 +288,11 @@ shared_ptr<a3d::Mesh> GlTFImporter::meshFromGlTFMeshIndex(fastgltf::Asset& asset
                                 ? materialFromGlTFPrimitive(asset, primitive)
                                 : Material::DefaultMaterial();
 
-            if (!material) {
-                material = Material::DefaultMaterial();
-            }
-
             elements.push_back(std::move(element));
-            materials.push_back(material);
+            materials.push_back(std::move(material));
         }
 
-        auto a3dMesh = make_shared<a3d::Mesh>(string(mesh.name), elements, materials);
+        auto a3dMesh = make_shared<a3d::Mesh>(string(mesh.name), elements, std::move(materials));
         _meshes[meshIndex] = a3dMesh;
         return a3dMesh;
     }
@@ -307,89 +311,115 @@ unique_ptr<a3d::MeshElement> GlTFImporter::meshElementFromGlTFPrimitive(fastgltf
         return nullptr;
     }
 
-    auto posAttr = primitive.findAttribute("POSITION");
-    if (!posAttr) {
-        log::e()("Primitive has no POSITION attribute.");
-        return nullptr;
-    }
-
-    const size_t posAccessorIndex = posAttr->accessorIndex;
-    const auto&  posAccessor = asset.accessors[posAccessorIndex];
-
-    const size_t vertexCount = posAccessor.count;
-    if (vertexCount == 0) {
-        log::w()("Primitive has 0 vertices.");
-        return nullptr;
-    }
-
-    auto to_vec3 = [](const fastgltf::math::fvec3& v) -> a3d::math::vec3 {
-        return {v[0], v[1], v[2]};
+    const auto accessorFor = [&](std::string_view name) -> const Accessor* {
+        const auto attr = primitive.findAttribute(name);
+        if (attr == primitive.attributes.end()) {
+            return nullptr;
+        }
+        if (attr->accessorIndex >= asset.accessors.size()) {
+            log::w()("Invalid accessor index {} for {}.", attr->accessorIndex, name);
+            return nullptr;
+        }
+        return &asset.accessors[attr->accessorIndex];
     };
 
-    vector<VertexPNT> verts(vertexCount);
-
-    // positions
-    iterateAccessorWithIndex<fastgltf::math::fvec3>(asset, posAccessor, [&](fastgltf::math::fvec3 v, size_t i) {
-        if (i < verts.size()) {
-            verts[i].position = to_vec3(v);
-        }
-    });
-
-    // normals
-    if (auto nAttr = primitive.findAttribute("NORMAL"); nAttr) {
-        const auto& nAccessor = asset.accessors[nAttr->accessorIndex];
-        iterateAccessorWithIndex<fastgltf::math::fvec3>(asset, nAccessor,
-                                                        [&](fastgltf::math::fvec3 n, size_t i) {
-                                                            if (i < verts.size()) {
-                                                                verts[i].normal = to_vec3(n);
-                                                            }
-                                                        });
+    const auto* positions = accessorFor("POSITION");
+    if (!positions || positions->type != AccessorType::Vec3 || positions->count == 0) {
+        log::w()("Skipping primitive without a usable POSITION attribute.");
+        return nullptr;
     }
 
-    // texcoords
-    if (auto uvAttr = primitive.findAttribute("TEXCOORD_0"); uvAttr) {
-        const auto& uvAccessor = asset.accessors[uvAttr->accessorIndex];
-
-        using fastgltf::AccessorType;
-        using fastgltf::math::fvec2;
-        using fastgltf::math::fvec3;
-        using fastgltf::math::fvec4;
-
-        switch (uvAccessor.type) {
-            case AccessorType::Vec2: {
-                iterateAccessorWithIndex<fvec2>(asset, uvAccessor, [&](fvec2 uv, size_t i) {
-                    if (i < verts.size()) {
-                        verts[i].texCoord = {uv[0], uv[1]};
-                    }
-                });
-                break;
-            }
-            case AccessorType::Vec3: {
-                // non-compliant glTF...
-                log::w()("TEXCOORD_0 is VEC3; truncating to (u,v).");
-                iterateAccessorWithIndex<fvec3>(asset, uvAccessor, [&](fvec3 uvw, size_t i) {
-                    if (i < verts.size()) {
-                        verts[i].texCoord = {uvw[0], uvw[1]};
-                    }
-                });
-                break;
-            }
-            case AccessorType::Vec4: {
-                // non-compliant glTF...
-                log::w()("TEXCOORD_0 is VEC4; truncating to (u,v).");
-                iterateAccessorWithIndex<fvec4>(asset, uvAccessor, [&](fvec4 uvzw, size_t i) {
-                    if (i < verts.size()) {
-                        verts[i].texCoord = {uvzw[0], uvzw[1]};
-                    }
-                });
-                break;
-            }
-            default: {
-                log::w()("TEXCOORD_0 has unexpected accessor.type={} (expected VEC2). Skipping UVs.",
-                         util::enums::enum_name(uvAccessor.type));
-                break;
-            }
+    const size_t vertexCount = positions->count;
+    const auto   uvAccessorFor = [&](std::string_view name) -> const Accessor* {
+        const auto* accessor = accessorFor(name);
+        if (!accessor) {
+            return nullptr;
         }
+        if (accessor->count != vertexCount) {
+            log::w()("Ignoring {} with {} entries for {} vertices.", name, accessor->count, vertexCount);
+            return nullptr;
+        }
+        switch (accessor->type) {
+            case AccessorType::Vec2:
+                return accessor;
+            case AccessorType::Vec3:
+            case AccessorType::Vec4:
+                log::w()("Truncating {} to (u, v).", name);
+                return accessor;
+            default:
+                log::w()("Ignoring {} with unexpected accessor type {}.", name,
+                         util::enums::enum_name(accessor->type));
+                return nullptr;
+        }
+    };
+
+    const auto* uv0 = uvAccessorFor("TEXCOORD_0");
+    const auto* uv1 = uvAccessorFor("TEXCOORD_1");
+    const auto  layout = uv1 ? VertexLayout::PNT2 : VertexLayout::PNT;
+    const auto& desc = GetVertexLayoutDesc(layout);
+
+    // Write directly into the selected layout. Missing optional attributes stay zero.
+    vector<byte> vertices;
+    if (desc.stride == 0 || vertexCount > UINT32_MAX || vertexCount > vertices.max_size() / desc.stride) {
+        log::w()("Cannot store {} vertices with stride {}.", vertexCount, desc.stride);
+        return nullptr;
+    }
+    vertices.resize(vertexCount * desc.stride);
+
+    using fastgltf::math::fvec2;
+    using fastgltf::math::fvec3;
+    using fastgltf::math::fvec4;
+
+    const auto readVec3 = [&](const Accessor& accessor, VertexSemantic semantic) {
+        const auto* attrib = VertexAccess::FindAttrib(desc, semantic);
+        A3D_ASSERT(attrib && attrib->format == VertexAttribFormat::F32x3);
+        iterateAccessorWithIndex<fvec3>(asset, accessor, [&](fvec3 v, size_t i) {
+            VertexAccess::WriteVec3(vertices.data() + i * desc.stride, attrib->offset, {v[0], v[1], v[2]});
+        });
+    };
+
+    readVec3(*positions, VertexSemantic::Position);
+    if (const auto* normals = accessorFor("NORMAL")) {
+        if (normals->type == AccessorType::Vec3 && normals->count == vertexCount) {
+            readVec3(*normals, VertexSemantic::Normal);
+        }
+        else {
+            log::w()("Ignoring NORMAL with an unexpected type or vertex count.");
+        }
+    }
+
+    const auto readUVs = [&](const Accessor& accessor, VertexSemantic semantic) {
+        const auto* attrib = VertexAccess::FindAttrib(desc, semantic);
+        A3D_ASSERT(attrib && attrib->format == VertexAttribFormat::F32x2);
+        const auto write = [&](size_t i, float u, float v) {
+            VertexAccess::WriteVec2(vertices.data() + i * desc.stride, attrib->offset, {u, v});
+        };
+        switch (accessor.type) {
+            case AccessorType::Vec2:
+                iterateAccessorWithIndex<fvec2>(asset, accessor, [&](fvec2 v, size_t i) {
+                    write(i, v[0], v[1]);
+                });
+                break;
+            case AccessorType::Vec3:
+                iterateAccessorWithIndex<fvec3>(asset, accessor, [&](fvec3 v, size_t i) {
+                    write(i, v[0], v[1]);
+                });
+                break;
+            case AccessorType::Vec4:
+                iterateAccessorWithIndex<fvec4>(asset, accessor, [&](fvec4 v, size_t i) {
+                    write(i, v[0], v[1]);
+                });
+                break;
+            default:
+                A3D_ASSERT(false);
+        }
+    };
+
+    if (uv0) {
+        readUVs(*uv0, VertexSemantic::TexCoord0);
+    }
+    if (uv1) {
+        readUVs(*uv1, VertexSemantic::TexCoord1);
     }
 
     // indices (read U32 then optionally down-pack to U16)
@@ -454,188 +484,112 @@ unique_ptr<a3d::MeshElement> GlTFImporter::meshElementFromGlTFPrimitive(fastgltf
         }
     }
 
-    IndexFormat indexFormat = (maxIndex <= 0xFFFFu) ? IndexFormat::U16 : IndexFormat::U32;
-
-    // vertex bytes
-    const auto vb = std::as_bytes(std::span<const VertexPNT>(verts.data(), verts.size()));
-
-    if (indexFormat == IndexFormat::U16) {
-        vector<uint16_t> idx16;
-        idx16.reserve(cleanIndices.size());
-        for (uint32_t v : cleanIndices) {
-            // guaranteed safe by maxIndex check
-            idx16.push_back(static_cast<uint16_t>(v));
-        }
-
-        const auto ib = std::as_bytes(std::span<const uint16_t>(idx16.data(), idx16.size()));
-
-        return make_unique<MeshElement>(VertexLayout::PNT, vb, static_cast<uint32_t>(verts.size()),
-                                        static_cast<uint16_t>(sizeof(VertexPNT)), PrimitiveTopology::Triangles,
-                                        IndexFormat::U16, ib, static_cast<uint32_t>(idx16.size()));
+    vector<uint16_t> indices16;
+    IndexFormat      indexFormat = IndexFormat::U32;
+    auto             indexBytes = std::as_bytes(std::span<const uint32_t>(cleanIndices));
+    if (maxIndex <= 0xFFFFu) {
+        indices16.assign(cleanIndices.begin(), cleanIndices.end());
+        indexFormat = IndexFormat::U16;
+        indexBytes = std::as_bytes(std::span<const uint16_t>(indices16));
     }
-    else {
-        const auto ib = std::as_bytes(std::span<const uint32_t>(cleanIndices.data(), cleanIndices.size()));
 
-        return make_unique<MeshElement>(VertexLayout::PNT, vb, static_cast<uint32_t>(verts.size()),
-                                        static_cast<uint16_t>(sizeof(VertexPNT)), PrimitiveTopology::Triangles,
-                                        IndexFormat::U32, ib, static_cast<uint32_t>(cleanIndices.size()));
-    }
+    return make_unique<MeshElement>(layout, vertices, static_cast<uint32_t>(vertexCount), desc.stride,
+                                    PrimitiveTopology::Triangles, indexFormat, indexBytes,
+                                    static_cast<uint32_t>(cleanIndices.size()));
 }
 
-shared_ptr<a3d::Material> GlTFImporter::materialFromGlTFPrimitive(fastgltf::Asset&     asset,
-                                                                  fastgltf::Primitive& primitive) {
+Material GlTFImporter::materialFromGlTFPrimitive(fastgltf::Asset& asset, fastgltf::Primitive& primitive) {
 
-    if (auto materialIndex = primitive.materialIndex) {
-
-        if (_materials.find(*materialIndex) == _materials.end()) {
-
-            auto& material = asset.materials[*materialIndex];
-
-            log::d()("Importing material '{}'...", material.name);
-
-            shared_ptr<a3d::Material> a3dMaterial = nullptr;
-
-            // ambient, diffuse
-
-            if (auto& pbrData = material.pbrData; pbrData.baseColorTexture) {
-
-                auto baseColorTextureIndex = (*pbrData.baseColorTexture).textureIndex;
-                if (auto a3dTexture = textureFromGlTFTextureIndex(asset, baseColorTextureIndex); a3dTexture) {
-                    a3dMaterial = make_shared<a3d::Material>(monostate {}, a3dTexture, monostate {});
-                }
-                else {
-                    a3dMaterial = a3d::Material::MissingTextureMaterial();
-                }
-            }
-            else {
-
-                auto baseColorFactor = pbrData.baseColorFactor;
-
-                auto a3dColor = ColorFromGlTFColorArray(baseColorFactor);
-                auto a3dProperty = Material::Property(a3dColor);
-                a3dMaterial = make_shared<a3d::Material>(monostate {}, a3dProperty, monostate {});
-            }
-
-            // specular
-
-            if (a3dMaterial) {
-
-                if (!material.name.empty() && a3dMaterial != Material::MissingTextureMaterial()) {
-                    a3dMaterial->name(string(material.name));
-                }
-
-                a3dMaterial->locksAmbientWithDiffuse(true);
-                a3dMaterial->doubleSided(material.doubleSided);
-
-                if (material.specular && material.specular->specularTexture) {
-
-                    const auto textureIndex = material.specular->specularTexture->textureIndex;
-                    auto&      glTFTexture = asset.textures[textureIndex];
-
-                    if (auto image = imageFromGlTFTexture(asset, glTFTexture)) {
-
-                        auto specularImage = PhongSpecularImageFromGlTFSpecularImage(*image);
-
-                        auto sampler = samplerFromGlTFTexture(asset, glTFTexture);
-                        if (!sampler) {
-                            sampler = make_shared<Sampler>();
-                        }
-
-                        auto texture = make_shared<Texture>(specularImage, sampler);
-
-                        a3dMaterial->specular(texture);
-                    }
-                    else {
-                        a3dMaterial->specular(Material::MissingTextureProperty());
-                    }
-                }
-                else {
-                    a3dMaterial->specular(PhongSpecularFromGlTFMaterial(material));
-                }
-
-                a3dMaterial->specularExponent(PhongExponentFromGlTFRoughness(material.pbrData.roughnessFactor));
-
-                // transform -- scale
-
-                // emissiveFactor/emissiveTexture?
-
-                _materials[*materialIndex] = a3dMaterial;
-                return a3dMaterial;
-            }
-        }
-        else {
-            return _materials[*materialIndex];
-        }
-    }
-    else {
+    if (!primitive.materialIndex) {
         log::w()("Missing material.");
+        return Material::DefaultMaterial();
     }
 
-    return a3d::Material::DefaultMaterial();
-}
+    const auto index = *primitive.materialIndex;
+    if (const auto it = _materials.find(index); it != _materials.end()) {
+        return it->second;
+    }
 
-shared_ptr<a3d::Texture> GlTFImporter::textureFromGlTFTextureIndex(fastgltf::Asset& asset,
-                                                                   std::size_t      textureIndex) {
+    const auto& material = asset.materials[index];
+    log::d()("Importing material '{}'...", material.name);
 
-    if (_textures.find(textureIndex) == _textures.end()) {
+    Material a3dMaterial;
 
-        auto& texture = asset.textures[textureIndex];
+    // ambient, diffuse
+    if (const auto& pbrData = material.pbrData; pbrData.baseColorTexture) {
+        const auto& info = *pbrData.baseColorTexture;
+        auto&       glTFTexture = asset.textures[info.textureIndex];
+        auto        image = imageFromGlTFTexture(asset, glTFTexture);
 
-        log::d()("Importing texture '{}'...", texture.name);
+        if (!image) {
+            auto missing = Material::MissingTextureMaterial();
+            _materials.emplace(index, missing);
+            return missing;
+        }
 
-        if (auto a3dImage = imageFromGlTFTexture(asset, texture); a3dImage) {
+        auto sampler = samplerFromGlTFTexture(asset, glTFTexture);
+        a3dMaterial.diffuse(TexturePropertyFromGlTF(info, image, sampler));
+    }
+    else {
+        a3dMaterial.diffuse(ColorFromGlTFColorArray(pbrData.baseColorFactor));
+    }
 
-            auto a3dSampler = samplerFromGlTFTexture(asset, texture);
-            if (!a3dSampler) {
-                a3dSampler = make_shared<a3d::Sampler>();
-            }
+    if (!material.name.empty()) {
+        a3dMaterial.name(string(material.name));
+    }
 
-            auto a3dTexture = make_shared<a3d::Texture>(a3dImage, a3dSampler);
-            _textures[textureIndex] = a3dTexture;
-            return a3dTexture;
+    a3dMaterial.locksAmbientWithDiffuse(true);
+    a3dMaterial.doubleSided(material.doubleSided);
+
+    // specular
+    if (material.specular && material.specular->specularTexture) {
+        const auto& info = *material.specular->specularTexture;
+        auto&       glTFTexture = asset.textures[info.textureIndex];
+
+        if (auto image = imageFromGlTFTexture(asset, glTFTexture)) {
+            auto specularImage = PhongSpecularImageFromGlTFSpecularImage(*image);
+            auto sampler = samplerFromGlTFTexture(asset, glTFTexture);
+            a3dMaterial.specular(TexturePropertyFromGlTF(info, specularImage, sampler));
+        }
+        else {
+            a3dMaterial.specular(Material::MissingTextureProperty());
         }
     }
     else {
-        return _textures[textureIndex];
+        a3dMaterial.specular(PhongSpecularFromGlTFMaterial(material));
     }
 
-    return nullptr;
+    a3dMaterial.specularExponent(PhongExponentFromGlTFRoughness(material.pbrData.roughnessFactor));
+
+    // Keep the converted images shared when multiple primitives use the same glTF material.
+    _materials.emplace(index, a3dMaterial);
+    return a3dMaterial;
 }
 
-shared_ptr<a3d::Sampler> GlTFImporter::samplerFromGlTFTexture(fastgltf::Asset&   asset,
-                                                              fastgltf::Texture& texture) {
+Sampler GlTFImporter::samplerFromGlTFTexture(const fastgltf::Asset& asset, const fastgltf::Texture& texture) {
+    Sampler sampler;
 
-    if (auto samplerIndex = texture.samplerIndex) {
-
-        if (_samplers.find(*samplerIndex) == _samplers.end()) {
-
-            auto& sampler = asset.samplers[*samplerIndex];
-
-            log::d()("Importing sampler '{}'...", sampler.name);
-
-            auto a3dSampler = make_shared<a3d::Sampler>();
-
-            if (sampler.minFilter) {
-                a3dSampler->minificationFilter(Sampler::FilterMode(*sampler.minFilter));
-            }
-            if (sampler.magFilter) {
-                a3dSampler->magnificationFilter(Sampler::FilterMode(*sampler.magFilter));
-            }
-            a3dSampler->wrapS(Sampler::WrapMode(sampler.wrapS));
-            a3dSampler->wrapT(Sampler::WrapMode(sampler.wrapT));
-
-            _samplers[*samplerIndex] = a3dSampler;
-            return a3dSampler;
-        }
-        else {
-            return _samplers[*samplerIndex];
-        }
+    if (!texture.samplerIndex) {
+        return sampler;
     }
 
-    return nullptr;
+    const auto& source = asset.samplers[*texture.samplerIndex];
+
+    if (source.minFilter) {
+        sampler.minificationFilter(static_cast<Sampler::FilterMode>(*source.minFilter));
+    }
+
+    if (source.magFilter) {
+        sampler.magnificationFilter(static_cast<Sampler::FilterMode>(*source.magFilter));
+    }
+
+    sampler.wrapS(static_cast<Sampler::WrapMode>(source.wrapS));
+    sampler.wrapT(static_cast<Sampler::WrapMode>(source.wrapT));
+
+    return sampler;
 }
 
-shared_ptr<a3d::Image> GlTFImporter::imageFromGlTFTexture(fastgltf::Asset& asset, fastgltf::Texture& texture) {
+shared_ptr<const Image> GlTFImporter::imageFromGlTFTexture(fastgltf::Asset& asset, fastgltf::Texture& texture) {
 
     auto imageIndex = texture.webpImageIndex ? texture.webpImageIndex : texture.imageIndex;
 
@@ -655,35 +609,35 @@ shared_ptr<a3d::Image> GlTFImporter::imageFromGlTFTexture(fastgltf::Asset& asset
             // TODO: clean this up - avoid multiple cppies
             auto a3dImage =
                 std::visit(fastgltf::visitor {
-                               [&](const fastgltf::sources::Vector& v) -> std::shared_ptr<a3d::Image> {
+                               [&](const fastgltf::sources::Vector& v) -> std::shared_ptr<const Image> {
                                    auto bytes = std::span<const std::byte>(v.bytes.data(), v.bytes.size());
                                    a3d::Buffer buf(bytes.data(), bytes.size());
-                                   return std::make_shared<a3d::Image>(buf, false, false);
+                                   return std::make_shared<const Image>(buf, false, false);
                                },
-                               [&](const fastgltf::sources::BufferView& bvSrc) -> std::shared_ptr<a3d::Image> {
+                               [&](const fastgltf::sources::BufferView& bvSrc) -> std::shared_ptr<const Image> {
                                    auto bytes = BytesFromBufferView(asset, bvSrc.bufferViewIndex);
                                    if (bytes.empty()) {
                                        log::w()("Unexpected/empty BufferView image data.");
                                        return nullptr;
                                    }
                                    a3d::Buffer buf(bytes.data(), bytes.size());
-                                   return std::make_shared<a3d::Image>(buf, false, false);
+                                   return std::make_shared<const Image>(buf, false, false);
                                },
-                               [&](const fastgltf::sources::Array& a) -> std::shared_ptr<a3d::Image> {
+                               [&](const fastgltf::sources::Array& a) -> std::shared_ptr<const Image> {
                                    auto bytes = std::span<const std::byte>(a.bytes.data(), a.bytes.size());
                                    a3d::Buffer buf(bytes.data(), bytes.size());
-                                   return std::make_shared<a3d::Image>(buf, false, false);
+                                   return std::make_shared<const Image>(buf, false, false);
                                },
-                               [&](const fastgltf::sources::ByteView& bv) -> std::shared_ptr<a3d::Image> {
+                               [&](const fastgltf::sources::ByteView& bv) -> std::shared_ptr<const Image> {
                                    auto bytes = std::span<const std::byte>(bv.bytes.data(), bv.bytes.size());
                                    a3d::Buffer buf(bytes.data(), bytes.size());
-                                   return std::make_shared<a3d::Image>(buf, false, false);
+                                   return std::make_shared<const Image>(buf, false, false);
                                },
-                               [&](const fastgltf::sources::URI&) -> std::shared_ptr<a3d::Image> {
+                               [&](const fastgltf::sources::URI&) -> std::shared_ptr<const Image> {
                                    log::w()("Image is a URI -- is Options::LoadExternalImages enabled?");
                                    return nullptr;
                                },
-                               [&](const auto&) -> std::shared_ptr<a3d::Image> {
+                               [&](const auto&) -> std::shared_ptr<const Image> {
                                    log::w()("Unsupported image DataSource.");
                                    return nullptr;
                                }},
@@ -917,7 +871,7 @@ namespace {
         return Color(specular);
     }
 
-    shared_ptr<Image> PhongSpecularImageFromGlTFSpecularImage(const Image& image) {
+    shared_ptr<const Image> PhongSpecularImageFromGlTFSpecularImage(const Image& image) {
 
         // convert a glTF KHR_materials_specular specular-strength texture to A3D's
         // Phong specular-map representation. glTF stores scalar specular strength
@@ -943,7 +897,41 @@ namespace {
             dst[i * 4 + 3] = 255;
         }
 
-        return make_shared<Image>(std::move(buffer), image.width(), image.height(), 4, false, false);
+        return make_shared<const Image>(std::move(buffer), image.width(), image.height(), 4, false, false);
+    }
+
+    Material::Property TexturePropertyFromGlTF(const fastgltf::TextureInfo& info,
+                                               const Texture&               texture,
+                                               const Sampler&               sampler) {
+
+        const auto& transform = info.transform;
+        const auto  channel =
+            transform ? transform->texCoordIndex.value_or(info.texCoordIndex) : info.texCoordIndex;
+
+        if (channel > UINT8_MAX) {
+            log::w()("Texture {} requests TEXCOORD_{}, which exceeds the UV channel range.", info.textureIndex,
+                     channel);
+            return Material::MissingTextureProperty();
+        }
+
+        TextureBinding::UVMapping mapping {};
+        mapping.channel = static_cast<uint8_t>(channel);
+
+        if (transform) {
+            const auto& scale = transform->uvScale;
+            const auto& offset = transform->uvOffset;
+            const float c = math::cos(transform->rotation);
+            const float s = math::sin(transform->rotation);
+
+            // KHR_texture_transform applies scale, rotation, then translation to column vectors.
+            mapping.transform = mat3 {
+                vec3 {c * scale[0], s * scale[0], 0.0f},
+                vec3 {-s * scale[1], c * scale[1], 0.0f},
+                vec3 {offset[0], offset[1], 1.0f},
+            };
+        }
+
+        return TextureBinding {texture, sampler, mapping};
     }
 
     void ReadIndicesU32(const fastgltf::Asset&    asset,

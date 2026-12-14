@@ -9,7 +9,9 @@
 #include "a3d/render/backend/opengl/OGLResourceCache.h"
 
 #include <algorithm>
-#include <type_traits>
+#include <functional>
+#include <stdexcept>
+#include <utility>
 #include <variant>
 
 #include "a3d/Assert.h"
@@ -26,10 +28,32 @@
 #include "a3d/visual/material/Material.h"
 #include "a3d/visual/material/Sampler.h"
 #include "a3d/visual/material/Texture.h"
+#include "a3d/visual/material/TextureBinding.h"
 
 using namespace std;
 
 namespace a3d {
+
+// [Internal Member Functions]
+
+std::size_t SamplerHash::operator()(const Sampler& sampler) const noexcept {
+
+    std::size_t seed = 0;
+
+    auto combine = [&seed](std::size_t hash) {
+        seed ^= hash + 0x9e3779b9u + (seed << 6u) + (seed >> 2u);
+    };
+
+    combine(std::hash<uint16_t> {}(static_cast<uint16_t>(sampler.minificationFilter())));
+    combine(std::hash<uint16_t> {}(static_cast<uint16_t>(sampler.magnificationFilter())));
+    combine(std::hash<float> {}(sampler.maxAnisotropy()));
+    combine(std::hash<uint16_t> {}(static_cast<uint16_t>(sampler.wrapS())));
+    combine(std::hash<uint16_t> {}(static_cast<uint16_t>(sampler.wrapT())));
+    combine(std::hash<uint16_t> {}(static_cast<uint16_t>(sampler.wrapR())));
+
+    return seed;
+}
+
 namespace {
 
     // [Private Non-Member Prototypes]
@@ -39,14 +63,9 @@ namespace {
     GLenum      GLWrapModeForWrapMode(Sampler::WrapMode mode);
     bool        UsesMipmaps(Sampler::FilterMode mode);
     void        GLAttribFor(VertexAttribFormat f, GLint& comps, GLenum& type);
+    GLenum      GLTargetForTexture(const Texture& texture);
     unsigned    BufferTextureContents(const Texture& texture);
-    void        ApplySamplerState(Texture&          texture,
-                                  unsigned          glTextureHandle,
-                                  bool              forceAll,
-                                  OGLMemoryTracker& memoryTracker);
-    int         SlotFor(Material::PropertyType type);
     GLenum      GLIndexTypeForIndexFormat(IndexFormat format);
-    uint64_t    ImageTextureStorageBytes(const Image& image, bool includeMipmaps);
     uint64_t    TextureStorageBytes(const Texture& texture, bool includeMipmaps);
 
 } // namespace
@@ -86,15 +105,19 @@ OGLResourceCache::~OGLResourceCache() {
         }
     }
 
-    for (const auto& [texture, resource] : _textureMap) {
+    for (auto& entry : _textureMap) {
+        releaseTexture(entry.second.resource);
+    }
+
+    for (const auto& entry : _samplerMap) {
+
+        const auto& resource = entry.second;
+
         if (resource.id != 0) {
-            _memoryTracker.removeAllocation({
-                OGLMemoryTracker::ObjectNamespace::Texture,
-                resource.id,
-            });
 
             const GLuint id = resource.id;
-            glDeleteTextures(1, &id);
+
+            glDeleteSamplers(1, &id);
         }
     }
 }
@@ -258,89 +281,141 @@ const OGLMeshElement& OGLResourceCache::ensureMeshElement(MeshElement& element) 
     return res;
 }
 
-const OGLMaterial& OGLResourceCache::ensureMaterial(Material& material) {
+OGLMaterial OGLResourceCache::resolveMaterial(const Material& material) {
 
-    auto it = _materialMap.find(&material);
-    if (it == _materialMap.end()) {
-        it = _materialMap.emplace(&material, OGLMaterial {}).first;
-    }
-    auto& res = it->second;
+    OGLMaterial resource {};
+    resource.specularExponent = material.specularExponent();
 
-    res.specularExponent = material.specularExponent();
-    res.uvScale = material.uvScale();
-    res.tex.fill(0);
-
-    for (auto& [property, type] : material.properties()) {
-        const int slot = SlotFor(type);
-        if (slot < 0) {
-            continue;
+    for (const auto& [property, type] : material.properties()) {
+        if (const auto* binding = get_if<TextureBinding>(property)) {
+            resource.bindings[static_cast<size_t>(type)] = resolveTextureBinding(*binding);
         }
-        auto textureSP = std::get_if<std::shared_ptr<Texture>>(property);
-        if (!textureSP || !(*textureSP)) {
-            continue;
-        }
-        res.tex[(size_t) slot] = ensureTexture(*(*textureSP)).id;
     }
 
-    return res;
+    return resource;
 }
 
-const OGLTexture& OGLResourceCache::ensureTexture(Texture& texture) {
+OGLTextureBinding OGLResourceCache::resolveTextureBinding(const TextureBinding& binding) {
 
-    auto it = _textureMap.find(&texture);
-    if (it == _textureMap.end()) {
-        it = _textureMap.emplace(&texture, OGLTexture {}).first;
+    const bool  mipmapsRequired = UsesMipmaps(binding.sampler().minificationFilter());
+    const auto  texture = ensureTexture(binding.texture(), mipmapsRequired);
+    const auto& sampler = ensureSampler(binding.sampler());
+
+    return {.texture = texture.id, .sampler = sampler.id};
+}
+
+OGLTexture OGLResourceCache::ensureTexture(const Texture& texture, bool mipmapsRequired) {
+
+    const auto* key = std::visit(
+        [](const auto& image) -> const void* {
+            return image.get();
+        },
+        texture);
+    if (!key) {
+        return {};
     }
 
-    unsigned handle = it->second.id;
+    auto& entry = _textureMap[key];
+    auto& resource = entry.resource;
 
-    const bool contentsDirty = util::bitmask::contains(texture.dirtyMask(), Texture::DirtyMask::Contents);
-    const bool missingOrZero = (handle == 0);
-    const bool forceAll = contentsDirty || missingOrZero;
+    // A new image can reuse an old address before the next frame's cleanup.
+    if (resource.id && entry.image.expired()) {
+        releaseTexture(resource);
+    }
 
-    if (forceAll) {
-        if (handle != 0) {
-            _memoryTracker.removeAllocation({
-                OGLMemoryTracker::ObjectNamespace::Texture,
-                handle,
-            });
-
-            glDeleteTextures(1, (GLuint*) &handle);
-            handle = 0;
+    if (!resource.id) {
+        resource.id = BufferTextureContents(texture);
+        if (!resource.id) {
+            log::e()("Failed to upload texture for image {:p}", key);
+            return {};
         }
 
-        handle = BufferTextureContents(texture);
-
-        if (handle == 0) {
-            log::e()("BufferTextureContents failed for Texture {:p}", (void*) &texture);
-            it->second.id = 0;
-            return it->second;
-        }
-
-        it->second.id = handle;
-
-        _memoryTracker.setAllocation(
-            {
-                OGLMemoryTracker::ObjectNamespace::Texture,
-                handle,
+        std::visit(
+            [&entry](const auto& image) {
+                entry.image = image;
             },
-            OGLMemoryTracker::Source::A3D, OGLMemoryTracker::Category::Texture,
-            TextureStorageBytes(texture, false));
-
-        // clear only Contents bit
-        texture.dirtyMask(util::bitmask::remove(texture.dirtyMask(), Texture::DirtyMask::Contents));
+            texture);
+        _memoryTracker.setAllocation({OGLMemoryTracker::ObjectNamespace::Texture, resource.id},
+                                     OGLMemoryTracker::Source::A3D, OGLMemoryTracker::Category::Texture,
+                                     TextureStorageBytes(texture, false));
     }
 
-    // apply sampler state whenever sampler says it’s dirty, and always after (re)upload
-    if (handle != 0) {
-        const auto sampler = texture.sampler();
-        const bool samplerDirty = sampler && sampler->dirtyMask() != (Sampler::DirtyMask) 0;
-        if (forceAll || samplerDirty) {
-            ApplySamplerState(texture, handle, forceAll, _memoryTracker);
+    if (mipmapsRequired && !resource.mipmapsGenerated) {
+        const GLenum target = GLTargetForTexture(texture);
+        glBindTexture(target, resource.id);
+        log::i()("Generating mipmaps for texture {}", resource.id);
+        glGenerateMipmap(target);
+        resource.mipmapsGenerated = true;
+
+        _memoryTracker.setAllocation({OGLMemoryTracker::ObjectNamespace::Texture, resource.id},
+                                     OGLMemoryTracker::Source::A3D, OGLMemoryTracker::Category::Texture,
+                                     TextureStorageBytes(texture, true));
+    }
+
+    return resource;
+}
+
+void OGLResourceCache::releaseExpiredTextures() {
+
+    for (auto it = _textureMap.begin(); it != _textureMap.end();) {
+        if (it->second.image.expired()) {
+            releaseTexture(it->second.resource);
+            it = _textureMap.erase(it);
         }
+        else {
+            ++it;
+        }
+    }
+}
+
+const OGLSampler& OGLResourceCache::ensureSampler(const Sampler& sampler) {
+
+    if (const auto it = _samplerMap.find(sampler); it != _samplerMap.end()) {
+        return it->second;
+    }
+
+    GLuint id = 0;
+    glGenSamplers(1, &id);
+
+    if (id == 0) {
+        throw runtime_error("Unable to create OpenGL sampler.");
+    }
+
+    glSamplerParameteri(id, GL_TEXTURE_MIN_FILTER,
+                        static_cast<GLint>(GLFilterModeForFilterMode(sampler.minificationFilter())));
+    glSamplerParameteri(id, GL_TEXTURE_MAG_FILTER,
+                        static_cast<GLint>(GLFilterModeForFilterMode(sampler.magnificationFilter())));
+    glSamplerParameteri(id, GL_TEXTURE_WRAP_S, static_cast<GLint>(GLWrapModeForWrapMode(sampler.wrapS())));
+    glSamplerParameteri(id, GL_TEXTURE_WRAP_T, static_cast<GLint>(GLWrapModeForWrapMode(sampler.wrapT())));
+    glSamplerParameteri(id, GL_TEXTURE_WRAP_R, static_cast<GLint>(GLWrapModeForWrapMode(sampler.wrapR())));
+
+#ifdef A3D_GL_DESKTOP
+    if (GLAD_GL_EXT_texture_filter_anisotropic) {
+        GLfloat largest = 1.0f;
+        glGetFloatv(GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT, &largest);
+
+        glSamplerParameterf(id, GL_TEXTURE_MAX_ANISOTROPY_EXT, math::min(sampler.maxAnisotropy(), largest));
+    }
+#endif
+
+    const auto [it, inserted] = _samplerMap.emplace(sampler, OGLSampler {.id = id});
+
+    if (!inserted) {
+        glDeleteSamplers(1, &id);
     }
 
     return it->second;
+}
+
+// [Private Member Functions]
+
+void OGLResourceCache::releaseTexture(OGLTexture& resource) {
+    if (resource.id) {
+        _memoryTracker.removeAllocation({OGLMemoryTracker::ObjectNamespace::Texture, resource.id});
+        const GLuint id = resource.id;
+        glDeleteTextures(1, &id);
+        resource = {};
+    }
 }
 
 namespace {
@@ -415,178 +490,46 @@ namespace {
         }
     }
 
-    unsigned BufferTextureContents(const Texture& texture) {
-        unsigned glTextureHandle = 0;
-
-        auto contents = texture.contents();
-        std::visit(
-            [&](auto&& v) {
-                using T = std::decay_t<decltype(v)>;
-
-                if constexpr (std::is_same_v<T, shared_ptr<CubeImage>>) {
-                    auto cubeImage = dynamic_pointer_cast<CubeImage>(v);
-                    if (!cubeImage) {
-                        return;
-                    }
-
-                    Image* images[] = {cubeImage->face(CubeImage::Face::X_Pos),
-                                       cubeImage->face(CubeImage::Face::X_Neg),
-                                       cubeImage->face(CubeImage::Face::Y_Pos),
-                                       cubeImage->face(CubeImage::Face::Y_Neg),
-                                       cubeImage->face(CubeImage::Face::Z_Pos),
-                                       cubeImage->face(CubeImage::Face::Z_Neg)};
-
-                    GLenum sides[] = {GL_TEXTURE_CUBE_MAP_POSITIVE_X, GL_TEXTURE_CUBE_MAP_NEGATIVE_X,
-                                      GL_TEXTURE_CUBE_MAP_POSITIVE_Y, GL_TEXTURE_CUBE_MAP_NEGATIVE_Y,
-                                      GL_TEXTURE_CUBE_MAP_POSITIVE_Z, GL_TEXTURE_CUBE_MAP_NEGATIVE_Z};
-
-                    glGenTextures(1, (GLuint*) &glTextureHandle);
-                    glBindTexture(GL_TEXTURE_CUBE_MAP, (GLuint) glTextureHandle);
-
-                    for (int s = 0; s < 6; ++s) {
-                        auto* image = images[s];
-                        if (!image) {
-                            continue;
-                        }
-                    // Your code currently assumes 4 bytes/px
-                        glTexImage2D(sides[s], 0, GL_RGBA8, image->width(), image->height(), 0, GL_RGBA,
-                                     GL_UNSIGNED_BYTE, *(image->buffer()));
-                    }
-                }
-                else if constexpr (std::is_same_v<T, std::shared_ptr<Image>>) {
-                    auto image = std::dynamic_pointer_cast<Image>(v);
-                    if (!image) {
-                        return;
-                    }
-
-                    glGenTextures(1, (GLuint*) &glTextureHandle);
-                    glBindTexture(GL_TEXTURE_2D, (GLuint) glTextureHandle);
-
-                    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, image->width(), image->height(), 0, GL_RGBA,
-                                 GL_UNSIGNED_BYTE, *(image->buffer()));
-                }
-                else if constexpr (std::is_same_v<T, std::monostate>) {
-                    log::w()("Texture has empty contents.");
-                }
-            },
-            contents);
-
-        return glTextureHandle;
+    GLenum GLTargetForTexture(const Texture& texture) {
+        return holds_alternative<shared_ptr<const Image>>(texture) ? GL_TEXTURE_2D : GL_TEXTURE_CUBE_MAP;
     }
 
-    void ApplySamplerState(Texture&          texture,
-                           unsigned          glTextureHandle,
-                           bool              forceAll,
-                           OGLMemoryTracker& memoryTracker) {
-        auto sampler = texture.sampler();
-        if (!sampler) {
-            return;
+    unsigned BufferTextureContents(const Texture& texture) {
+
+        GLuint id = 0;
+        glGenTextures(1, &id);
+        if (!id) {
+            return 0;
         }
 
-        const bool   isCubemap = std::holds_alternative<std::shared_ptr<CubeImage>>(texture.contents());
-        const GLenum texType = isCubemap ? GL_TEXTURE_CUBE_MAP : GL_TEXTURE_2D;
+        glBindTexture(GLTargetForTexture(texture), id);
 
-        glBindTexture(texType, (GLuint) glTextureHandle);
+        const auto upload = [](GLenum target, const Image& image) {
+            glTexImage2D(target, 0, GL_RGBA8, image.width(), image.height(), 0, GL_RGBA, GL_UNSIGNED_BYTE,
+                         image.buffer().data());
+        };
 
-        const auto sm = sampler->dirtyMask();
-
-        auto doMin = forceAll || util::bitmask::contains(sm, Sampler::DirtyMask::MinificationFilter);
-        auto doMag = forceAll || util::bitmask::contains(sm, Sampler::DirtyMask::MagnificationFilter);
-        auto doWS = forceAll || util::bitmask::contains(sm, Sampler::DirtyMask::WrapS);
-        auto doWT = forceAll || util::bitmask::contains(sm, Sampler::DirtyMask::WrapT);
-        auto doWR = forceAll || (isCubemap && util::bitmask::contains(sm, Sampler::DirtyMask::WrapR));
-        auto doAn = forceAll || util::bitmask::contains(sm, Sampler::DirtyMask::MaxAnisotropy);
-
-        if (doMin) {
-            auto mode = sampler->minificationFilter();
-            if (UsesMipmaps(mode)) {
-                glGenerateMipmap(texType);
-
-                memoryTracker.setAllocation(
-                    {
-                        OGLMemoryTracker::ObjectNamespace::Texture,
-                        glTextureHandle,
-                    },
-                    OGLMemoryTracker::Source::A3D, OGLMemoryTracker::Category::Texture,
-                    TextureStorageBytes(texture, true));
-            }
-            glTexParameteri(texType, GL_TEXTURE_MIN_FILTER, (GLint) GLFilterModeForFilterMode(mode));
-        }
-
-        if (doMag) {
-            auto mode = sampler->magnificationFilter();
-            // only Nearest/Linear are valid
-            glTexParameteri(texType, GL_TEXTURE_MAG_FILTER, (GLint) GLFilterModeForFilterMode(mode));
-        }
-
-        if (doWS) {
-            glTexParameteri(texType, GL_TEXTURE_WRAP_S, (GLint) GLWrapModeForWrapMode(sampler->wrapS()));
-        }
-        if (doWT) {
-            glTexParameteri(texType, GL_TEXTURE_WRAP_T, (GLint) GLWrapModeForWrapMode(sampler->wrapT()));
-        }
-        if (doWR) {
-            glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_WRAP_R,
-                            (GLint) GLWrapModeForWrapMode(sampler->wrapR()));
-        }
-
-#ifdef A3D_GL_DESKTOP
-        if (doAn) {
-    #if defined(GL_EXT_texture_filter_anisotropic)
-            float anisotropy = sampler->maxAnisotropy();
-            float largest = 0.0f;
-            glGetFloatv(GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT, &largest);
-            if (largest > 0.0f && anisotropy > largest) {
-                anisotropy = largest;
-            }
-            glTexParameterf(texType, GL_TEXTURE_MAX_ANISOTROPY_EXT, anisotropy);
-    #else
-            (void) texType; // anisotropy extension not available
-    #endif
-        }
-#endif
-
-        // clear sampler dirty bits we just applied
-        if (forceAll) {
-            sampler->dirtyMask((Sampler::DirtyMask) 0);
+        if (const auto* image = get_if<shared_ptr<const Image>>(&texture)) {
+            upload(GL_TEXTURE_2D, **image);
         }
         else {
-            auto cleared = sm;
-            if (doMin) {
-                cleared = util::bitmask::remove(cleared, Sampler::DirtyMask::MinificationFilter);
-            }
-            if (doMag) {
-                cleared = util::bitmask::remove(cleared, Sampler::DirtyMask::MagnificationFilter);
-            }
-            if (doWS) {
-                cleared = util::bitmask::remove(cleared, Sampler::DirtyMask::WrapS);
-            }
-            if (doWT) {
-                cleared = util::bitmask::remove(cleared, Sampler::DirtyMask::WrapT);
-            }
-            if (doWR) {
-                cleared = util::bitmask::remove(cleared, Sampler::DirtyMask::WrapR);
-            }
-            if (doAn) {
-                cleared = util::bitmask::remove(cleared, Sampler::DirtyMask::MaxAnisotropy);
-            }
-            sampler->dirtyMask(cleared);
-        }
-    }
+            const auto& cube = get<shared_ptr<const CubeImage>>(texture);
+            using Face = CubeImage::Face;
 
-    int SlotFor(Material::PropertyType type) {
-        switch (type) {
-            case Material::PropertyType::Ambient:
-                return 0;
-            case Material::PropertyType::Diffuse:
-                return 1;
-            case Material::PropertyType::Specular:
-                return 2;
-            case Material::PropertyType::Emission:
-                return 3;
-            default:
-                return -1;
+            // OpenGL numbers cubemap targets consecutively in this order.
+            constexpr array faces {Face::X_Pos, Face::X_Neg, Face::Y_Pos,
+                                   Face::Y_Neg, Face::Z_Pos, Face::Z_Neg};
+            for (size_t i = 0; i < faces.size(); ++i) {
+                const auto* face = cube->face(faces[i]);
+                if (!face) {
+                    glDeleteTextures(1, &id);
+                    return 0;
+                }
+                upload(GL_TEXTURE_CUBE_MAP_POSITIVE_X + static_cast<GLenum>(i), *face);
+            }
         }
+
+        return id;
     }
 
     GLenum GLIndexTypeForIndexFormat(IndexFormat format) {
@@ -600,10 +543,13 @@ namespace {
         }
     }
 
-    uint64_t ImageTextureStorageBytes(const Image& image, bool includeMipmaps) {
+    uint64_t TextureStorageBytes(const Texture& texture, bool includeMipmaps) {
 
-        uint64_t width = image.width();
-        uint64_t height = image.height();
+        auto [width, height] = std::visit(
+            [](const auto& image) {
+                return pair<uint64_t, uint64_t> {image->width(), image->height()};
+            },
+            texture);
 
         if (width == 0 || height == 0) {
             return 0;
@@ -624,48 +570,8 @@ namespace {
             height = math::max<uint64_t>(1, height / 2);
         }
 
-        return bytes;
-    }
-
-    uint64_t TextureStorageBytes(const Texture& texture, bool includeMipmaps) {
-
-        return std::visit(
-            [includeMipmaps](const auto& contents) -> uint64_t {
-                using T = std::decay_t<decltype(contents)>;
-
-                if constexpr (std::is_same_v<T, std::shared_ptr<Image>>) {
-                    if (!contents) {
-                        return 0;
-                    }
-
-                    return ImageTextureStorageBytes(*contents, includeMipmaps);
-                }
-                else if constexpr (std::is_same_v<T, shared_ptr<CubeImage>>) {
-                    if (!contents) {
-                        return 0;
-                    }
-
-                    const Image* images[] = {
-                        contents->face(CubeImage::Face::X_Pos), contents->face(CubeImage::Face::X_Neg),
-                        contents->face(CubeImage::Face::Y_Pos), contents->face(CubeImage::Face::Y_Neg),
-                        contents->face(CubeImage::Face::Z_Pos), contents->face(CubeImage::Face::Z_Neg),
-                    };
-
-                    uint64_t bytes = 0;
-
-                    for (const Image* image : images) {
-                        if (image) {
-                            bytes += ImageTextureStorageBytes(*image, includeMipmaps);
-                        }
-                    }
-
-                    return bytes;
-                }
-                else {
-                    return 0;
-                }
-            },
-            texture.contents());
+        // CubeImage requires all six faces to have identical dimensions.
+        return holds_alternative<shared_ptr<const CubeImage>>(texture) ? 6 * bytes : bytes;
     }
 
 } // namespace

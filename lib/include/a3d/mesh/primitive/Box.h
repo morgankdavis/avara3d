@@ -10,13 +10,14 @@
 #define AVARA3D_MESH_PRIMITIVE_BOX_H
 
 #include <memory>
+#include <optional>
 
 #include "a3d/mesh/MeshElement.h"
+#include "a3d/visual/material/Material.h"
 
 namespace a3d {
 
 class Mesh;
-class Material;
 
 /**
  * @brief Box mesh element centered at the origin.
@@ -38,13 +39,13 @@ public:
      * @param heightSegments subdivisions along Y.
      * @param lengthSegments subdivisions along Z.
      */
-    static std::shared_ptr<Mesh> Mesh(float                     width,
-                                      float                     height,
-                                      float                     length,
-                                      unsigned                  widthSegments  = DEFAULT_SEGMENTS,
-                                      unsigned                  heightSegments = DEFAULT_SEGMENTS,
-                                      unsigned                  lengthSegments = DEFAULT_SEGMENTS,
-                                      std::shared_ptr<Material> material       = nullptr);
+    static std::shared_ptr<a3d::Mesh> Mesh(float                   width,
+                                           float                   height,
+                                           float                   length,
+                                           unsigned                widthSegments  = DEFAULT_SEGMENTS,
+                                           unsigned                heightSegments = DEFAULT_SEGMENTS,
+                                           unsigned                lengthSegments = DEFAULT_SEGMENTS,
+                                           std::optional<Material> material       = std::nullopt);
 
     // [Public Lifecycle Functions]
 

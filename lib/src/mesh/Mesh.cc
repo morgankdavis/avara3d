@@ -11,7 +11,6 @@
 #include <utility>
 
 #include "a3d/Color.h"
-#include "a3d/IdGenerator.h"
 #include "a3d/Image.h"
 #include "a3d/log/Log.h"
 #include "a3d/mesh/MeshElement.h"
@@ -35,41 +34,41 @@ shared_ptr<Mesh> Mesh::FromFile(const filesystem::path& path, ImportOptions opti
 
 // [Public Lifecycle Functions]
 
-Mesh::Mesh(const string& name, unique_ptr<MeshElement> element, const shared_ptr<Material>& material):
-    Mesh {std::move(element), material} {
+Mesh::Mesh(const string& name, unique_ptr<MeshElement> element, optional<Material> material):
+    Mesh {std::move(element), std::move(material)} {
 
     _name = name;
 }
 
-Mesh::Mesh(unique_ptr<MeshElement> element, const shared_ptr<Material>& material):
+Mesh::Mesh(unique_ptr<MeshElement> element, optional<Material> material):
     Mesh {} {
 
     if (element) {
         _elements.push_back(std::move(element));
     }
     if (material) {
-        _materials.push_back(material);
+        _materials.push_back(std::move(*material));
     }
 
     genLocalAABB();
 }
 
-Mesh::Mesh(const string&                       name,
-           vector<unique_ptr<MeshElement>>&    elements,
-           const vector<shared_ptr<Material>>& materials):
-    Mesh {elements, materials} {
+Mesh::Mesh(const string&                    name,
+           vector<unique_ptr<MeshElement>>& elements,
+           vector<Material>                 materials):
+    Mesh {elements, std::move(materials)} {
 
     _name = name;
 }
 
-Mesh::Mesh(vector<unique_ptr<MeshElement>>& elements, const vector<shared_ptr<Material>>& materials):
+Mesh::Mesh(vector<unique_ptr<MeshElement>>& elements, vector<Material> materials):
     Mesh {} {
 
     _elements = vector<unique_ptr<MeshElement>>();
     _elements.reserve(elements.size());
     _elements.insert(_elements.end(), std::make_move_iterator(elements.begin()),
                      std::make_move_iterator(elements.end()));
-    _materials = materials;
+    _materials = std::move(materials);
 
     genLocalAABB();
 }
@@ -98,50 +97,57 @@ const vector<unique_ptr<MeshElement>>& Mesh::elements() {
     return _elements;
 }
 
-const vector<shared_ptr<Material>>& Mesh::materials() {
+span<Material> Mesh::materials() {
     return _materials;
 }
 
-shared_ptr<Material> Mesh::firstMaterial() const {
-    if (!_materials.empty()) {
-        return _materials[0];
-    }
-    return nullptr;
+span<const Material> Mesh::materials() const {
+    return _materials;
 }
 
-shared_ptr<Material> Mesh::materialNamed(const string& name) const {
-    for (const auto& material : _materials) {
-        if (material->name() == name) {
-            return material;
+Material* Mesh::firstMaterial() {
+    return _materials.empty() ? nullptr : &_materials.front();
+}
+
+const Material* Mesh::firstMaterial() const {
+    return _materials.empty() ? nullptr : &_materials.front();
+}
+
+Material* Mesh::materialNamed(const string& name) {
+    for (auto& material : _materials) {
+        if (material.name() == name) {
+            return &material;
         }
     }
     return nullptr;
 }
 
-void Mesh::addMaterial(const shared_ptr<Material>& material) {
-    _materials.push_back(material);
+const Material* Mesh::materialNamed(const string& name) const {
+    for (const auto& material : _materials) {
+        if (material.name() == name) {
+            return &material;
+        }
+    }
+    return nullptr;
 }
 
-void Mesh::insertMaterial(const shared_ptr<Material>& material, int index) {
-    _materials.insert(_materials.begin() + index, material);
+void Mesh::addMaterial(Material material) {
+    _materials.push_back(std::move(material));
+}
+
+void Mesh::insertMaterial(Material material, int index) {
+    _materials.insert(_materials.begin() + index, std::move(material));
 }
 
 void Mesh::removeMaterial(int index) {
-    //	if (_materials.size() >= index-1) { // fails when index==0
     _materials.erase(_materials.begin() + index);
-    //	}
 }
 
-void Mesh::replaceMaterial(int index, const shared_ptr<Material>& replacement) {
-    removeMaterial(index);
-    insertMaterial(replacement, index);
+void Mesh::replaceMaterial(int index, Material replacement) {
+    _materials[index] = std::move(replacement);
 }
 
 // [Internal Member Functions]
-
-MeshId Mesh::id() const noexcept {
-    return _id;
-}
 
 const AABB& Mesh::localAABB() const {
     return _localAABB;
@@ -230,7 +236,6 @@ void Mesh::genLocalAABB() {
 // [Private Lifecycle Functions]
 
 Mesh::Mesh():
-    _id {IdGenerator<MeshId>::next()},
     _name {},
     _elements {},
     _materials {},

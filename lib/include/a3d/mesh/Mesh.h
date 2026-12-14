@@ -13,18 +13,18 @@
 #include <filesystem>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <vector>
 
-#include "a3d/Id.h"
 #include "a3d/Math.h"
 #include "a3d/mesh/AABB.h"
 #include "a3d/util/Bitmask.h"
+#include "a3d/visual/material/Material.h"
 
 namespace a3d {
 
 class Line;
-class Material;
 class MeshElement;
 class Node;
 class Renderer;
@@ -34,10 +34,12 @@ class RenderItem;
 /**
  * @brief Owns renderable geometry elements and their materials.
  *
- * A Mesh owns its MeshElement instances and shares ownership of its Material
- * instances. When rendered, elements select materials by element index, wrapping
- * through the material list when fewer materials than elements are present. If
- * no material is available for an element, the renderer uses its default material.
+ * Materials are stored by value. Copies share the underlying images. Nodes that
+ * share a Mesh see the same material edits. Elements use their index modulo the
+ * material count, or the renderer's default material when the list is empty.
+ *
+ * Material pointers and spans borrow storage from the Mesh. Reacquire them
+ * after adding, inserting or removing materials.
  */
 class Mesh {
 
@@ -71,38 +73,22 @@ public:
 
     // [Public Lifecycle Functions]
 
-    /**
-     * @brief Creates a named Mesh and takes ownership of @p element.
-     *
-     * A non-null @p material is retained with shared ownership.
-     */
-    Mesh(const std::string&               name,
-         std::unique_ptr<MeshElement>     element,
-         const std::shared_ptr<Material>& material);
+    /** @brief Creates a named Mesh owning @p element and an optional @p material. */
+    Mesh(const std::string&           name,
+         std::unique_ptr<MeshElement> element,
+         std::optional<Material>      material = std::nullopt);
 
-    /**
-     * @brief Creates a Mesh and takes ownership of @p element.
-     *
-     * A non-null @p material is retained with shared ownership.
-     */
-    Mesh(std::unique_ptr<MeshElement> element, const std::shared_ptr<Material>& material);
+    /** @brief Creates a Mesh owning @p element and an optional @p material. */
+    Mesh(std::unique_ptr<MeshElement> element, std::optional<Material> material = std::nullopt);
 
-    /**
-     * @brief Creates a named Mesh by moving the elements in @p elements into the Mesh.
-     *
-     * Materials in @p materials are retained with shared ownership.
-     */
-    Mesh(const std::string&                            name,
-         std::vector<std::unique_ptr<MeshElement>>&    elements,
-         const std::vector<std::shared_ptr<Material>>& materials);
+    /** @brief Moves the elements in @p elements into a named Mesh with its own @p materials. */
+    Mesh(const std::string&                         name,
+         std::vector<std::unique_ptr<MeshElement>>& elements,
+         std::vector<Material>                      materials);
 
-    /**
-     * @brief Creates a Mesh by moving the elements in @p elements into the Mesh.
-     *
-     * Materials in @p materials are retained with shared ownership.
-     */
-    Mesh(std::vector<std::unique_ptr<MeshElement>>&    elements,
-         const std::vector<std::shared_ptr<Material>>& materials);
+    /** @brief Moves the elements in @p elements into a Mesh with its own @p materials. */
+    Mesh(std::vector<std::unique_ptr<MeshElement>>& elements, std::vector<Material> materials);
+
     virtual ~Mesh();
 
     Mesh(const Mesh&)            = delete;
@@ -122,24 +108,33 @@ public:
     /** @brief Returns the MeshElement instances owned by this Mesh. */
     const std::vector<std::unique_ptr<MeshElement>>& elements();
 
-    /** @brief Returns the materials retained by this Mesh. */
-    const std::vector<std::shared_ptr<Material>>&    materials();
+    /** @brief Returns a mutable view of this mesh's materials. */
+    std::span<Material>                              materials();
+
+    /** @brief Returns a read-only view of this mesh's materials. */
+    std::span<const Material>                        materials() const;
 
     /** @brief Returns the first material, or nullptr if the material list is empty. */
-    std::shared_ptr<Material>                        firstMaterial() const;
+    Material*                                        firstMaterial();
+
+    /** @brief Returns the first material, or nullptr if the material list is empty. */
+    const Material*                                  firstMaterial() const;
 
     /** @brief Returns the first material named @p name, or nullptr if no material matches. */
-    std::shared_ptr<Material>                        materialNamed(const std::string& name) const;
+    Material*                                        materialNamed(const std::string& name);
+
+    /** @brief Returns the first material named @p name, or nullptr if no material matches. */
+    const Material*                                  materialNamed(const std::string& name) const;
 
     /** @brief Appends @p material to the material list. */
-    void                                             addMaterial(const std::shared_ptr<Material>& material);
+    void                                             addMaterial(Material material);
 
     /**
      * @brief Inserts @p material at @p index.
      *
-     * @param index insertion position in the range [0, materials().size()].
+     * @param index insertion position in the range [0,materials().size()].
      */
-    void insertMaterial(const std::shared_ptr<Material>& material, int index);
+    void insertMaterial(Material material, int index);
 
     /**
      * @brief Removes the material at @p index.
@@ -153,7 +148,7 @@ public:
      *
      * @param index valid zero-based material index.
      */
-    void replaceMaterial(int index, const std::shared_ptr<Material>& replacement);
+    void replaceMaterial(int index, Material replacement);
 
     // [Internal Types]
 
@@ -164,8 +159,6 @@ public:
     };
 
     // [Internal Member Functions]
-
-    MeshId      id() const noexcept;
 
     const AABB& localAABB() const;
     AABB        worldAABB(const math::mat4& worldMat, bool vertfit) const;
@@ -185,7 +178,7 @@ protected:
     // [Protected Member Variables]
 
     std::vector<std::unique_ptr<MeshElement>> _elements;
-    std::vector<std::shared_ptr<Material>>    _materials;
+    std::vector<Material>                     _materials;
 
 private:
     // [Private Lifecycle Functions]
@@ -194,7 +187,6 @@ private:
 
     // [Private Member Variables]
 
-    MeshId                     _id;
     std::optional<std::string> _name;
     AABB                       _localAABB;
     DirtyMask                  _dirtyMask;

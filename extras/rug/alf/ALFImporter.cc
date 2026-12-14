@@ -89,7 +89,7 @@ unique_ptr<Scene> ext::ALFImporter::scene(VisualWorld& visualWorld) {
             auto color = Color(node.attribute("color").as_string());
             auto color1 = Color(node.attribute("color.1").as_string());
 
-            visualWorld.background(Background {color});
+            visualWorld.background(color);
         }
         else if (tag == "GroundColor") {
             auto color = Color(node.attribute("color").as_string());
@@ -98,9 +98,9 @@ unique_ptr<Scene> ext::ALFImporter::scene(VisualWorld& visualWorld) {
             const float PLANE_WIDTH = 500.0;
             auto        planeNode = make_shared<Node>("Ground plane node");
             planeNode->mesh(Box::Mesh(PLANE_LENGTH, .1f, PLANE_WIDTH));
-            shared_ptr<Material> planeMaterial = Material::EmissionMaterial(color);
+            auto planeMaterial = Material::EmissionMaterial(color);
 
-            planeMaterial->doubleSided(false);
+            planeMaterial.doubleSided(false);
             planeNode->mesh()->addMaterial(planeMaterial);
             planeNode->position({planeNode->position().x, 0, planeNode->position().z});
 
@@ -147,9 +147,17 @@ unique_ptr<Scene> ext::ALFImporter::scene(VisualWorld& visualWorld) {
 //			log::d()("FreeSolid: shape: {}, cx: {}, cz: {}, y: {}, angle: {}, color: {}, color1: {}",
 //					shape, cx, cz, y, angle, color.u8rgb(), color1.u8rgb());
 
-            auto        meshSubpath = filesystem::path(shape) / filesystem::path(shape + "");
-            auto        meshPath = util::fs::AuxiliaryFilePath(meshSubpath.string(), "gltf");
-            static auto mesh = GlTFImporter(*meshPath, Scene::ImportOptions::ImportMeshes).firstMesh();
+            const auto meshSubpath = filesystem::path(shape) / (shape + ".gltf");
+            const auto meshPath = util::fs::AuxiliaryFileAt(meshSubpath);
+            if (!meshPath) {
+                continue;
+            }
+
+            auto mesh = GlTFImporter(*meshPath, Scene::ImportOptions::ImportMeshes).firstMesh();
+            if (!mesh || mesh->materials().empty()) {
+                log::w()("Skipping FreeSolid '{}' with no usable mesh.", shape);
+                continue;
+            }
 
             auto node = Node::MeshNode(mesh);
 
@@ -168,8 +176,7 @@ unique_ptr<Scene> ext::ALFImporter::scene(VisualWorld& visualWorld) {
             auto material = Material::DiffuseMaterial(color);
             auto material1 = Material::DiffuseMaterial(color1);
 
-            node->mesh()->removeMaterial(0); // remove default material
-            node->mesh()->addMaterial(material);
+            mesh->replaceMaterial(0, std::move(material));
             //node->mesh()->addMaterial(material1);
 
             scene->rootNode()->addChild(node);

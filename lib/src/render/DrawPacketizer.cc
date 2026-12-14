@@ -8,6 +8,8 @@
 
 #include "a3d/render/DrawPacketizer.h"
 
+#include <utility>
+
 #include "a3d/mesh/Line.h"
 #include "a3d/mesh/Mesh.h"
 #include "a3d/render/DrawPacket.h"
@@ -34,7 +36,7 @@ DrawPacket DrawPacketizer::Packetize(GatherOutput& gatherOutput) {
 
     packet.backgroundPass.pipelineId = INVALID_PIPELINE_ID;
     packet.backgroundPass.desc = PipelineDescBuilder::MakeBackgroundDesc();
-    packet.backgroundPass.material = gatherOutput.backgroundMaterial;
+    packet.backgroundPass.contents = std::move(gatherOutput.backgroundContents);
     packet.backgroundPass.orientation = gatherOutput.backgroundOrientation;
 
     if (gatherOutput.ground) {

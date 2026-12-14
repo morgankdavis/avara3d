@@ -8,6 +8,7 @@
 
 #include "a3d/render/backend/opengl/ImguiContext.h"
 
+#include <cstddef>
 #include <limits>
 #include <stdexcept>
 #include <string>
@@ -166,12 +167,15 @@ ImFont* ImguiContext::addFont(unique_ptr<Font> font) {
     fontConfig.OversampleH = 0;
     fontConfig.OversampleV = 0;
 
+    // ImGui takes void* even for borrowed font data. it only reads the bytes,
+    // and FontDataOwnedByAtlas is false so the Font retains ownership.
+    auto* fontData = const_cast<std::byte*>(storedFont.buffer()->data());
+
     // a size of zero registers the font as a source. imgui 1.92 selects the
     // concrete rendered size through PushFont(font, size).
 
     ImFont* imguiFont =
-        ImGui::GetIO().Fonts->AddFontFromMemoryTTF(storedFont.buffer()->data(), static_cast<int>(fontDataSize),
-                                                   0.0f, &fontConfig);
+        ImGui::GetIO().Fonts->AddFontFromMemoryTTF(fontData, static_cast<int>(fontDataSize), 0.0f, &fontConfig);
 
     if (!imguiFont) {
         _fontSources.pop_back();

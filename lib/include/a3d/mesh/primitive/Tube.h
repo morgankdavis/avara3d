@@ -10,13 +10,14 @@
 #define AVARA3D_MESH_PRIMITIVE_TUBE_H
 
 #include <memory>
+#include <optional>
 
 #include "a3d/mesh/MeshElement.h"
+#include "a3d/visual/material/Material.h"
 
 namespace a3d {
 
 class Mesh;
-class Material;
 
 /**
  * @brief Capped hollow tube mesh element centered at the origin and aligned along the Z axis.
@@ -31,13 +32,13 @@ public:
     // [Public Static Member Functions]
 
     /** @brief Creates a Mesh containing a Tube and optional @p material. */
-    static std::shared_ptr<Mesh> Mesh(float                     innerRadius,
-                                      float                     outerRadius,
-                                      float                     height,
-                                      unsigned                  slices   = DEFAULT_SLICES,
-                                      unsigned                  segments = DEFAULT_SEGMENTS,
-                                      unsigned                  rings    = DEFAULT_RINGS,
-                                      std::shared_ptr<Material> material = nullptr);
+    static std::shared_ptr<a3d::Mesh> Mesh(float                   innerRadius,
+                                           float                   outerRadius,
+                                           float                   height,
+                                           unsigned                slices   = DEFAULT_SLICES,
+                                           unsigned                segments = DEFAULT_SEGMENTS,
+                                           unsigned                rings    = DEFAULT_RINGS,
+                                           std::optional<Material> material = std::nullopt);
 
     // [Public Lifecycle Functions]
 

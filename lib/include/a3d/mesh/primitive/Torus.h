@@ -10,13 +10,14 @@
 #define AVARA3D_MESH_PRIMITIVE_TORUS_H
 
 #include <memory>
+#include <optional>
 
 #include "a3d/mesh/MeshElement.h"
+#include "a3d/visual/material/Material.h"
 
 namespace a3d {
 
 class Mesh;
-class Material;
 
 /**
  * @brief Torus mesh element centered at the origin in the XY plane.
@@ -29,11 +30,11 @@ public:
     // [Public Static Member Functions]
 
     /** @brief Creates a Mesh containing a Torus and optional @p material. */
-    static std::shared_ptr<Mesh> Mesh(float                     minorRadius,
-                                      float                     majorRadius,
-                                      unsigned                  slices   = DEFAULT_SLICES,
-                                      unsigned                  segments = DEFAULT_SEGMENTS,
-                                      std::shared_ptr<Material> material = nullptr);
+    static std::shared_ptr<a3d::Mesh> Mesh(float                   minorRadius,
+                                           float                   majorRadius,
+                                           unsigned                slices   = DEFAULT_SLICES,
+                                           unsigned                segments = DEFAULT_SEGMENTS,
+                                           std::optional<Material> material = std::nullopt);
 
     // [Public Lifecycle Functions]
 

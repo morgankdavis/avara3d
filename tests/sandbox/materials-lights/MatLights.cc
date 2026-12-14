@@ -8,6 +8,9 @@
 
 #include "MatLights.h"
 
+#include <functional>
+#include <variant>
+
 #include "a3d/a3d.h"
 
 using namespace a3d;
@@ -20,6 +23,7 @@ namespace {
 
     // [Private Non-Member Prototypes]
 
+    void UpdateAllSamplers(Scene& scene, const std::function<void(Sampler&)>& update);
     void SetAllFilterModes(Sampler::FilterMode mode, Scene& scene);
     void SetAllMaxAnisotropy(float anisotropy, Scene& scene);
 
@@ -64,8 +68,9 @@ unique_ptr<Scene> MatLights::init() {
             .transitionExponent = 1.0f,
         });
         //visualWorld->usesDefaultLighting(true);
-        visualWorld->background(Background {
-            make_shared<Texture>(std::move(util::fs::CubeImageAt("nebula1_blue.png")))});
+        visualWorld->background(VisualWorld::Skybox {
+            .image = util::fs::CubeImageAt("nebula1_blue.png"),
+        });
 
         auto scene = util::fs::SceneAt("cat_island/cat_island.gltf", Scene::ImportOptions::ImportMeshes
                                                                          | Scene::ImportOptions::ImportMaterials
@@ -84,9 +89,8 @@ unique_ptr<Scene> MatLights::init() {
         pointLight->name("point");
         pointLight->attenuation(Attenuation {.quadratic = 0.002f});
         auto pointLightNode = Node::LightNode(pointLight);
-        auto material = make_shared<Material>();
-        material->name("LIGHT material");
-        material->emission(Color::White());
+        auto material = Material::EmissionMaterial(Color::White());
+        material.name("LIGHT material");
         auto geometry = Sphere::Mesh(1.5, 4, material);
         pointLightNode->mesh(geometry);
         scene->rootNode()->addChild(pointLightNode);
@@ -269,10 +273,12 @@ void MatLights::frameDidBegin(Runner&, Scene&, VisualWorld& visualWorld, const V
     static float angle = 0;
     angle += delta * BACKGROUND_ROTATION_SPEED;
 
-    if (const auto& current = visualWorld.background()) {
-        auto background = *current;
-        background.orientation = quaternion(BACKGROUND_ROTATION_AXIS, angle);
-        visualWorld.background(background);
+    if (const auto& background = visualWorld.background()) {
+        if (const auto* current = std::get_if<VisualWorld::Skybox>(&*background)) {
+            auto skybox = *current;
+            skybox.orientation = quaternion(BACKGROUND_ROTATION_AXIS, angle);
+            visualWorld.background(skybox);
+        }
     }
 }
 
@@ -280,51 +286,64 @@ namespace {
 
     // [Private Non-Member Functions]
 
-    void SetAllFilterModes(Sampler::FilterMode mode, Scene& scene) {
+    void UpdateAllSamplers(Scene& scene, const std::function<void(Sampler&)>& update) {
+        using Type = Material::PropertyType;
 
-        log::app::i()("SetAllFilterModes: {}", (unsigned) mode);
+        for (const auto& node : scene.rootNode()->children(true)) {
+            const auto& mesh = node->mesh();
+            if (!mesh) {
+                continue;
+            }
 
-        for (auto& node : scene.rootNode()->children(true)) {
+            for (auto& material : mesh->materials()) {
+                for (const auto& [property, type] : material.properties()) {
+                    const auto* binding = std::get_if<TextureBinding>(property);
+                    if (!binding) {
+                        continue;
+                    }
 
-            auto geometry = node->mesh();
-            if (geometry) {
+                    auto updated = *binding;
+                    update(updated.sampler());
 
-                for (auto& material : geometry->materials()) {
-
-                    for (auto& [property, type] : material->properties()) {
-
-                        if (auto texture = get_if<shared_ptr<Texture>>(property)) {
-                            auto sampler = (*texture)->sampler();
-                            sampler->minificationFilter(mode);
-                            sampler->magnificationFilter(mode);
-                        }
+                    switch (type) {
+                        case Type::Ambient:
+                            material.ambient(updated);
+                            break;
+                        case Type::Diffuse:
+                            material.diffuse(updated);
+                            break;
+                        case Type::Specular:
+                            material.specular(updated);
+                            break;
+                        case Type::Emission:
+                            material.emission(updated);
+                            break;
                     }
                 }
             }
         }
     }
 
-    void SetAllMaxAnisotropy(float anisotropy, Scene& scene) {
+    void SetAllFilterModes(Sampler::FilterMode mode, Scene& scene) {
+        using Mode = Sampler::FilterMode;
 
+        log::app::i()("SetAllFilterModes: {}", static_cast<unsigned>(mode));
+
+        const bool nearest =
+            mode == Mode::Nearest || mode == Mode::NearestMipmapNearest || mode == Mode::NearestMipmapLinear;
+
+        UpdateAllSamplers(scene, [mode, nearest](Sampler& sampler) {
+            sampler.minificationFilter(mode);
+            sampler.magnificationFilter(nearest ? Mode::Nearest : Mode::Linear);
+        });
+    }
+
+    void SetAllMaxAnisotropy(float anisotropy, Scene& scene) {
         log::app::i()("SetAllMaxAnisotropy: {}", anisotropy);
 
-        for (auto& node : scene.rootNode()->children(true)) {
-
-            auto geometry = node->mesh();
-            if (geometry) {
-
-                for (auto& material : geometry->materials()) {
-
-                    for (auto& [property, type] : material->properties()) {
-
-                        if (auto texture = get_if<shared_ptr<Texture>>(property)) {
-                            auto sampler = (*texture)->sampler();
-                            sampler->maxAnisotropy(anisotropy);
-                        }
-                    }
-                }
-            }
-        }
+        UpdateAllSamplers(scene, [anisotropy](Sampler& sampler) {
+            sampler.maxAnisotropy(anisotropy);
+        });
     }
 
 } // namespace

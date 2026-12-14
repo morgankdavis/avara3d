@@ -3,7 +3,7 @@
 
 const uint MATERIAL_PROPERTY_CONTENTS_TYPE_NONE = 0u;
 const uint MATERIAL_PROPERTY_CONTENTS_TYPE_COLOR = 1u;
-const uint MATERIAL_PROPERTY_CONTENTS_TYPE_SAMPLER = 2u;
+const uint MATERIAL_PROPERTY_CONTENTS_TYPE_TEXTURE = 2u;
 
 const uint MATERIAL_PROPERTY_TYPE_AMBIENT = 0u;
 const uint MATERIAL_PROPERTY_TYPE_DIFFUSE = 1u;
@@ -33,12 +33,23 @@ uniform uint  ambientContentsType;
 uniform uint  diffuseContentsType;
 uniform uint  specularContentsType;
 uniform uint  emissionContentsType;
+uniform uint  ambientUVChannel;
+uniform uint  diffuseUVChannel;
+uniform uint  specularUVChannel;
+uniform uint  emissionUVChannel;
+uniform mat3  ambientUVTransform;
+uniform mat3  diffuseUVTransform;
+uniform mat3  specularUVTransform;
+uniform mat3  emissionUVTransform;
 uniform float specularExponent;
-uniform float uvScale;
 uniform bool  locksAmbientWithDiffuse;
 uniform Colors colors;
 
-vec4 GetBaseColor(uint propertyType, uint propertyContentsType, vec2 texCoord) {
+vec2 TransformUV(vec2 uv, mat3 transform) {
+    return (transform * vec3(uv, 1.0)).xy;
+}
+
+vec4 GetBaseColor(uint propertyType, uint propertyContentsType, vec2 texCoord[2]) {
 
     switch (propertyType) {
 
@@ -46,8 +57,8 @@ vec4 GetBaseColor(uint propertyType, uint propertyContentsType, vec2 texCoord) {
             switch (propertyContentsType) {
                 case MATERIAL_PROPERTY_CONTENTS_TYPE_COLOR:
                     return vec4(colors.ambient, 1.0);
-                case MATERIAL_PROPERTY_CONTENTS_TYPE_SAMPLER:
-                    return texture(ambientSampler, texCoord / uvScale);
+                case MATERIAL_PROPERTY_CONTENTS_TYPE_TEXTURE:
+                    return texture(ambientSampler, TransformUV(texCoord[ambientUVChannel], ambientUVTransform));
                 default :
                     return vec4(0.0, 0.0, 0.0, 1.0);
             }
@@ -56,8 +67,8 @@ vec4 GetBaseColor(uint propertyType, uint propertyContentsType, vec2 texCoord) {
             switch (propertyContentsType) {
                 case MATERIAL_PROPERTY_CONTENTS_TYPE_COLOR:
                     return vec4(colors.diffuse, 1.0);
-                case MATERIAL_PROPERTY_CONTENTS_TYPE_SAMPLER:
-                    return texture(diffuseSampler, texCoord / uvScale);
+                case MATERIAL_PROPERTY_CONTENTS_TYPE_TEXTURE:
+                    return texture(diffuseSampler, TransformUV(texCoord[diffuseUVChannel], diffuseUVTransform));
                 default :
                     return vec4(0.0, 0.0, 0.0, 1.0);
             }
@@ -66,8 +77,8 @@ vec4 GetBaseColor(uint propertyType, uint propertyContentsType, vec2 texCoord) {
             switch (propertyContentsType) {
                 case MATERIAL_PROPERTY_CONTENTS_TYPE_COLOR:
                     return vec4(colors.specular, 1.0);
-                case MATERIAL_PROPERTY_CONTENTS_TYPE_SAMPLER:
-                    return texture(specularSampler, texCoord / uvScale);
+                case MATERIAL_PROPERTY_CONTENTS_TYPE_TEXTURE:
+                    return texture(specularSampler, TransformUV(texCoord[specularUVChannel], specularUVTransform));
                 default :
                     return vec4(0.0, 0.0, 0.0, 1.0);
             }
@@ -76,8 +87,8 @@ vec4 GetBaseColor(uint propertyType, uint propertyContentsType, vec2 texCoord) {
             switch (propertyContentsType) {
                 case MATERIAL_PROPERTY_CONTENTS_TYPE_COLOR:
                     return vec4(colors.emission, 1.0);
-                case MATERIAL_PROPERTY_CONTENTS_TYPE_SAMPLER:
-                    return texture(emissionSampler, texCoord / uvScale);
+                case MATERIAL_PROPERTY_CONTENTS_TYPE_TEXTURE:
+                    return texture(emissionSampler, TransformUV(texCoord[emissionUVChannel], emissionUVTransform));
                 default :
                     return vec4(0.0, 0.0, 0.0, 1.0);
             }
@@ -86,7 +97,7 @@ vec4 GetBaseColor(uint propertyType, uint propertyContentsType, vec2 texCoord) {
     return vec4(0.0, 0.0, 0.0, 1.0);
 }
 
-vec4 ApplyDefaultLighting(vec2 texCoord) {
+vec4 ApplyDefaultLighting(vec2 texCoord[2]) {
 
     if (emissionContentsType != MATERIAL_PROPERTY_CONTENTS_TYPE_NONE) {
         return GetBaseColor(MATERIAL_PROPERTY_TYPE_EMISSION, emissionContentsType, texCoord);
