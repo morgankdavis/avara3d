@@ -42,6 +42,7 @@ struct VertexAccess {
     static const VertexAttribDesc*         FindAttrib(const VertexLayoutDesc& desc, VertexSemantic semantic);
     static const VertexAttribDesc*         GetPositionAttribF32x3(VertexLayout layout);
     static math::vec3                      ReadVec3(const std::byte* base, uint16_t offset);
+    static void                            WriteVec2(std::byte* base, uint16_t offset, const math::vec2& vec);
     static void                            WriteVec3(std::byte* base, uint16_t offset, const math::vec3& vec);
     static std::optional<VertexStreamView> GetStreamView(const MeshElement& element,
                                                          VertexSemantic     semantic,
