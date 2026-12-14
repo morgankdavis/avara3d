@@ -98,7 +98,7 @@ public:
 
     void                          renderPacket(DrawPacket& packet, const FrameParams& frame) override;
 
-    std::unique_ptr<Image>        snapshot(const RenderContext& context) const override;
+    Image                         snapshot(const RenderContext& context) const override;
 
 protected:
     // [Renderer Protected Member Functions]

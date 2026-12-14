@@ -10,9 +10,10 @@
 #define AVARA3D_RENDER_RENDERER_H
 
 #include <cstdint>
-#include <memory>
 #include <optional>
+#include <vector>
 
+#include "a3d/Image.h"
 #include "a3d/render/PipelineDesc.h"
 #include "a3d/scene/Scene.h"
 
@@ -25,7 +26,6 @@ struct LinesPass;
 struct RenderMemoryStats;
 
 class FrameStatsHistory;
-class Image;
 class Line;
 class Node;
 class Material;
@@ -122,7 +122,7 @@ public:
 
     virtual void                   renderPacket(DrawPacket& packet, const FrameParams& frame) = 0;
 
-    virtual std::unique_ptr<Image> snapshot(const RenderContext& context) const = 0;
+    virtual Image                  snapshot(const RenderContext& context) const = 0;
 
 protected:
     // [Protected Member Functions]

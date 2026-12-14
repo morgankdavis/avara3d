@@ -8,8 +8,8 @@
 
 #include "a3d/CubeImage.h"
 
+#include <cstddef>
 #include <stdexcept>
-#include <string>
 #include <utility>
 
 #include "a3d/Image.h"
@@ -20,33 +20,17 @@ namespace a3d {
 
 // [Public Lifecycle Functions]
 
-CubeImage::CubeImage(array<unique_ptr<Image>, 6> faces):
-    _faces {},
-    _width {0},
-    _height {0},
-    _bytesPerPixel {0} {
+CubeImage::CubeImage(array<Image, 6> faces):
+    _faces {std::move(faces)} {
 
-    for (size_t i = 0; i < faces.size(); ++i) {
-        if (!faces[i]) {
-            throw std::invalid_argument("CubeImage: face[" + std::to_string(i) + "] is null");
-        }
-    }
-
-    const unsigned w = faces[0]->width();
-    const unsigned h = faces[0]->height();
-    const unsigned bpp = faces[0]->bytesPerPixel();
-
-    for (size_t i = 1; i < faces.size(); ++i) {
-        if (faces[i]->width() != w || faces[i]->height() != h || faces[i]->bytesPerPixel() != bpp) {
+    const auto& first = _faces.front();
+    for (size_t i = 1; i < _faces.size(); ++i) {
+        const auto& image = _faces[i];
+        if (image.width() != first.width() || image.height() != first.height()
+            || image.bytesPerPixel() != first.bytesPerPixel()) {
             throw std::invalid_argument("CubeImage: all faces must have identical width/height/bytesPerPixel");
         }
     }
-
-    _width = w;
-    _height = h;
-    _bytesPerPixel = bpp;
-
-    _faces = std::move(faces);
 }
 
 CubeImage::CubeImage(CubeImage&&) noexcept = default;
@@ -58,19 +42,19 @@ CubeImage::~CubeImage() = default;
 // [Public Member Functions]
 
 unsigned CubeImage::width() const {
-    return _width;
+    return _faces.front().width();
 }
 
 unsigned CubeImage::height() const {
-    return _height;
+    return _faces.front().height();
 }
 
 unsigned CubeImage::bytesPerPixel() const {
-    return _bytesPerPixel;
+    return _faces.front().bytesPerPixel();
 }
 
-const Image* CubeImage::face(Face face) const {
-    return _faces[(size_t) face].get();
+const Image& CubeImage::face(Face face) const {
+    return _faces[static_cast<size_t>(face)];
 }
 
 } // namespace a3d

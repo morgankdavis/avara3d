@@ -9,6 +9,7 @@
 #include "a3d/render/backend/opengl/OGLRenderer.h"
 
 #include <algorithm>
+#include <cstddef>
 #include <cstdlib>
 #include <cstring>
 #include <memory>
@@ -578,18 +579,18 @@ void OGLRenderer::renderPacket(DrawPacket& packet, const FrameParams& frame) {
     });
 }
 
-unique_ptr<Image> OGLRenderer::snapshot(const RenderContext& context) const {
-    auto framebufferSize = context.framebufferSize();
-    auto framebufferWidth = (unsigned) round(framebufferSize.x);
-    auto framebufferHeight = (unsigned) round(framebufferSize.y);
+Image OGLRenderer::snapshot(const RenderContext& context) const {
 
-    vector<unsigned char> pixelBuf(framebufferWidth * framebufferHeight * 4);
+    constexpr unsigned bytesPerPixel = 4;
+    const auto [width, height] = context.framebufferSize();
+    Buffer pixels {static_cast<std::size_t>(width) * height * bytesPerPixel};
+
     // TODO: SEGV under Plasma Wayland
     // info/solution? https://projects.blender.org/blender/blender/issues/98462#issuecomment-127388
-    glReadPixels(0, 0, (GLsizei) framebufferWidth, (GLsizei) framebufferHeight, GL_RGBA, GL_UNSIGNED_BYTE,
-                 pixelBuf.data());
-    Buffer buffer {reinterpret_cast<const std::byte*>(pixelBuf.data()), pixelBuf.size()};
-    return make_unique<Image>(std::move(buffer), framebufferWidth, framebufferHeight, 4);
+    glReadPixels(0, 0, static_cast<GLsizei>(width), static_cast<GLsizei>(height), GL_RGBA, GL_UNSIGNED_BYTE,
+                 pixels.data());
+
+    return Image {std::move(pixels), width, height, bytesPerPixel};
 }
 
 // [Renderer Protected Member Functions]

@@ -61,7 +61,8 @@ std::unique_ptr<Image>               ImageAt(const std::filesystem::path& resour
  *
  * Face filenames append _x_pos, _x_neg, _y_pos, _y_neg, _z_pos, or _z_neg before the extension.
  *
- * @throws std::invalid_argument if a face cannot be loaded or the face formats are incompatible.
+ * @throws std::invalid_argument if a face is missing or the face dimensions or pixel sizes differ.
+ * @throws std::runtime_error if a face file cannot be read or decoded.
  */
 std::unique_ptr<CubeImage>           CubeImageAt(const std::filesystem::path& baseFilename);
 

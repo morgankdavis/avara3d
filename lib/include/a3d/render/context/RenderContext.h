@@ -10,13 +10,14 @@
 #define AVARA3D_RENDER_CONTEXT_RENDERCONTEXT_H
 
 #include <memory>
+#include <optional>
 
+#include "a3d/Image.h"
 #include "a3d/Math.h"
 
 namespace a3d {
 
 class Camera;
-class Image;
 class Material;
 class Node;
 class Renderer;
@@ -59,9 +60,9 @@ public:
     /**
      * @brief Captures the current framebuffer into a new Image at framebuffer resolution.
      *
-     * @return The captured Image, or nullptr if no renderer is available.
+     * @return The captured Image, or std::nullopt if no renderer is available.
      */
-    std::unique_ptr<Image> snapshot() const;
+    std::optional<Image>   snapshot() const;
 
     /** @brief Returns the attached VisualWorld, or nullptr if none is attached. */
     VisualWorld*           visualWorld() const;

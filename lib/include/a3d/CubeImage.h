@@ -11,11 +11,10 @@
 
 #include <array>
 #include <cstdint>
-#include <memory>
+
+#include "a3d/Image.h"
 
 namespace a3d {
-
-class Image;
 
 /**
  * @brief Owns the six images used as cubemap faces.
@@ -42,13 +41,12 @@ public:
     /**
      * @brief Takes ownership of the six cubemap face images.
      *
-     * Array entries correspond to Face values in declaration order. Every face
-     * must be non-null, and all faces must have identical dimensions and pixel
-     * sizes.
+     * @param faces images in Face declaration order. Pass std::move(faces)
+     * to transfer their pixel buffers without copying.
      *
-     * @throws std::invalid_argument if a face is null or the face dimensions or bytes-per-pixel values differ.
+     * @throws std::invalid_argument if the face dimensions or bytes-per-pixel values differ.
      */
-    explicit CubeImage(std::array<std::unique_ptr<Image>, 6> faces);
+    explicit CubeImage(std::array<Image, 6> faces);
 
     CubeImage(const CubeImage&)            = delete;
     CubeImage& operator=(const CubeImage&) = delete;
@@ -70,16 +68,12 @@ public:
     unsigned     bytesPerPixel() const;
 
     /** @brief Returns read-only access to the Image owned for @p face. */
-    const Image* face(Face face) const;
+    const Image& face(Face face) const;
 
 private:
     // [Private Member Variables]
 
-    std::array<std::unique_ptr<Image>, 6> _faces;
-
-    unsigned                              _width;
-    unsigned                              _height;
-    unsigned                              _bytesPerPixel;
+    std::array<Image, 6> _faces;
 };
 
 } // namespace a3d

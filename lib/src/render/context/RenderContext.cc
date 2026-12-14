@@ -29,11 +29,11 @@ RenderContext::Antialiasing RenderContext::antialiasing() const {
     return _antialiasing;
 }
 
-unique_ptr<Image> RenderContext::snapshot() const {
+optional<Image> RenderContext::snapshot() const {
     if (_renderer) {
         return _renderer->snapshot(*this);
     }
-    return nullptr;
+    return nullopt;
 }
 
 VisualWorld* RenderContext::visualWorld() const {

@@ -520,12 +520,7 @@ namespace {
             constexpr array faces {Face::X_Pos, Face::X_Neg, Face::Y_Pos,
                                    Face::Y_Neg, Face::Z_Pos, Face::Z_Neg};
             for (size_t i = 0; i < faces.size(); ++i) {
-                const auto* face = cube->face(faces[i]);
-                if (!face) {
-                    glDeleteTextures(1, &id);
-                    return 0;
-                }
-                upload(GL_TEXTURE_CUBE_MAP_POSITIVE_X + static_cast<GLenum>(i), *face);
+                upload(GL_TEXTURE_CUBE_MAP_POSITIVE_X + static_cast<GLenum>(i), cube->face(faces[i]));
             }
         }
 
