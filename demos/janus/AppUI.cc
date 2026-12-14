@@ -8,6 +8,10 @@
 
 #include "App.h"
 
+#include <algorithm>
+#include <memory>
+#include <ranges>
+
 #include "a3d/a3d.h"
 
 #include "Constants.h"
@@ -360,6 +364,46 @@ bool App::drawDevPanel() {
 
         if (changed) {
             visualWorld.ground(ground);
+        }
+    }
+
+    // panel.section("perf");
+    //
+    // auto spotNodes = scene.rootNode()->children(true) | std::views::filter([](const auto& node) {
+    //     return dynamic_cast<SpotLight*>(node->light().get()) != nullptr;
+    // });
+    //
+    // bool spotsEnabled = std::ranges::any_of(spotNodes, [](const auto& node) {
+    //     return !node->hidden();
+    // });
+    //
+    // panel.text("Spotlights");
+    // panel.segmentedRow(2);
+    //
+    // const bool turnOn  = panel.option("On", spotsEnabled);
+    // const bool turnOff = panel.option("Off", !spotsEnabled);
+    //
+    // if (turnOn || turnOff) {
+    //     for (const auto& node : spotNodes) {
+    //         node->hidden(turnOff);
+    //     }
+    // }
+
+    panel.section("lighting");
+
+    auto dynamicLightNodes = scene.rootNode()->children(true) | std::views::filter([](const auto& node) {
+                                 return dynamic_cast<SpotLight*>(node->light().get()) != nullptr
+                                        || dynamic_cast<PointLight*>(node->light().get()) != nullptr
+                                        || dynamic_cast<DirectionalLight*>(node->light().get()) != nullptr;
+                             });
+
+    bool dynamicLightsEnabled = std::ranges::any_of(dynamicLightNodes, [](const auto& node) {
+        return !node->hidden();
+    });
+
+    if (panel.toggle("Dynamic lights", dynamicLightsEnabled)) {
+        for (const auto& node : dynamicLightNodes) {
+            node->hidden(!dynamicLightsEnabled);
         }
     }
 
