@@ -12,17 +12,17 @@
 #include <filesystem>
 #include <memory>
 
-namespace a3d {
+#include "a3d/Buffer.h"
 
-class Buffer;
+namespace a3d {
 
 /**
  * @brief Owns decoded pixel data and its dimensions.
  *
  * Images decoded from encoded file or Buffer data are converted to four-byte
  * RGBA pixels. They are vertically flipped by default to match A3D texture
- * coordinates. Copying an Image deep-copies its pixel buffer; moving transfers
- * the owned storage.
+ * coordinates. Copying an Image deep-copies its pixels. Moving transfers the
+ * storage and leaves the source with an empty buffer and zero dimensions.
  */
 class Image {
 
@@ -48,24 +48,25 @@ public:
     explicit Image(const Buffer& buffer, bool flipVertical = true, bool flipHorizontal = false);
 
     /**
-     * @brief Takes ownership of an existing pixel buffer and its dimensions.
+     * @brief Creates an image from already decoded pixels.
      *
      * The caller is responsible for supplying a buffer compatible with
      * @p width, @p height, and @p bytesPerPixel.
      *
+     * @param buffer raw pixel data. Pass std::move(buffer) to transfer the storage without copying the pixels.
      * @param flipVertical vertically flips the pixels when true.
      * @param flipHorizontal horizontally mirrors the pixels when true.
      * @throws std::runtime_error if horizontal flipping is requested for data that is not four bytes per pixel.
      */
-    Image(std::unique_ptr<Buffer> buffer,
-          unsigned                width,
-          unsigned                height,
-          unsigned                bytesPerPixel,
-          bool                    flipVertical   = true,
-          bool                    flipHorizontal = false);
+    Image(Buffer   buffer,
+          unsigned width,
+          unsigned height,
+          unsigned bytesPerPixel,
+          bool     flipVertical   = true,
+          bool     flipHorizontal = false);
 
-    Image(const Image& other);
-    Image& operator=(const Image& other);
+    Image(const Image&)            = default;
+    Image& operator=(const Image&) = default;
 
     Image(Image&& other) noexcept;
     Image& operator=(Image&& other) noexcept;
@@ -104,16 +105,17 @@ public:
 private:
     // [Private Member Functions]
 
-    void                    loadBuffer(const Buffer& buffer, bool flipVertical, bool flipHorizontal);
-    void                    flipVertical(); // "flip"
-    void                    flipHorizontal(); // "mirror"
+    void     loadBuffer(const Buffer& buffer, bool flipVertical, bool flipHorizontal);
+    void     flipVertical(); // "flip"
+    void     flipHorizontal(); // "mirror"
 
     // [Private Member Variables]
 
-    unsigned                _width;
-    unsigned                _height;
-    unsigned                _bytesPerPixel;
-    std::unique_ptr<Buffer> _buffer;
+    // Copy the buffer first so a failed allocation leaves the dimensions unchanged.
+    Buffer   _buffer;
+    unsigned _width;
+    unsigned _height;
+    unsigned _bytesPerPixel;
 };
 
 } // namespace a3d

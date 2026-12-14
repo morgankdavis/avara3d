@@ -588,7 +588,7 @@ unique_ptr<Image> OGLRenderer::snapshot(const RenderContext& context) const {
     // info/solution? https://projects.blender.org/blender/blender/issues/98462#issuecomment-127388
     glReadPixels(0, 0, (GLsizei) framebufferWidth, (GLsizei) framebufferHeight, GL_RGBA, GL_UNSIGNED_BYTE,
                  pixelBuf.data());
-    auto buffer = make_unique<Buffer>((std::byte*) pixelBuf.data(), framebufferWidth * framebufferHeight * 4);
+    Buffer buffer {reinterpret_cast<const std::byte*>(pixelBuf.data()), pixelBuf.size()};
     return make_unique<Image>(std::move(buffer), framebufferWidth, framebufferHeight, 4);
 }
 

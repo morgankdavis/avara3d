@@ -882,10 +882,10 @@ namespace {
         A3D_ASSERT(image.bytesPerPixel() == 4);
 
         const size_t pixelCount = static_cast<size_t>(image.width()) * image.height();
-        auto         buffer = make_unique<Buffer>(pixelCount * 4);
+        Buffer       buffer {pixelCount * 4};
 
         const auto* src = reinterpret_cast<const uint8_t*>(image.buffer().data());
-        auto*       dst = reinterpret_cast<uint8_t*>(buffer->data());
+        auto*       dst = reinterpret_cast<uint8_t*>(buffer.data());
 
         for (size_t i = 0; i < pixelCount; ++i) {
 
