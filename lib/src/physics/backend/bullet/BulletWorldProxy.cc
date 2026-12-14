@@ -33,7 +33,6 @@
 #include "a3d/physics/PhysicsWorld.h"
 #include "a3d/physics/shape/PhysicsShape.h"
 #include "a3d/physics/backend/bullet/BulletBodyProxy.h"
-#include "a3d/physics/backend/bullet/BulletDebugDrawer.h"
 #include "a3d/physics/backend/bullet/BulletUtilities.h"
 #include "a3d/profile/Profile.h"
 #include "a3d/scene/Node.h"
@@ -219,8 +218,7 @@ BulletWorldProxy::BulletWorldProxy(PhysicsWorld& world):
                                                            _btSolverPool.get(), _btSolverMt.get(),
                                                            _btCollisionConfiguration.get());
     _btWorld->setGravity(BTVector3FromA3DVec3(world.gravity()));
-    _btDebugDrawer = std::make_unique<BulletDebugDrawer>();
-    _btWorld->setDebugDrawer(_btDebugDrawer.get());
+    _btWorld->setDebugDrawer(&_btDebugDrawer);
 
     _debugLines.clear();
 }
@@ -757,8 +755,8 @@ void BulletWorldProxy::appendDebugLines(vector<Line>& out, Scene::DebugOptions d
     if (modeChanged || now >= _nextDebugLineUpdate) {
         std::scoped_lock lock(_btMutex);
 
-        _btDebugDrawer->setDebugMode(debugMode);
-        _btDebugDrawer->clear();
+        _btDebugDrawer.setDebugMode(debugMode);
+        _btDebugDrawer.clear();
 
         _btWorld->debugDrawWorld();
 
@@ -789,13 +787,13 @@ void BulletWorldProxy::appendDebugLines(vector<Line>& out, Scene::DebugOptions d
                         btMax(btScalar(0.0), aabbMax.z()) + margin.z(),
                     };
 
-                    _btDebugDrawer->drawFrame(body->getCenterOfMassTransform(), frameSize,
-                                              PHYSICS_DEBUG_FRAME_TIP_MARGIN);
+                    _btDebugDrawer.drawFrame(body->getCenterOfMassTransform(), frameSize,
+                                             PHYSICS_DEBUG_FRAME_TIP_MARGIN);
                 }
             }
         }
 
-        _debugLines = std::move(_btDebugDrawer->lines());
+        _debugLines = _btDebugDrawer.lines();
         _debugDrawMode = modeValue;
         _nextDebugLineUpdate = now + DEBUG_LINE_UPDATE_INTERVAL;
     }
