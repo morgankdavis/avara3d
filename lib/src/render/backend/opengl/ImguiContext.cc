@@ -100,7 +100,7 @@ void ImguiContext::startup(const RenderContext& context) {
         throw runtime_error("Unable to load the default A3D UI font.");
     }
 
-    _defaultFont = addFont(std::move(defaultFont));
+    _defaultFont = addFont(std::move(*defaultFont));
     ImGui::GetIO().FontDefault = _defaultFont;
 
     updateDisplayMetrics(context);
@@ -133,7 +133,7 @@ void ImguiContext::shutdown() {
     _started = false;
 }
 
-ImFont* ImguiContext::addFont(unique_ptr<Font> font) {
+ImFont* ImguiContext::addFont(Font font) {
 
     if (!_started) {
         throw logic_error("Cannot add an ImGui font before startup().");
@@ -143,11 +143,11 @@ ImFont* ImguiContext::addFont(unique_ptr<Font> font) {
         throw logic_error("Cannot add an ImGui font during an active frame.");
     }
 
-    if (!font || !font->buffer() || font->buffer()->size() == 0) {
-        throw invalid_argument("Cannot add a null or empty ImGui font.");
+    if (!font.buffer() || font.buffer()->size() == 0) {
+        throw invalid_argument("Cannot add an ImGui font without font data.");
     }
 
-    const size_t fontDataSize = font->buffer()->size();
+    const size_t fontDataSize = font.buffer()->size();
 
     if (fontDataSize > static_cast<size_t>(numeric_limits<int>::max())) {
         throw overflow_error("ImGui font data exceeds the supported size.");
@@ -155,12 +155,12 @@ ImFont* ImguiContext::addFont(unique_ptr<Font> font) {
 
     makeCurrent();
 
-    // retain the Font before giving ImGui its buffer pointer. moving the
-    // unique_ptr does not move the Font or its Buffer allocation.
+    // ImGui borrows the bytes until shutdown. Moving a Font during vector
+    // growth transfers its Buffer without relocating the bytes.
 
     _fontSources.push_back(std::move(font));
 
-    Font& storedFont = *_fontSources.back();
+    const Font& storedFont = _fontSources.back();
 
     ImFontConfig fontConfig {};
     fontConfig.FontDataOwnedByAtlas = false;

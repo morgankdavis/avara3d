@@ -193,15 +193,15 @@ optional<string> TextAt(const filesystem::path& resourcePath) {
 
 // [Fonts]
 
-unique_ptr<Font> FontAt(const filesystem::path& resourcePath) {
+optional<Font> FontAt(const filesystem::path& resourcePath) {
 
-    auto path = SearchInPaths(resourcePath, FontSearchPaths());
+    const auto path = SearchInPaths(resourcePath, FontSearchPaths());
     if (path) {
         log::t()("Found font at path: {}", path->string());
-        return make_unique<Font>(*path);
+        return optional<Font> {in_place, *path};
     }
 
-    return nullptr;
+    return nullopt;
 }
 
 // [Auxiliary]

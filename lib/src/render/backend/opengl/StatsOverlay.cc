@@ -192,7 +192,7 @@ void StatsOverlay::initialize(ImguiContext& context) {
     auto overlayTitleFont = util::fs::FontAt(STATS_TITLE_FONT);
 
     if (overlayTitleFont && overlayTitleFont->buffer() && overlayTitleFont->buffer()->size()) {
-        _titleImFont = context.addFont(std::move(overlayTitleFont));
+        _titleImFont = context.addFont(std::move(*overlayTitleFont));
     }
     else {
         throw runtime_error(std::format("Unable to load font: {}", STATS_TITLE_FONT));
