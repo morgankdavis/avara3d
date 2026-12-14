@@ -302,7 +302,6 @@ const OGLMaterial& OGLResourceCache::ensureMaterial(Material& material) {
     auto& resource = it->second;
 
     resource.specularExponent = material.specularExponent();
-    resource.uvScale = material.uvScale();
 
     resource.bindings.fill(OGLTextureBinding {});
 

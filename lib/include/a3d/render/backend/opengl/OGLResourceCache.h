@@ -62,7 +62,6 @@ static constexpr size_t NUM_MATERIAL_PROPERTY_SLOTS = 4;
 struct OGLMaterial {
     std::array<OGLTextureBinding, NUM_MATERIAL_PROPERTY_SLOTS> bindings {};
     float                                                      specularExponent = 64.0f;
-    float                                                      uvScale          = 1.0f;
 };
 
 struct SamplerHash {

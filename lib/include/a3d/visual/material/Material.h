@@ -176,21 +176,6 @@ public:
      */
     void                              fillMode(FillMode mode);
 
-    /**
-     * @brief Returns the uniform texture-coordinate scale.
-     *
-     * Texture coordinates are divided by this value; values greater than one
-     * enlarge texture features and values below one increase repetition.
-     */
-    float                             uvScale() const;
-
-    /**
-     * @brief Sets the uniform texture-coordinate scale.
-     *
-     * @throws std::invalid_argument if @p scale is less than or equal to zero.
-     */
-    void                              uvScale(float scale);
-
     /** @brief Returns the alpha render mode. */
     AlphaMode                         alphaMode() const;
 
@@ -263,7 +248,6 @@ private:
     bool                       _locksAmbientWithDiffuse;
     bool                       _doubleSided;
     FillMode                   _fillMode;
-    float                      _uvScale;
     AlphaMode                  _alphaMode;
     float                      _alphaCutoff;
     BlendFunction              _blendFunction;

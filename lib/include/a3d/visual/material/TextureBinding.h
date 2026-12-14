@@ -35,8 +35,14 @@ public:
     /**
      * @brief Describes the mesh UV channel and transform for this binding.
      *
-     * The binding stores both settings. The current material shader still
-     * samples all material textures using UV channel 0 and Material::uvScale().
+     * Mesh textures use channel 0 or 1. A missing mapping or an unavailable
+     * channel gives that property the magenta fallback color. Ground generates
+     * channel 0 from world-space XZ and also accepts std::nullopt.
+     *
+     * The shader applies the affine transform to the selected coordinates
+     * before sampling. It uses the first two components of transform * (u, v, 1).
+     * The third column holds the translation. A ground binding with no mapping
+     * uses the identity transform.
      */
     struct UVMapping {
         std::uint8_t channel {0};        ///< Zero-based index of the mesh UV channel.

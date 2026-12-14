@@ -56,7 +56,6 @@ Material::Material():
     _locksAmbientWithDiffuse {true},
     _doubleSided {false},
     _fillMode {FillMode::Fill},
-    _uvScale {1.0f},
     _alphaMode {AlphaMode::Opaque},
     _alphaCutoff {0.5f},
     _blendFunction {BlendFunction::Disabled},
@@ -109,7 +108,6 @@ Material& Material::operator=(const Material& other) {
     _locksAmbientWithDiffuse = other._locksAmbientWithDiffuse;
     _doubleSided = other._doubleSided;
     _fillMode = other._fillMode;
-    _uvScale = other._uvScale;
     _alphaMode = other._alphaMode;
     _alphaCutoff = other._alphaCutoff;
     _blendFunction = other._blendFunction;
@@ -142,7 +140,6 @@ Material& Material::operator=(Material&& other) noexcept {
     _locksAmbientWithDiffuse = other._locksAmbientWithDiffuse;
     _doubleSided = other._doubleSided;
     _fillMode = other._fillMode;
-    _uvScale = other._uvScale;
     _alphaMode = other._alphaMode;
     _alphaCutoff = other._alphaCutoff;
     _blendFunction = other._blendFunction;
@@ -242,19 +239,6 @@ void Material::fillMode(FillMode mode) {
 #endif
 
     _fillMode = mode;
-}
-
-float Material::uvScale() const {
-    return _uvScale;
-}
-
-void Material::uvScale(float scale) {
-
-    if (scale <= 0.0f) {
-        throw invalid_argument("Material UV scale must be greater than zero.");
-    }
-
-    _uvScale = scale;
 }
 
 Material::AlphaMode Material::alphaMode() const {

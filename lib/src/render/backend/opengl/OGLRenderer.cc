@@ -12,6 +12,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <memory>
+#include <optional>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -33,6 +34,8 @@
 #include "a3d/Math.h"
 #include "a3d/mesh/Mesh.h"
 #include "a3d/mesh/MeshElement.h"
+#include "a3d/mesh/VertexAccess.h"
+#include "a3d/mesh/VertexLayoutDesc.h"
 #include "a3d/mesh/primitive/Box.h"
 #include "a3d/profile/FrameStats.h"
 #include "a3d/profile/FrameStatsHistory.h"
@@ -832,7 +835,8 @@ void OGLRenderer::bindMaterial(const Material& material) {
         return;
     }
 
-    const auto kind = _resourceCache.pipeline(_state.pipelineId).desc.shaderKind;
+    const auto& desc = _resourceCache.pipeline(_state.pipelineId).desc;
+    const auto  kind = desc.shaderKind;
     if (kind != ShaderKind::Default && kind != ShaderKind::Ground) {
         return;
     }
@@ -841,13 +845,36 @@ void OGLRenderer::bindMaterial(const Material& material) {
     const auto& gpu = _resourceCache.ensureMaterial(const_cast<Material&>(material));
 
     program.setUniform("specularExponent", gpu.specularExponent);
-    program.setUniform("uvScale", gpu.uvScale);
     program.setUniform("locksAmbientWithDiffuse", material.locksAmbientWithDiffuse());
+
+    using UVMapping = TextureBinding::UVMapping;
+    const auto uvChannelFor = [&](const std::optional<UVMapping>& mapping) -> std::optional<unsigned> {
+        if (kind == ShaderKind::Ground) {
+            // Ground generates coordinates from world-space XZ.
+            if (mapping && mapping->channel != 0) {
+                return std::nullopt;
+            }
+            return 0u;
+        }
+
+        if (!mapping || mapping->channel > 1) {
+            return std::nullopt;
+        }
+
+        const auto& layout = GetVertexLayoutDesc(desc.vertexLayoutKey);
+        const auto  semantic = mapping->channel == 0 ? VertexSemantic::TexCoord0 : VertexSemantic::TexCoord1;
+        if (!VertexAccess::FindAttrib(layout, semantic)) {
+            return std::nullopt;
+        }
+
+        return mapping->channel;
+    };
 
     using Type = Material::PropertyType;
 
     const auto sendProperty = [&](Type type, const Material::Property& property, const char* contentsName,
-                                  const char* colorName, const char* samplerName) {
+                                  const char* colorName, const char* samplerName, const char* channelName,
+                                  const char* transformName) {
         auto contents = MaterialContentsType::None;
 
         if (const auto* color = std::get_if<Color>(&property)) {
@@ -859,9 +886,13 @@ void OGLRenderer::bindMaterial(const Material& material) {
             const auto& pair = gpu.bindings[unit];
             const auto& texture = binding->texture();
 
-            if (pair.texture && pair.sampler && texture
+            const auto& mapping = binding->uvMapping();
+            const auto  channel = uvChannelFor(mapping);
+            if (channel && pair.texture && pair.sampler && texture
                 && std::holds_alternative<std::shared_ptr<Image>>(texture->contents())) {
                 contents = MaterialContentsType::Texture;
+                program.setUniform(channelName, *channel);
+                program.setUniform(transformName, mapping ? mapping->transform : mat3 {1.0f});
                 program.bindTexture(samplerName, GL_TEXTURE_2D, GL_TEXTURE0 + unit, pair.texture, pair.sampler,
                                     unit);
             }
@@ -874,12 +905,14 @@ void OGLRenderer::bindMaterial(const Material& material) {
         program.setUniform(contentsName, static_cast<unsigned>(contents));
     };
 
-    sendProperty(Type::Ambient, material.ambient(), "ambientContentsType", "colors.ambient", "ambientSampler");
-    sendProperty(Type::Diffuse, material.diffuse(), "diffuseContentsType", "colors.diffuse", "diffuseSampler");
+    sendProperty(Type::Ambient, material.ambient(), "ambientContentsType", "colors.ambient",
+                 "ambientSampler", "ambientUVChannel", "ambientUVTransform");
+    sendProperty(Type::Diffuse, material.diffuse(), "diffuseContentsType", "colors.diffuse",
+                 "diffuseSampler", "diffuseUVChannel", "diffuseUVTransform");
     sendProperty(Type::Specular, material.specular(), "specularContentsType", "colors.specular",
-                 "specularSampler");
+                 "specularSampler", "specularUVChannel", "specularUVTransform");
     sendProperty(Type::Emission, material.emission(), "emissionContentsType", "colors.emission",
-                 "emissionSampler");
+                 "emissionSampler", "emissionUVChannel", "emissionUVTransform");
 
     _state.material = &material;
 }

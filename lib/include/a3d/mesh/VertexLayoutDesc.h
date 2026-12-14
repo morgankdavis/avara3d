@@ -28,7 +28,8 @@ enum class VertexSemantic : uint8_t {
     Position,
     Normal,
     TexCoord0,
-    Color0,
+    TexCoord1,
+    Color0
 };
 
 struct VertexAttribDesc {

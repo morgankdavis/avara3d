@@ -156,7 +156,6 @@ unique_ptr<Scene> RigidBody::init() {
         shared_ptr<Material> planeMaterial =
             make_shared<Material>(monostate {}, Color::DarkGray(), Color::LightGray());
         planeMaterial->locksAmbientWithDiffuse(true);
-        planeMaterial->uvScale(PLANE_LENGTH / 10.0);
         planeMaterial->doubleSided(false);
         planeNode->mesh()->addMaterial(planeMaterial);
         planeNode->position({planeNode->position().x, 0, planeNode->position().z});
