@@ -9,17 +9,14 @@
 #ifndef AVARA3D_VISUAL_GROUND_H
 #define AVARA3D_VISUAL_GROUND_H
 
-#include "a3d/Color.h"
-
-#include <memory>
 #include <optional>
 #include <variant>
 
+#include "a3d/Color.h"
 #include "a3d/Math.h"
+#include "a3d/visual/material/Material.h"
 
 namespace a3d {
-
-class Material;
 
 /** @brief Configures ground rendering over a VisualWorld reference Surface. */
 struct Ground {
@@ -64,8 +61,12 @@ struct Ground {
         Content content {Grid {}}; ///< Procedural content to render.
     };
 
-    /** @brief Procedural or material-backed ground fill. */
-    using Fill = std::variant<Procedural, std::shared_ptr<Material>>;
+    /**
+     * @brief Ground fill stored by value.
+     *
+     * A material fill copies its properties and shares the underlying images.
+     */
+    using Fill = std::variant<Procedural, Material>;
 
     /** @brief Configures a radial transition from the ground fill toward a color. */
     struct RadialFade {

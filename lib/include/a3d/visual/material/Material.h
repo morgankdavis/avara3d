@@ -9,15 +9,15 @@
 #ifndef AVARA3D_VISUAL_MATERIAL_MATERIAL_H
 #define AVARA3D_VISUAL_MATERIAL_MATERIAL_H
 
-#include <climits>
-#include <memory>
+#include <array>
+#include <cstddef>
+#include <cstdint>
 #include <optional>
 #include <string>
+#include <utility>
 #include <variant>
-#include <vector>
 
 #include "a3d/Color.h"
-#include "a3d/util/Bitmask.h"
 #include "a3d/visual/material/TextureBinding.h"
 
 namespace a3d {
@@ -72,19 +72,14 @@ public:
 
     // [Public Static Member Functions]
 
-    /**
-     * @brief Returns the shared mutable fallback Material used for geometry without a usable material.
-     *
-     * The same Material instance is returned on each call, so modifying it changes
-     * the fallback appearance for all users of the default material.
-     */
-    static std::shared_ptr<Material> DefaultMaterial();
+    /** @brief Creates an independent Material with the engine's fallback appearance. */
+    static Material DefaultMaterial();
 
     /** @brief Creates a Material containing only the supplied diffuse @p property. */
-    static std::shared_ptr<Material> DiffuseMaterial(Property property);
+    static Material DiffuseMaterial(Property property);
 
     /** @brief Creates a Material containing only the supplied emission @p property. */
-    static std::shared_ptr<Material> EmissionMaterial(Property property);
+    static Material EmissionMaterial(Property property);
 
     // [Public Lifecycle Functions]
 
@@ -100,13 +95,13 @@ public:
              const Property& specular,
              const Property& emission);
 
-    Material(const Material& other);
-    Material& operator=(const Material& other);
+    Material(const Material&)            = default;
+    Material& operator=(const Material&) = default;
 
-    Material(Material&& other) noexcept;
-    Material& operator=(Material&& other) noexcept;
+    Material(Material&&) noexcept            = default;
+    Material& operator=(Material&&) noexcept = default;
 
-    ~Material();
+    ~Material() = default;
 
     // [Public Member Functions]
 
@@ -209,26 +204,22 @@ public:
     /** @brief Enables or disables depth-buffer writes for the material. */
     void                              depthWriteEnabled(bool enabled);
 
+    // [Internal Constants]
+
+    static constexpr std::size_t      PROPERTY_COUNT = 4;
+
     // [Internal Types]
 
-    using PropertyList = std::vector<std::pair<const Property*, PropertyType>>;
-
-    enum class DirtyMask : uint32_t {
-        None = 0,
-        All  = UINT_MAX
-    };
+    using PropertyList = std::array<std::pair<const Property*, PropertyType>, PROPERTY_COUNT>;
 
     // [Internal Static Member Functions]
 
-    static std::shared_ptr<Material> MissingTextureMaterial();
-    static Property                  MissingTextureProperty();
+    static Material MissingTextureMaterial();
+    static Property MissingTextureProperty();
 
     // [Internal Member Functions]
 
-    PropertyList                     properties() const;
-
-    DirtyMask                        dirtyMask() const;
-    void                             dirtyMask(DirtyMask mask);
+    PropertyList properties() const;
 
 private:
     // [Private Member Variables]
@@ -247,15 +238,8 @@ private:
     BlendFunction              _blendFunction;
     bool                       _depthTestEnabled;
     bool                       _depthWriteEnabled;
-    DirtyMask                  _dirtyMask;
 };
 
-namespace util::bitmask {
-
-    template<>
-    struct enable_ops<Material::DirtyMask> : std::true_type {};
-
-} // namespace util::bitmask
 } // namespace a3d
 
 #endif // AVARA3D_VISUAL_MATERIAL_MATERIAL_H

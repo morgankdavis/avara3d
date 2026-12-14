@@ -33,7 +33,6 @@ struct FrameStats;
 
 class CubeImage;
 class FrameStatsHistory;
-class Material;
 class Mesh;
 class Node;
 class PhysicsWorld;
@@ -169,7 +168,8 @@ public:
     /**
      * @brief Sets or disables visual ground rendering.
      *
-     * An enabled Ground requires a Surface.
+     * An enabled Ground requires a Surface. The world stores a copy of the ground
+     * and its fill. Call ground() again to apply subsequent edits.
      *
      * @throws std::logic_error if no Surface is configured.
      * @throws std::invalid_argument if a ground, fade, or haze parameter is invalid.
@@ -274,7 +274,7 @@ public:
                                             Profiler&                profiler,
                                             const FrameStatsHistory& statsHistory);
 
-    std::shared_ptr<Material>          backgroundMaterial();
+    const Material::Property&          backgroundContents() const;
 
 private:
     // [Private Member Functions]
@@ -285,7 +285,7 @@ private:
     // [Private Member Variables]
 
     std::optional<Background>   _background;
-    std::shared_ptr<Material>   _backgroundMaterial;
+    Material::Property          _backgroundContents;
     std::optional<Fog>          _fog;
     std::optional<Atmosphere>   _atmosphere;
     std::optional<Ground>       _ground;

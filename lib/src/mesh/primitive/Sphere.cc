@@ -8,6 +8,8 @@
 
 #include "a3d/mesh/primitive/Sphere.h"
 
+#include <utility>
+
 #include <generator/generator.hpp>
 
 #include "a3d/mesh/Mesh.h"
@@ -23,9 +25,9 @@ namespace a3d {
 
 // [Pubic Static Members]
 
-shared_ptr<Mesh> Sphere::Mesh(float radius, unsigned segments, const shared_ptr<Material> material) {
+shared_ptr<Mesh> Sphere::Mesh(float radius, unsigned segments, optional<Material> material) {
 
-    return make_shared<a3d::Mesh>("Sphere", make_unique<Sphere>(radius, segments), material);
+    return make_shared<a3d::Mesh>("Sphere", make_unique<Sphere>(radius, segments), std::move(material));
 }
 
 // [Public Lifecycle Functions]

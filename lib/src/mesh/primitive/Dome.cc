@@ -8,6 +8,8 @@
 
 #include "a3d/mesh/primitive/Dome.h"
 
+#include <utility>
+
 #include <generator/generator.hpp>
 
 #include "a3d/mesh/Mesh.h"
@@ -30,12 +32,12 @@ shared_ptr<Mesh> Dome::Mesh(float                      radius,
                             float                      elevationSweep,
                             unsigned                   slices,
                             unsigned                   segments,
-                            const shared_ptr<Material> material) {
+                            optional<Material>         material) {
 
     return make_shared<a3d::Mesh>("Dome",
                                   make_unique<Dome>(radius, azimuthStart, azimuthSweep, elevationStart,
                                                     elevationSweep, slices, segments),
-                                  material);
+                                  std::move(material));
 }
 
 // [Public Lifecycle Functions]

@@ -89,9 +89,8 @@ unique_ptr<Scene> MatLights::init() {
         pointLight->name("point");
         pointLight->attenuation(Attenuation {.quadratic = 0.002f});
         auto pointLightNode = Node::LightNode(pointLight);
-        auto material = make_shared<Material>();
-        material->name("LIGHT material");
-        material->emission(Color::White());
+        auto material = Material::EmissionMaterial(Color::White());
+        material.name("LIGHT material");
         auto geometry = Sphere::Mesh(1.5, 4, material);
         pointLightNode->mesh(geometry);
         scene->rootNode()->addChild(pointLightNode);
@@ -296,12 +295,8 @@ namespace {
                 continue;
             }
 
-            for (const auto& material : mesh->materials()) {
-                if (!material) {
-                    continue;
-                }
-
-                for (const auto& [property, type] : material->properties()) {
+            for (auto& material : mesh->materials()) {
+                for (const auto& [property, type] : material.properties()) {
                     const auto* binding = std::get_if<TextureBinding>(property);
                     if (!binding) {
                         continue;
@@ -312,16 +307,16 @@ namespace {
 
                     switch (type) {
                         case Type::Ambient:
-                            material->ambient(updated);
+                            material.ambient(updated);
                             break;
                         case Type::Diffuse:
-                            material->diffuse(updated);
+                            material.diffuse(updated);
                             break;
                         case Type::Specular:
-                            material->specular(updated);
+                            material.specular(updated);
                             break;
                         case Type::Emission:
-                            material->emission(updated);
+                            material.emission(updated);
                             break;
                     }
                 }

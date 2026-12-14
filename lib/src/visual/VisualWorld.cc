@@ -90,7 +90,7 @@ namespace {
 
 VisualWorld::VisualWorld(RenderContext& context):
     _background {},
-    _backgroundMaterial {},
+    _backgroundContents {},
     _fog {},
     _atmosphere {},
     _ground {},
@@ -134,7 +134,7 @@ const std::optional<VisualWorld::Background>& VisualWorld::background() const {
 void VisualWorld::background(const std::optional<Background>& background) {
     if (!background) {
         _background.reset();
-        _backgroundMaterial.reset();
+        _backgroundContents = std::monostate {};
         return;
     }
 
@@ -148,7 +148,7 @@ void VisualWorld::background(const std::optional<Background>& background) {
             return;
         }
 
-        _backgroundMaterial = Material::EmissionMaterial(*color);
+        _backgroundContents = *color;
     }
     else if (const auto* skybox = std::get_if<Skybox>(&contents)) {
         if (!skybox->image) {
@@ -167,8 +167,7 @@ void VisualWorld::background(const std::optional<Background>& background) {
         sampler.wrapT(Sampler::WrapMode::ClampToEdge);
         sampler.wrapR(Sampler::WrapMode::ClampToEdge);
 
-        _backgroundMaterial =
-            Material::EmissionMaterial(TextureBinding {Texture {skybox->image}, sampler, std::nullopt});
+        _backgroundContents = TextureBinding {Texture {skybox->image}, sampler, std::nullopt};
     }
     else if (std::holds_alternative<Image>(contents)) {
         throw std::logic_error("2D image backgrounds are not implemented.");
@@ -657,8 +656,8 @@ bool VisualWorld::draw(const Scene&             scene,
     return true;
 }
 
-shared_ptr<Material> VisualWorld::backgroundMaterial() {
-    return _backgroundMaterial;
+const Material::Property& VisualWorld::backgroundContents() const {
+    return _backgroundContents;
 }
 
 // [Private Member Functions]

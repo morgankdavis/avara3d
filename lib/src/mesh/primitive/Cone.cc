@@ -8,6 +8,8 @@
 
 #include "a3d/mesh/primitive/Cone.h"
 
+#include <utility>
+
 #include <generator/generator.hpp>
 
 #include "a3d/mesh/Mesh.h"
@@ -28,9 +30,10 @@ shared_ptr<Mesh> Cone::Mesh(float                      radius,
                             unsigned                   slices,
                             unsigned                   segments,
                             unsigned                   rings,
-                            const shared_ptr<Material> material) {
+                            optional<Material>         material) {
 
-    return make_shared<a3d::Mesh>("Cone", make_unique<Cone>(radius, height, slices, segments, rings), material);
+    return make_shared<a3d::Mesh>("Cone", make_unique<Cone>(radius, height, slices, segments, rings),
+                                  std::move(material));
 }
 
 // [Public Lifecycle Functions]

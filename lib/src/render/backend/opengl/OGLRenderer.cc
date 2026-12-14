@@ -382,7 +382,7 @@ bool OGLRenderer::initialize(const RenderContext& context) {
     glBindBufferBase(GL_UNIFORM_BUFFER, ENV_BINDING_POINT, _glEnvironmentUBO);
 
     // just do it here even if not used
-    _skyboxMesh = make_unique<a3d::Mesh>(make_unique<Box>(1, 1, 1), nullptr);
+    _skyboxMesh = make_unique<a3d::Mesh>(make_unique<Box>(1, 1, 1));
 
     // TODO: do something better
     auto bindBlock = [&](GLuint program, const char* blockName) {
@@ -598,13 +598,12 @@ void OGLRenderer::drawBackground(const BackgroundPass& backgroundPass,
                                  const math::mat4&     view,
                                  const math::mat4&     proj) {
 
-    if (!backgroundPass.material) {
+    const auto& contents = backgroundPass.contents;
+    if (std::holds_alternative<std::monostate>(contents)) {
         return;
     }
 
     bindPipeline(backgroundPass.pipelineId);
-
-    const auto& contents = backgroundPass.material->emission();
 
     if (const auto* color = get_if<Color>(&contents)) {
 
@@ -618,9 +617,7 @@ void OGLRenderer::drawBackground(const BackgroundPass& backgroundPass,
             return;
         }
 
-        const auto&    gpu = _resourceCache.ensureMaterial(*backgroundPass.material);
-        constexpr auto slot = static_cast<unsigned>(Material::PropertyType::Emission);
-        const auto&    pair = gpu.bindings[slot];
+        const auto pair = _resourceCache.resolveTextureBinding(*binding);
 
         if (!pair.texture || !pair.sampler) {
             log::e()("Failed to resolve the skybox texture or sampler.");
@@ -704,10 +701,7 @@ void OGLRenderer::drawGround(const GroundPass& groundPass, const mat4& view, con
 
         _groundProgram->setUniform("groundFillType", 1u);
 
-        const auto& configuredMaterial = get<shared_ptr<Material>>(ground.fill);
-        const auto  material = configuredMaterial ? configuredMaterial : Material::DefaultMaterial();
-
-        bindMaterial(*material);
+        bindMaterial(get<Material>(ground.fill));
     }
 
     const bool radialFadeEnabled = ground.radialFade.has_value();
@@ -843,8 +837,8 @@ void OGLRenderer::bindMaterial(const Material& material) {
         return;
     }
 
-    auto&       program = programForShaderKind(kind);
-    const auto& gpu = _resourceCache.ensureMaterial(const_cast<Material&>(material));
+    auto&      program = programForShaderKind(kind);
+    const auto gpu = _resourceCache.resolveMaterial(material);
 
     program.setUniform("specularExponent", gpu.specularExponent);
     program.setUniform("locksAmbientWithDiffuse", material.locksAmbientWithDiffuse());
@@ -1010,7 +1004,7 @@ void OGLRenderer::resolvePacket(DrawPacket& packet, const FrameParams& frame) {
     };
 
     // background
-    if (packet.backgroundPass.material) {
+    if (!std::holds_alternative<std::monostate>(packet.backgroundPass.contents)) {
         resolvePipeline(packet.backgroundPass.pipelineId, packet.backgroundPass.desc);
     }
 
@@ -1044,7 +1038,7 @@ void OGLRenderer::drawPacket(const DrawPacket& packet, const FrameParams& frame)
 
     clear(Renderer::ClearCommand {}, frame.context);
 
-    if (packet.backgroundPass.material) {
+    if (!std::holds_alternative<std::monostate>(packet.backgroundPass.contents)) {
         // uses _skyboxMesh internally, binds + draws
         drawBackground(packet.backgroundPass, frame.view, frame.proj);
     }

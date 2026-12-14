@@ -8,6 +8,8 @@
 
 #include "a3d/mesh/primitive/RoundedBox.h"
 
+#include <utility>
+
 #include <generator/generator.hpp>
 
 #include "a3d/mesh/Mesh.h"
@@ -31,12 +33,12 @@ shared_ptr<Mesh> RoundedBox::Mesh(float                      radius,
                                   unsigned                   lengthSegments,
                                   unsigned                   widthSegments,
                                   unsigned                   heightSegments,
-                                  const shared_ptr<Material> material) {
+                                  optional<Material>         material) {
 
     return make_shared<a3d::Mesh>("RoundedBox",
                                   make_unique<RoundedBox>(radius, length, width, height, slices, lengthSegments,
                                                           widthSegments, heightSegments),
-                                  material);
+                                  std::move(material));
 }
 
 // [Public Lifecycle Functions]

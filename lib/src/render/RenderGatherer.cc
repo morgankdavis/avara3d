@@ -50,6 +50,8 @@ GatherOutput RenderGatherer::Gather(const Scene&               scene,
                                     const Scene::DebugOptions& debugOptions,
                                     FrameStats&                stats) {
 
+    static const Material defaultMaterial = Material::DefaultMaterial();
+
     GatherOutput output {};
     output.renderItems.reserve(1024);
     output.lightNodes.reserve(64);
@@ -67,7 +69,7 @@ GatherOutput RenderGatherer::Gather(const Scene&               scene,
     const bool showMeshFrames = util::bitmask::contains(debugOptions, Scene::DebugOptions::ShowMeshFrames);
     auto       visibleMeshAABB = AABB::Invalid();
 
-    output.backgroundMaterial = scene.visualWorld()->backgroundMaterial();
+    output.backgroundContents = scene.visualWorld()->backgroundContents();
 
     if (const auto& background = scene.visualWorld()->background()) {
         if (const auto* skybox = std::get_if<VisualWorld::Skybox>(&*background)) {
@@ -99,30 +101,24 @@ GatherOutput RenderGatherer::Gather(const Scene&               scene,
         if (auto* mesh = n->mesh().get()) {
 
             const auto& elements = mesh->elements();
-            const auto& materials = mesh->materials();
+            const auto  materials = mesh->materials();
 
             for (size_t e = 0; e < elements.size(); ++e) {
                 auto* element = elements[e].get();
 
-                Material* mat = nullptr;
-                if (!materials.empty()) {
-                    const size_t index = e % materials.size();
-                    mat = materials[index].get();
-                }
-                if (!mat) {
-                    mat = Material::DefaultMaterial().get();
-                }
+                const Material& material =
+                    materials.empty() ? defaultMaterial : materials[e % materials.size()];
 
                 RenderItem item;
                 item.mesh = mesh;
                 item.layout = element->vertexLayout();
                 item.elementIndex = e;
                 item.element = element;
-                item.material = mat;
+                item.material = &material;
                 item.model = world;
                 item.aabb = element->worldAABB(world, false);
                 item.renderOrder = n->renderOrder();
-                item.transparent = (mat->blendFunction() != Material::BlendFunction::Disabled);
+                item.transparent = (material.blendFunction() != Material::BlendFunction::Disabled);
 
                 if (showHighlightTint) {
                     item.tint = HIGHLIGHT_TINT_COLOR;

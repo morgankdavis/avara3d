@@ -65,7 +65,6 @@ namespace {
     void        GLAttribFor(VertexAttribFormat f, GLint& comps, GLenum& type);
     GLenum      GLTargetForTexture(const Texture& texture);
     unsigned    BufferTextureContents(const Texture& texture);
-    int         SlotFor(Material::PropertyType type);
     GLenum      GLIndexTypeForIndexFormat(IndexFormat format);
     uint64_t    TextureStorageBytes(const Texture& texture, bool includeMipmaps);
 
@@ -282,45 +281,27 @@ const OGLMeshElement& OGLResourceCache::ensureMeshElement(MeshElement& element) 
     return res;
 }
 
-const OGLMaterial& OGLResourceCache::ensureMaterial(Material& material) {
+OGLMaterial OGLResourceCache::resolveMaterial(const Material& material) {
 
-    auto it = _materialMap.find(&material);
-
-    if (it == _materialMap.end()) {
-        it = _materialMap.emplace(&material, OGLMaterial {}).first;
-    }
-
-    auto& resource = it->second;
-
+    OGLMaterial resource {};
     resource.specularExponent = material.specularExponent();
 
-    resource.bindings.fill(OGLTextureBinding {});
-
-    for (auto& [property, type] : material.properties()) {
-
-        const int slot = SlotFor(type);
-
-        if (slot < 0) {
-            continue;
+    for (const auto& [property, type] : material.properties()) {
+        if (const auto* binding = get_if<TextureBinding>(property)) {
+            resource.bindings[static_cast<size_t>(type)] = resolveTextureBinding(*binding);
         }
-
-        const auto* binding = get_if<TextureBinding>(property);
-
-        if (!binding) {
-            continue;
-        }
-
-        const bool  mipmapsRequired = UsesMipmaps(binding->sampler().minificationFilter());
-        const auto  glTexture = ensureTexture(binding->texture(), mipmapsRequired);
-        const auto& glSampler = ensureSampler(binding->sampler());
-
-        resource.bindings[static_cast<size_t>(slot)] = {
-            .texture = glTexture.id,
-            .sampler = glSampler.id,
-        };
     }
 
     return resource;
+}
+
+OGLTextureBinding OGLResourceCache::resolveTextureBinding(const TextureBinding& binding) {
+
+    const bool  mipmapsRequired = UsesMipmaps(binding.sampler().minificationFilter());
+    const auto  texture = ensureTexture(binding.texture(), mipmapsRequired);
+    const auto& sampler = ensureSampler(binding.sampler());
+
+    return {.texture = texture.id, .sampler = sampler.id};
 }
 
 OGLTexture OGLResourceCache::ensureTexture(const Texture& texture, bool mipmapsRequired) {
@@ -549,21 +530,6 @@ namespace {
         }
 
         return id;
-    }
-
-    int SlotFor(Material::PropertyType type) {
-        switch (type) {
-            case Material::PropertyType::Ambient:
-                return 0;
-            case Material::PropertyType::Diffuse:
-                return 1;
-            case Material::PropertyType::Specular:
-                return 2;
-            case Material::PropertyType::Emission:
-                return 3;
-            default:
-                return -1;
-        }
     }
 
     GLenum GLIndexTypeForIndexFormat(IndexFormat format) {

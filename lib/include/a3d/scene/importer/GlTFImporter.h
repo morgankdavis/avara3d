@@ -17,6 +17,7 @@
 #include <fastgltf/types.hpp>
 
 #include "a3d/scene/Scene.h"
+#include "a3d/visual/material/Material.h"
 
 namespace a3d {
 
@@ -24,7 +25,6 @@ class Camera;
 class Color;
 class Image;
 class Light;
-class Material;
 class Mesh;
 class MeshElement;
 class Node;
@@ -55,7 +55,8 @@ private:
     std::shared_ptr<Mesh>        meshFromGlTFMeshIndex(fastgltf::Asset& asset, std::size_t meshIndex);
     std::unique_ptr<MeshElement> meshElementFromGlTFPrimitive(fastgltf::Asset&     asset,
                                                               fastgltf::Primitive& primitive);
-    std::shared_ptr<Material> materialFromGlTFPrimitive(fastgltf::Asset& asset, fastgltf::Primitive& primitive);
+    Material                     materialFromGlTFPrimitive(fastgltf::Asset&     asset,
+                                                           fastgltf::Primitive& primitive);
 
     Sampler samplerFromGlTFTexture(const fastgltf::Asset& asset, const fastgltf::Texture& texture);
     std::shared_ptr<const Image> imageFromGlTFTexture(fastgltf::Asset& asset, fastgltf::Texture& texture);
@@ -73,7 +74,7 @@ private:
     std::map<std::size_t, std::shared_ptr<Mesh>>        _meshes;
     std::map<std::size_t, std::shared_ptr<const Image>> _images;
     std::map<std::size_t, std::shared_ptr<Light>>       _lights;
-    std::map<std::size_t, std::shared_ptr<Material>>    _materials;
+    std::map<std::size_t, Material>                     _materials;
 };
 
 } // namespace a3d

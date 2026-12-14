@@ -8,6 +8,8 @@
 
 #include "a3d/mesh/primitive/Box.h"
 
+#include <utility>
+
 #include <generator/generator.hpp>
 
 #include "a3d/mesh/Mesh.h"
@@ -29,12 +31,12 @@ shared_ptr<Mesh> Box::Mesh(float                      width,
                            unsigned                   widthSegments,
                            unsigned                   heightSegments,
                            unsigned                   lengthSegments,
-                           const shared_ptr<Material> material) {
+                           optional<Material>         material) {
 
     return make_shared<a3d::Mesh>("Box",
                                   make_unique<Box>(width, height, length, widthSegments, heightSegments,
                                                    lengthSegments),
-                                  material);
+                                  std::move(material));
 }
 
 // [Public Lifecycle Functions]

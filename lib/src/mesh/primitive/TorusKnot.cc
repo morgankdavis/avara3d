@@ -8,6 +8,8 @@
 
 #include "a3d/mesh/primitive/TorusKnot.h"
 
+#include <utility>
+
 #include <generator/generator.hpp>
 
 #include "a3d/mesh/Mesh.h"
@@ -27,9 +29,10 @@ shared_ptr<Mesh> TorusKnot::Mesh(unsigned                   p,
                                  unsigned                   q,
                                  unsigned                   slices,
                                  unsigned                   segments,
-                                 const shared_ptr<Material> material) {
+                                 optional<Material>         material) {
 
-    return make_shared<a3d::Mesh>("TorusKnot", make_unique<TorusKnot>(p, q, slices, segments), material);
+    return make_shared<a3d::Mesh>("TorusKnot", make_unique<TorusKnot>(p, q, slices, segments),
+                                  std::move(material));
 }
 
 // [Public Lifecycle Functions]

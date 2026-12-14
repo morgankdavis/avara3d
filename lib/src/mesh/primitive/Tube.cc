@@ -8,6 +8,8 @@
 
 #include "a3d/mesh/primitive/Tube.h"
 
+#include <utility>
+
 #include <generator/generator.hpp>
 
 #include "a3d/mesh/Mesh.h"
@@ -30,11 +32,11 @@ shared_ptr<Mesh> Tube::Mesh(float                      innerRadius,
                             unsigned                   slices,
                             unsigned                   segments,
                             unsigned                   rings,
-                            const shared_ptr<Material> material) {
+                            optional<Material>         material) {
 
     return make_shared<a3d::Mesh>("Tube",
                                   make_unique<Tube>(innerRadius, outerRadius, height, slices, segments, rings),
-                                  material);
+                                  std::move(material));
 }
 
 // [Public Lifecycle Functions]

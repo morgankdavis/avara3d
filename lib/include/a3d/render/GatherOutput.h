@@ -9,7 +9,6 @@
 #ifndef AVARA3D_RENDER_GATHEROUTPUT_H
 #define AVARA3D_RENDER_GATHEROUTPUT_H
 
-#include <memory>
 #include <optional>
 #include <vector>
 
@@ -17,11 +16,11 @@
 #include "a3d/mesh/AABB.h"
 #include "a3d/mesh/Line.h"
 #include "a3d/visual/Ground.h"
+#include "a3d/visual/material/Material.h"
 
 namespace a3d {
 
 class Line;
-class Material;
 class Mesh;
 class MeshElement;
 class Node;
@@ -41,7 +40,7 @@ struct RenderItem {
     VertexLayout layout       = VertexLayout::None;
     uint32_t     elementIndex = 0;
     MeshElement* element      = nullptr; // TODO: remove
-    Material*    material     = nullptr;
+    const Material* material  = nullptr;
     math::vec4   tint         = math::vec4(0.0f); // RGB color, a blend strength
     RenderStyle  style        = RenderStyle::Normal;
     math::mat4   model        = math::mat4(1.0f);
@@ -54,7 +53,7 @@ struct RenderItem {
 struct GatherOutput {
     std::vector<RenderItem>   renderItems           = {};
     const Scene*              scene                 = nullptr; // debug AABB
-    std::shared_ptr<Material> backgroundMaterial    = nullptr;
+    Material::Property        backgroundContents    = {};
     math::quat                backgroundOrientation = math::quat(1.0f);
     std::optional<Ground>     ground                = {};
     std::vector<Node*>        lightNodes            = {};

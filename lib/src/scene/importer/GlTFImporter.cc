@@ -273,7 +273,8 @@ shared_ptr<a3d::Mesh> GlTFImporter::meshFromGlTFMeshIndex(fastgltf::Asset& asset
         log::d()("Importing mesh '{}'...", mesh.name);
 
         auto elements = vector<unique_ptr<MeshElement>>();
-        auto materials = vector<shared_ptr<Material>>();
+        auto materials = vector<Material>();
+        materials.reserve(mesh.primitives.size());
 
         for (auto& primitive : mesh.primitives) {
 
@@ -287,15 +288,11 @@ shared_ptr<a3d::Mesh> GlTFImporter::meshFromGlTFMeshIndex(fastgltf::Asset& asset
                                 ? materialFromGlTFPrimitive(asset, primitive)
                                 : Material::DefaultMaterial();
 
-            if (!material) {
-                material = Material::DefaultMaterial();
-            }
-
             elements.push_back(std::move(element));
-            materials.push_back(material);
+            materials.push_back(std::move(material));
         }
 
-        auto a3dMesh = make_shared<a3d::Mesh>(string(mesh.name), elements, materials);
+        auto a3dMesh = make_shared<a3d::Mesh>(string(mesh.name), elements, std::move(materials));
         _meshes[meshIndex] = a3dMesh;
         return a3dMesh;
     }
@@ -501,92 +498,72 @@ unique_ptr<a3d::MeshElement> GlTFImporter::meshElementFromGlTFPrimitive(fastgltf
                                     static_cast<uint32_t>(cleanIndices.size()));
 }
 
-shared_ptr<a3d::Material> GlTFImporter::materialFromGlTFPrimitive(fastgltf::Asset&     asset,
-                                                                  fastgltf::Primitive& primitive) {
+Material GlTFImporter::materialFromGlTFPrimitive(fastgltf::Asset& asset, fastgltf::Primitive& primitive) {
 
-    if (auto materialIndex = primitive.materialIndex) {
+    if (!primitive.materialIndex) {
+        log::w()("Missing material.");
+        return Material::DefaultMaterial();
+    }
 
-        if (_materials.find(*materialIndex) == _materials.end()) {
+    const auto index = *primitive.materialIndex;
+    if (const auto it = _materials.find(index); it != _materials.end()) {
+        return it->second;
+    }
 
-            auto& material = asset.materials[*materialIndex];
+    const auto& material = asset.materials[index];
+    log::d()("Importing material '{}'...", material.name);
 
-            log::d()("Importing material '{}'...", material.name);
+    Material a3dMaterial;
 
-            shared_ptr<a3d::Material> a3dMaterial = nullptr;
+    // ambient, diffuse
+    if (const auto& pbrData = material.pbrData; pbrData.baseColorTexture) {
+        const auto& info = *pbrData.baseColorTexture;
+        auto&       glTFTexture = asset.textures[info.textureIndex];
+        auto        image = imageFromGlTFTexture(asset, glTFTexture);
 
-            // ambient, diffuse
+        if (!image) {
+            auto missing = Material::MissingTextureMaterial();
+            _materials.emplace(index, missing);
+            return missing;
+        }
 
-            if (auto& pbrData = material.pbrData; pbrData.baseColorTexture) {
-                const auto& info = *pbrData.baseColorTexture;
-                auto&       glTFTexture = asset.textures[info.textureIndex];
-                auto        image = imageFromGlTFTexture(asset, glTFTexture);
+        auto sampler = samplerFromGlTFTexture(asset, glTFTexture);
+        a3dMaterial.diffuse(TexturePropertyFromGlTF(info, image, sampler));
+    }
+    else {
+        a3dMaterial.diffuse(ColorFromGlTFColorArray(pbrData.baseColorFactor));
+    }
 
-                if (!image) {
-                    auto missing = Material::MissingTextureMaterial();
-                    _materials.emplace(*materialIndex, missing);
-                    return missing;
-                }
+    if (!material.name.empty()) {
+        a3dMaterial.name(string(material.name));
+    }
 
-                auto sampler = samplerFromGlTFTexture(asset, glTFTexture);
-                a3dMaterial = Material::DiffuseMaterial(TexturePropertyFromGlTF(info, image, sampler));
-            }
-            else {
+    a3dMaterial.locksAmbientWithDiffuse(true);
+    a3dMaterial.doubleSided(material.doubleSided);
 
-                auto baseColorFactor = pbrData.baseColorFactor;
+    // specular
+    if (material.specular && material.specular->specularTexture) {
+        const auto& info = *material.specular->specularTexture;
+        auto&       glTFTexture = asset.textures[info.textureIndex];
 
-                auto a3dColor = ColorFromGlTFColorArray(baseColorFactor);
-                auto a3dProperty = Material::Property(a3dColor);
-                a3dMaterial = make_shared<a3d::Material>(monostate {}, a3dProperty, monostate {});
-            }
-
-            // specular
-
-            if (a3dMaterial) {
-
-                if (!material.name.empty()) {
-                    a3dMaterial->name(string(material.name));
-                }
-
-                a3dMaterial->locksAmbientWithDiffuse(true);
-                a3dMaterial->doubleSided(material.doubleSided);
-
-                if (material.specular && material.specular->specularTexture) {
-
-                    const auto& info = *material.specular->specularTexture;
-                    auto&       glTFTexture = asset.textures[info.textureIndex];
-
-                    if (auto image = imageFromGlTFTexture(asset, glTFTexture)) {
-
-                        auto specularImage = PhongSpecularImageFromGlTFSpecularImage(*image);
-                        auto sampler = samplerFromGlTFTexture(asset, glTFTexture);
-
-                        a3dMaterial->specular(TexturePropertyFromGlTF(info, specularImage, sampler));
-                    }
-                    else {
-                        a3dMaterial->specular(Material::MissingTextureProperty());
-                    }
-                }
-                else {
-                    a3dMaterial->specular(PhongSpecularFromGlTFMaterial(material));
-                }
-
-                a3dMaterial->specularExponent(PhongExponentFromGlTFRoughness(material.pbrData.roughnessFactor));
-
-                // emissiveFactor/emissiveTexture?
-
-                _materials[*materialIndex] = a3dMaterial;
-                return a3dMaterial;
-            }
+        if (auto image = imageFromGlTFTexture(asset, glTFTexture)) {
+            auto specularImage = PhongSpecularImageFromGlTFSpecularImage(*image);
+            auto sampler = samplerFromGlTFTexture(asset, glTFTexture);
+            a3dMaterial.specular(TexturePropertyFromGlTF(info, specularImage, sampler));
         }
         else {
-            return _materials[*materialIndex];
+            a3dMaterial.specular(Material::MissingTextureProperty());
         }
     }
     else {
-        log::w()("Missing material.");
+        a3dMaterial.specular(PhongSpecularFromGlTFMaterial(material));
     }
 
-    return a3d::Material::DefaultMaterial();
+    a3dMaterial.specularExponent(PhongExponentFromGlTFRoughness(material.pbrData.roughnessFactor));
+
+    // Keep the converted images shared when multiple primitives use the same glTF material.
+    _materials.emplace(index, a3dMaterial);
+    return a3dMaterial;
 }
 
 Sampler GlTFImporter::samplerFromGlTFTexture(const fastgltf::Asset& asset, const fastgltf::Texture& texture) {

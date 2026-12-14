@@ -11,7 +11,6 @@
 #include <utility>
 
 #include "a3d/Color.h"
-#include "a3d/log/Log.h"
 
 using namespace a3d::math;
 using namespace std;
@@ -20,26 +19,24 @@ namespace a3d {
 
 // [Public Static Member Functions]
 
-shared_ptr<Material> Material::DefaultMaterial() {
-    static shared_ptr<Material> material = nullptr;
-    if (!material) {
-        auto ambient = Color(0.75f);
-        auto diffuse = Color(0.75f);
-        auto specular = Color(0.85f);
-        material = make_shared<Material>(ambient, diffuse, specular);
-        material->name("Default material");
-        material->doubleSided(true);
-        material->specularExponent(75);
-    }
+Material Material::DefaultMaterial() {
+    Material material {Color(0.75f), Color(0.75f), Color(0.85f)};
+    material.name("Default material");
+    material.doubleSided(true);
+    material.specularExponent(75);
     return material;
 }
 
-shared_ptr<Material> Material::DiffuseMaterial(Property property) {
-    return make_shared<Material>(monostate {}, property, monostate {});
+Material Material::DiffuseMaterial(Property property) {
+    Material material;
+    material._diffuse = std::move(property);
+    return material;
 }
 
-shared_ptr<Material> Material::EmissionMaterial(Property property) {
-    return make_shared<Material>(monostate {}, monostate {}, monostate {}, property);
+Material Material::EmissionMaterial(Property property) {
+    Material material;
+    material._emission = std::move(property);
+    return material;
 }
 
 // [Public Lifecycle Functions]
@@ -58,11 +55,7 @@ Material::Material():
     _alphaCutoff {0.5f},
     _blendFunction {BlendFunction::Disabled},
     _depthTestEnabled {true},
-    _depthWriteEnabled {true},
-    _dirtyMask {DirtyMask::All} {
-
-    log::d()("Creating Material {:p}", static_cast<void*>(this));
-}
+    _depthWriteEnabled {true} {}
 
 Material::Material(const Property& ambient, const Property& diffuse, const Property& specular):
     Material() {
@@ -82,77 +75,6 @@ Material::Material(const Property& ambient,
     _diffuse = diffuse;
     _specular = specular;
     _emission = emission;
-}
-
-Material::Material(const Material& other):
-    Material() {
-
-    *this = other;
-}
-
-Material& Material::operator=(const Material& other) {
-
-    if (this == &other) {
-        return *this;
-    }
-
-    // preserve existing ID
-    _name = other._name;
-    _ambient = other._ambient;
-    _diffuse = other._diffuse;
-    _specular = other._specular;
-    _emission = other._emission;
-    _specularExponent = other._specularExponent;
-    _locksAmbientWithDiffuse = other._locksAmbientWithDiffuse;
-    _doubleSided = other._doubleSided;
-    _fillMode = other._fillMode;
-    _alphaMode = other._alphaMode;
-    _alphaCutoff = other._alphaCutoff;
-    _blendFunction = other._blendFunction;
-    _depthTestEnabled = other._depthTestEnabled;
-    _depthWriteEnabled = other._depthWriteEnabled;
-    _dirtyMask = DirtyMask::All;
-
-    return *this;
-}
-
-Material::Material(Material&& other) noexcept:
-    Material() {
-
-    *this = std::move(other);
-}
-
-Material& Material::operator=(Material&& other) noexcept {
-
-    if (this == &other) {
-        return *this;
-    }
-
-    // preserve existing ID
-    _name = std::move(other._name);
-    _ambient = std::move(other._ambient);
-    _diffuse = std::move(other._diffuse);
-    _specular = std::move(other._specular);
-    _emission = std::move(other._emission);
-    _specularExponent = other._specularExponent;
-    _locksAmbientWithDiffuse = other._locksAmbientWithDiffuse;
-    _doubleSided = other._doubleSided;
-    _fillMode = other._fillMode;
-    _alphaMode = other._alphaMode;
-    _alphaCutoff = other._alphaCutoff;
-    _blendFunction = other._blendFunction;
-    _depthTestEnabled = other._depthTestEnabled;
-    _depthWriteEnabled = other._depthWriteEnabled;
-    _dirtyMask = DirtyMask::All;
-
-    // moving properties changes the source too
-    other._dirtyMask = DirtyMask::All;
-
-    return *this;
-}
-
-Material::~Material() {
-    log::d()("Destroying Material {:p}", static_cast<void*>(this));
 }
 
 // [Public Member Functions]
@@ -281,13 +203,10 @@ void Material::depthWriteEnabled(bool enabled) {
 
 // [Internal Static Member Functions]
 
-shared_ptr<Material> Material::MissingTextureMaterial() {
-    static shared_ptr<Material> material = nullptr;
-    if (!material) {
-        material = Material::EmissionMaterial(Color::Magenta());
-        material->name("Missing texture material");
-        material->doubleSided(true);
-    }
+Material Material::MissingTextureMaterial() {
+    auto material = EmissionMaterial(MissingTextureProperty());
+    material.name("Missing texture material");
+    material.doubleSided(true);
     return material;
 }
 
@@ -298,18 +217,12 @@ Material::Property Material::MissingTextureProperty() {
 // [Internal Member Functions]
 
 Material::PropertyList Material::properties() const {
-    return PropertyList {{&_ambient, PropertyType::Ambient},
-                         {&_diffuse, PropertyType::Diffuse},
-                         {&_specular, PropertyType::Specular},
-                         {&_emission, PropertyType::Emission}};
-}
-
-Material::DirtyMask Material::dirtyMask() const {
-    return _dirtyMask;
-}
-
-void Material::dirtyMask(DirtyMask mask) {
-    _dirtyMask = mask;
+    return {{
+        {&_ambient, PropertyType::Ambient},
+        {&_diffuse, PropertyType::Diffuse},
+        {&_specular, PropertyType::Specular},
+        {&_emission, PropertyType::Emission},
+    }};
 }
 
 } // namespace a3d

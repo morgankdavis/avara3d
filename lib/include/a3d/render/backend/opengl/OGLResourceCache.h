@@ -18,14 +18,15 @@
 
 #include "a3d/render/PipelineDesc.h"
 #include "a3d/render/backend/opengl/GLTypes.h"
+#include "a3d/visual/material/Material.h"
 #include "a3d/visual/material/Sampler.h"
 #include "a3d/visual/material/Texture.h"
 
 namespace a3d {
 
-class Material;
 class MeshElement;
 class OGLMemoryTracker;
+class TextureBinding;
 
 // [Internal Types]
 
@@ -58,11 +59,9 @@ struct OGLTextureBinding {
     gl::uint_t sampler = 0;
 };
 
-static constexpr size_t NUM_MATERIAL_PROPERTY_SLOTS = 4;
-
 struct OGLMaterial {
-    std::array<OGLTextureBinding, NUM_MATERIAL_PROPERTY_SLOTS> bindings {};
-    float                                                      specularExponent = 64.0f;
+    std::array<OGLTextureBinding, Material::PROPERTY_COUNT> bindings {};
+    float                                                   specularExponent = 64.0f;
 };
 
 struct SamplerHash {
@@ -89,7 +88,8 @@ public:
     PipelineId            ensurePipeline(const PipelineDesc& desc, gl::uint_t program);
     const OGLPipeline&    pipeline(PipelineId pipelineId) const;
     const OGLMeshElement& ensureMeshElement(MeshElement& element);
-    const OGLMaterial&    ensureMaterial(Material& material);
+    OGLMaterial           resolveMaterial(const Material& material);
+    OGLTextureBinding     resolveTextureBinding(const TextureBinding& binding);
     OGLTexture            ensureTexture(const Texture& texture, bool mipmapsRequired = false);
     void                  releaseExpiredTextures();
     const OGLSampler&     ensureSampler(const Sampler& sampler);
@@ -112,7 +112,6 @@ private:
     std::unordered_map<PipelineDesc, PipelineId, PipelineDescHash> _pipelineMap;
     std::vector<OGLPipeline>                                       _pipelineList;
     std::unordered_map<MeshElement*, OGLMeshElement>               _meshElementMap;
-    std::unordered_map<Material*, OGLMaterial>                     _materialMap;
     std::unordered_map<const void*, CachedTexture>                 _textureMap;
     std::unordered_map<Sampler, OGLSampler, SamplerHash>           _samplerMap;
 };

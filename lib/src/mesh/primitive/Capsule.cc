@@ -8,6 +8,8 @@
 
 #include "a3d/mesh/primitive/Capsule.h"
 
+#include <utility>
+
 #include <generator/generator.hpp>
 
 #include "a3d/mesh/Mesh.h"
@@ -28,10 +30,10 @@ shared_ptr<Mesh> Capsule::Mesh(float                      radius,
                                unsigned                   slices,
                                unsigned                   segments,
                                unsigned                   rings,
-                               const shared_ptr<Material> material) {
+                               optional<Material>         material) {
 
     return make_shared<a3d::Mesh>("Capsule", make_unique<Capsule>(radius, height, slices, segments, rings),
-                                  material);
+                                  std::move(material));
 }
 
 // [Public Lifecycle Functions]

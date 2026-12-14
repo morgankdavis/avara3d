@@ -151,24 +151,24 @@ namespace {
                 ss << padding << "\t\t[ELEMENT] (" << static_cast<const void*>(element.get()) << ")" << endl;
             }
 
-            for (auto& material : mesh->materials()) {
+            for (const auto& material : mesh->materials()) {
 
                 std::string properties = "";
-                if (!holds_alternative<monostate>(material->ambient())) {
+                if (!holds_alternative<monostate>(material.ambient())) {
                     properties += "a";
                 }
-                if (!holds_alternative<monostate>(material->diffuse())) {
+                if (!holds_alternative<monostate>(material.diffuse())) {
                     properties += "d";
                 }
-                if (!holds_alternative<monostate>(material->specular())) {
+                if (!holds_alternative<monostate>(material.specular())) {
                     properties += "s";
                 }
-                if (!holds_alternative<monostate>(material->emission())) {
+                if (!holds_alternative<monostate>(material.emission())) {
                     properties += "e";
                 }
 
-                std::string materialName = (material->name() ? "\"" + *(material->name()) + "\"" : "null");
-                ss << padding << "\t\t[MATERIAL] (" << static_cast<const void*>(material.get()) << ", "
+                std::string materialName = (material.name() ? "\"" + *(material.name()) + "\"" : "null");
+                ss << padding << "\t\t[MATERIAL] (" << static_cast<const void*>(&material) << ", "
                    << materialName << ", " << properties << ")" << endl;
             }
         }
