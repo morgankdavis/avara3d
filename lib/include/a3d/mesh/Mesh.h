@@ -16,7 +16,6 @@
 #include <string>
 #include <vector>
 
-#include "a3d/Id.h"
 #include "a3d/Math.h"
 #include "a3d/mesh/AABB.h"
 #include "a3d/util/Bitmask.h"
@@ -165,8 +164,6 @@ public:
 
     // [Internal Member Functions]
 
-    MeshId      id() const noexcept;
-
     const AABB& localAABB() const;
     AABB        worldAABB(const math::mat4& worldMat, bool vertfit) const;
     math::vec3  localExtent() const;
@@ -194,7 +191,6 @@ private:
 
     // [Private Member Variables]
 
-    MeshId                     _id;
     std::optional<std::string> _name;
     AABB                       _localAABB;
     DirtyMask                  _dirtyMask;

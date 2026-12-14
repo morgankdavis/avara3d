@@ -11,7 +11,6 @@
 #include <utility>
 
 #include "a3d/Color.h"
-#include "a3d/IdGenerator.h"
 #include "a3d/log/Log.h"
 
 using namespace a3d::math;
@@ -46,7 +45,6 @@ shared_ptr<Material> Material::EmissionMaterial(Property property) {
 // [Public Lifecycle Functions]
 
 Material::Material():
-    _id {IdGenerator<MaterialId>::next()},
     _name {},
     _ambient {},
     _diffuse {},
@@ -304,10 +302,6 @@ Material::PropertyList Material::properties() const {
                          {&_diffuse, PropertyType::Diffuse},
                          {&_specular, PropertyType::Specular},
                          {&_emission, PropertyType::Emission}};
-}
-
-MaterialId Material::id() const noexcept {
-    return _id;
 }
 
 Material::DirtyMask Material::dirtyMask() const {

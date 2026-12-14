@@ -17,7 +17,6 @@
 #include <vector>
 
 #include "a3d/Color.h"
-#include "a3d/Id.h"
 #include "a3d/util/Bitmask.h"
 #include "a3d/visual/material/TextureBinding.h"
 
@@ -228,15 +227,12 @@ public:
 
     PropertyList                     properties() const;
 
-    MaterialId                       id() const noexcept;
-
     DirtyMask                        dirtyMask() const;
     void                             dirtyMask(DirtyMask mask);
 
 private:
     // [Private Member Variables]
 
-    MaterialId                 _id;
     std::optional<std::string> _name;
     Property                   _ambient;
     Property                   _diffuse;
