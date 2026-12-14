@@ -11,10 +11,7 @@
 
 #include <filesystem>
 #include <fstream>
-#include <iostream>
-#include <memory>
 #include <string>
-#include <vector>
 
 #include "a3d/log/sink/LogSink.h"
 
@@ -86,10 +83,10 @@ private:
 
     // [Private Member Variables]
 
-    std::filesystem::path          _filepath;
-    int                            _maxFiles;
-    int                            _maxFilesize;
-    std::shared_ptr<std::ofstream> _fileStream;
+    std::filesystem::path _filepath;
+    int                   _maxFiles;
+    int                   _maxFilesize;
+    std::ofstream         _fileStream;
 };
 
 } // namespace a3d::log

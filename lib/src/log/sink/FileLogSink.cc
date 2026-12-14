@@ -10,6 +10,7 @@
 
 #include <format>
 #include <stdexcept>
+#include <vector>
 
 #include "a3d/log/Log.h"
 
@@ -47,14 +48,7 @@ FileLogSink::FileLogSink(const filesystem::path& relPath, int maxFiles, int maxF
     openStream();
 }
 
-FileLogSink::~FileLogSink() {
-
-    flush();
-
-    if (_fileStream && _fileStream->is_open()) {
-        _fileStream->close();
-    }
-}
+FileLogSink::~FileLogSink() = default;
 
 // [Public Member Functions]
 
@@ -74,15 +68,15 @@ int FileLogSink::maxFilesize() const {
 
 void FileLogSink::write(const string& output, Level level) {
 
-    *_fileStream << output;
+    _fileStream << output;
 
     checkRotate();
 }
 
 void FileLogSink::flush() {
 
-    if (_fileStream && _fileStream->is_open()) {
-        _fileStream->flush();
+    if (_fileStream.is_open()) {
+        _fileStream.flush();
     }
 }
 
@@ -90,13 +84,9 @@ void FileLogSink::flush() {
 
 void FileLogSink::openStream() {
 
-    if (_fileStream && _fileStream->is_open()) {
-        _fileStream->close();
-    }
+    _fileStream.open(_filepath, ios::out | ios::app);
 
-    _fileStream = make_shared<ofstream>(_filepath, ios::out | ios::app);
-
-    if (!_fileStream->is_open()) {
+    if (!_fileStream.is_open()) {
         throw runtime_error(format("Unable to open log file '{}'.", _filepath.string()));
     }
 }
@@ -137,6 +127,11 @@ void FileLogSink::rotate() {
         }
     }
 
+    // Close the active log before renaming or removing it on Windows.
+    if (_fileStream.is_open()) {
+        _fileStream.close();
+    }
+
     // go through from the end and move each file down an index
 
     auto index = existing.size();
@@ -150,11 +145,6 @@ void FileLogSink::rotate() {
             //log::i()("Removing log file '{}...'", path.string());
 
             error_code errorCode;
-
-            // Linux (and maybe macOS?) will let us rename/remove a file while it's open, Windows will crash and burn.
-            if (_fileStream && _fileStream->is_open()) {
-                _fileStream->close();
-            }
 
             filesystem::remove(path, errorCode);
 
@@ -172,20 +162,11 @@ void FileLogSink::rotate() {
                            / filesystem::path(existStem.string().substr(0, stem.string().length())
                                               + to_string(index - 1) + extension.string());
 
-            // Linux (and maybe macOS?) will let us rename/remove a file while it's open, Windows will crash and burn.
-            if (_fileStream && _fileStream->is_open()) {
-                _fileStream->close();
-            }
-
             filesystem::rename(path, newPath);
         }
 
         --index;
     }
-
-    // move the last file
-
-    auto newPath = _filepath.parent_path() / filesystem::path(stem.string() + string("0") + extension.string());
 
     openStream();
 }
