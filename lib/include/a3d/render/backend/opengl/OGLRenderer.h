@@ -9,6 +9,10 @@
 #ifndef AVARA3D_RENDER_BACKEND_OPENGL_OGLRENDERER_H
 #define AVARA3D_RENDER_BACKEND_OPENGL_OGLRENDERER_H
 
+#include <memory>
+#include <optional>
+
+#include "a3d/mesh/primitive/Box.h"
 #include "a3d/render/Renderer.h"
 #include "a3d/render/backend/opengl/GLTypes.h"
 #include "a3d/render/backend/opengl/ImguiContext.h"
@@ -24,7 +28,6 @@ struct LinesPass;
 
 class Color;
 class GLSLProgram;
-class Mesh;
 class MeshElement;
 class Line;
 
@@ -145,10 +148,10 @@ private:
     std::unique_ptr<GLSLProgram> _wireframeProgram;
     std::unique_ptr<GLSLProgram> _linesProgram;
     OGLMemoryTracker             _memoryTracker;
+    std::optional<Box>           _skyboxGeometry;
     OGLResourceCache             _resourceCache;
     GLStateCache                 _state;
     BoundElement                 _boundElement;
-    std::unique_ptr<Mesh>        _skyboxMesh; // should be value?
     gl::uint_t                   _fullscreenTriangleVao;
     OGLDebugLines                _debugLines;
     ImguiContext                 _imguiContext;

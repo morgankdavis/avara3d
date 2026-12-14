@@ -33,11 +33,9 @@
 #include "a3d/log/Log.h"
 #include "a3d/Image.h"
 #include "a3d/Math.h"
-#include "a3d/mesh/Mesh.h"
 #include "a3d/mesh/MeshElement.h"
 #include "a3d/mesh/VertexAccess.h"
 #include "a3d/mesh/VertexLayoutDesc.h"
-#include "a3d/mesh/primitive/Box.h"
 #include "a3d/profile/FrameStats.h"
 #include "a3d/profile/FrameStatsHistory.h"
 #include "a3d/profile/Profile.h"
@@ -296,10 +294,10 @@ OGLRenderer::OGLRenderer():
     _defaultProgram {nullptr},
     _wireframeProgram {nullptr},
     _linesProgram {nullptr},
+    _skyboxGeometry {},
     _resourceCache {_memoryTracker},
     _state {},
     _boundElement {},
-    _skyboxMesh {},
     _fullscreenTriangleVao {},
     _debugLines {_memoryTracker},
     _imguiContext {},
@@ -382,8 +380,7 @@ bool OGLRenderer::initialize(const RenderContext& context) {
 
     glBindBufferBase(GL_UNIFORM_BUFFER, ENV_BINDING_POINT, _glEnvironmentUBO);
 
-    // just do it here even if not used
-    _skyboxMesh = make_unique<a3d::Mesh>(make_unique<Box>(1, 1, 1));
+    _skyboxGeometry.emplace(1.0f, 1.0f, 1.0f);
 
     // TODO: do something better
     auto bindBlock = [&](GLuint program, const char* blockName) {
@@ -639,7 +636,7 @@ void OGLRenderer::drawBackground(const BackgroundPass& backgroundPass,
 
     _skyboxProgram->setUniform("backgroundSampleRotation", sampleRotation);
 
-    bindMeshElement(*(_skyboxMesh->elements().front()));
+    bindMeshElement(*_skyboxGeometry);
 
     // keep the background centered on the viewer.
     applyMVP(mat4(1.0f), mat4(mat3(view)), proj);
@@ -1040,7 +1037,6 @@ void OGLRenderer::drawPacket(const DrawPacket& packet, const FrameParams& frame)
     clear(Renderer::ClearCommand {}, frame.context);
 
     if (!std::holds_alternative<std::monostate>(packet.backgroundPass.contents)) {
-        // uses _skyboxMesh internally, binds + draws
         drawBackground(packet.backgroundPass, frame.view, frame.proj);
     }
 
