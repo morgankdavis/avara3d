@@ -10,7 +10,6 @@
 #define AVARA3D_IMAGE_H
 
 #include <filesystem>
-#include <memory>
 
 #include "a3d/Buffer.h"
 
@@ -85,12 +84,12 @@ public:
     unsigned               bytesPerPixel() const;
 
     /**
-     * @brief Returns a new Image with its color bytes inverted.
+     * @brief Returns an inverted Image with its own pixel buffer.
      *
      * For four-byte pixels, RGB is inverted while alpha is preserved. For
      * other pixel sizes, every stored byte is inverted.
      */
-    std::unique_ptr<Image> inverted() const;
+    Image                  inverted() const;
 
     /** @brief Returns read-only access to the image's pixel buffer. */
     const Buffer&          buffer() const;

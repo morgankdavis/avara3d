@@ -107,7 +107,7 @@ unsigned Image::bytesPerPixel() const {
     return _bytesPerPixel;
 }
 
-unique_ptr<Image> Image::inverted() const {
+Image Image::inverted() const {
     const unsigned rowBytes = _width * _bytesPerPixel;
     const size_t   size = static_cast<size_t>(rowBytes) * _height;
 
@@ -126,7 +126,7 @@ unique_ptr<Image> Image::inverted() const {
         }
     }
 
-    return std::make_unique<Image>(std::move(out), _width, _height, _bytesPerPixel, false, false);
+    return Image {std::move(out), _width, _height, _bytesPerPixel, false, false};
 }
 
 const Buffer& Image::buffer() const {
