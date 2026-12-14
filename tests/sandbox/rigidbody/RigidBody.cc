@@ -209,7 +209,7 @@ unique_ptr<Scene> RigidBody::init() {
         scene->rootNode()->addChild(duckNode);
         _duckNode = duckNode;
 
-        _duckRotator = make_unique<ext::WanderRotator>();
+        _duckRotator = {};
 
         // preload duck fruit
 
@@ -456,7 +456,7 @@ void RigidBody::sceneWillStep(Runner& runner, Scene& scene, const Scene::StepInf
 
     auto quack = _duckNode.lock();
 
-    _duckRotator->update(*quack, info.deltaTime);
+    _duckRotator.update(*quack, info.deltaTime);
 
     if (!_window->cursorCaptured() && input.mouseButtonPressed(MouseButton::Two)) {
 
