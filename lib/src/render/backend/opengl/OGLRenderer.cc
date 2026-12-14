@@ -424,6 +424,8 @@ void OGLRenderer::beginFrame(const Scene&               scene,
                              FrameStats&                stats,
                              Profiler&                  profiler) {
 
+    _resourceCache.releaseExpiredTextures();
+
     if (_glCapabilities.drawTimer) {
         _drawTimer.begin();
     }
@@ -611,7 +613,7 @@ void OGLRenderer::drawBackground(const BackgroundPass& backgroundPass,
     }
     else if (const auto* binding = std::get_if<TextureBinding>(&contents)) {
         const auto& texture = binding->texture();
-        if (!texture || !std::holds_alternative<std::shared_ptr<CubeImage>>(texture->contents())) {
+        if (!std::holds_alternative<std::shared_ptr<const CubeImage>>(texture)) {
             log::e()("Skybox requires a CubeImage.");
             return;
         }
@@ -888,8 +890,8 @@ void OGLRenderer::bindMaterial(const Material& material) {
 
             const auto& mapping = binding->uvMapping();
             const auto  channel = uvChannelFor(mapping);
-            if (channel && pair.texture && pair.sampler && texture
-                && std::holds_alternative<std::shared_ptr<Image>>(texture->contents())) {
+            if (channel && pair.texture && pair.sampler
+                && std::holds_alternative<std::shared_ptr<const Image>>(texture)) {
                 contents = MaterialContentsType::Texture;
                 program.setUniform(channelName, *channel);
                 program.setUniform(transformName, mapping ? mapping->transform : mat3 {1.0f});
@@ -905,10 +907,10 @@ void OGLRenderer::bindMaterial(const Material& material) {
         program.setUniform(contentsName, static_cast<unsigned>(contents));
     };
 
-    sendProperty(Type::Ambient, material.ambient(), "ambientContentsType", "colors.ambient",
-                 "ambientSampler", "ambientUVChannel", "ambientUVTransform");
-    sendProperty(Type::Diffuse, material.diffuse(), "diffuseContentsType", "colors.diffuse",
-                 "diffuseSampler", "diffuseUVChannel", "diffuseUVTransform");
+    sendProperty(Type::Ambient, material.ambient(), "ambientContentsType", "colors.ambient", "ambientSampler",
+                 "ambientUVChannel", "ambientUVTransform");
+    sendProperty(Type::Diffuse, material.diffuse(), "diffuseContentsType", "colors.diffuse", "diffuseSampler",
+                 "diffuseUVChannel", "diffuseUVTransform");
     sendProperty(Type::Specular, material.specular(), "specularContentsType", "colors.specular",
                  "specularSampler", "specularUVChannel", "specularUVTransform");
     sendProperty(Type::Emission, material.emission(), "emissionContentsType", "colors.emission",

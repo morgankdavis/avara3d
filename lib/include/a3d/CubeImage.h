@@ -61,16 +61,16 @@ public:
     // [Public Member Functions]
 
     /** @brief Returns the common face width in pixels. */
-    unsigned width() const;
+    unsigned     width() const;
 
     /** @brief Returns the common face height in pixels. */
-    unsigned height() const;
+    unsigned     height() const;
 
     /** @brief Returns the common number of bytes per pixel. */
-    unsigned bytesPerPixel() const;
+    unsigned     bytesPerPixel() const;
 
-    /** @brief Returns the Image owned for @p face. */
-    Image*   face(Face face) const;
+    /** @brief Returns read-only access to the Image owned for @p face. */
+    const Image* face(Face face) const;
 
 private:
     // [Private Member Variables]

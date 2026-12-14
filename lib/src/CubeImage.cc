@@ -69,7 +69,7 @@ unsigned CubeImage::bytesPerPixel() const {
     return _bytesPerPixel;
 }
 
-Image* CubeImage::face(Face face) const {
+const Image* CubeImage::face(Face face) const {
     return _faces[(size_t) face].get();
 }
 

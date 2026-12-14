@@ -27,7 +27,6 @@ class GLSLProgram;
 class Mesh;
 class MeshElement;
 class Line;
-class Texture;
 
 class OGLRenderer : public Renderer {
 

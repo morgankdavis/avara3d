@@ -12,19 +12,20 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <unordered_map>
 #include <vector>
 
 #include "a3d/render/PipelineDesc.h"
 #include "a3d/render/backend/opengl/GLTypes.h"
 #include "a3d/visual/material/Sampler.h"
+#include "a3d/visual/material/Texture.h"
 
 namespace a3d {
 
 class Material;
 class MeshElement;
 class OGLMemoryTracker;
-class Texture;
 
 // [Internal Types]
 
@@ -89,10 +90,22 @@ public:
     const OGLPipeline&    pipeline(PipelineId pipelineId) const;
     const OGLMeshElement& ensureMeshElement(MeshElement& element);
     const OGLMaterial&    ensureMaterial(Material& material);
-    const OGLTexture&     ensureTexture(Texture& texture, bool mipmapsRequired = false);
+    OGLTexture            ensureTexture(const Texture& texture, bool mipmapsRequired = false);
+    void                  releaseExpiredTextures();
     const OGLSampler&     ensureSampler(const Sampler& sampler);
 
 private:
+    // [Private Types]
+
+    struct CachedTexture {
+        std::weak_ptr<const void> image;
+        OGLTexture                resource;
+    };
+
+    // [Private Member Functions]
+
+    void                                                           releaseTexture(OGLTexture& resource);
+
     // [Private Member Variables]
 
     OGLMemoryTracker&                                              _memoryTracker;
@@ -100,7 +113,7 @@ private:
     std::vector<OGLPipeline>                                       _pipelineList;
     std::unordered_map<MeshElement*, OGLMeshElement>               _meshElementMap;
     std::unordered_map<Material*, OGLMaterial>                     _materialMap;
-    std::unordered_map<Texture*, OGLTexture>                       _textureMap;
+    std::unordered_map<const void*, CachedTexture>                 _textureMap;
     std::unordered_map<Sampler, OGLSampler, SamplerHash>           _samplerMap;
 };
 

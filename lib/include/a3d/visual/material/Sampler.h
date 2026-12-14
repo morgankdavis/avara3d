@@ -19,8 +19,8 @@ class Image;
 /**
  * @brief Describes texture filtering, anisotropy, and coordinate wrapping.
  *
- * Each TextureBinding stores its own Sampler value. Bindings can share a
- * Texture while using different sampling settings.
+ * Each TextureBinding stores its own Sampler value. Bindings can share
+ * an image while using different sampling settings.
  */
 class Sampler {
 

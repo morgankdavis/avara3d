@@ -9,6 +9,7 @@
 #ifndef AVARA3D_BUFFER_H
 #define AVARA3D_BUFFER_H
 
+#include <cstddef>
 #include <filesystem>
 #include <memory>
 #include <vector>
@@ -51,21 +52,27 @@ public:
 
     // [Public Member Functions]
 
-    /** @brief Returns a mutable pointer to the owned bytes, or nullptr when the Buffer is empty. */
-    std::byte*  data() const;
+    /** @brief Returns writable access to the owned bytes, or nullptr when empty. */
+    std::byte*       data();
+
+    /** @brief Returns read-only access to the owned bytes, or nullptr when empty. */
+    const std::byte* data() const;
 
     /** @brief Returns the buffer size in bytes. */
-    std::size_t size() const;
+    std::size_t      size() const;
 
-    /** @brief Returns a mutable pointer to the owned bytes, equivalent to data(). */
-    std::byte*  operator*() const;
+    /** @brief Equivalent to data() on a mutable Buffer. */
+    std::byte*       operator*();
+
+    /** @brief Equivalent to data() on a const Buffer. */
+    const std::byte* operator*() const;
 
     /**
      * @brief Returns the byte at @p idx without bounds checking.
      *
      * @param idx valid zero-based byte index.
      */
-    std::byte   operator[](std::size_t idx) const;
+    std::byte        operator[](std::size_t idx) const;
 
 private:
     // [Private Member Variables]

@@ -167,9 +167,8 @@ void VisualWorld::background(const std::optional<Background>& background) {
         sampler.wrapT(Sampler::WrapMode::ClampToEdge);
         sampler.wrapR(Sampler::WrapMode::ClampToEdge);
 
-        auto texture = std::make_shared<Texture>(Texture::Contents {skybox->image});
-
-        _backgroundMaterial = Material::EmissionMaterial(TextureBinding {texture, sampler, std::nullopt});
+        _backgroundMaterial =
+            Material::EmissionMaterial(TextureBinding {Texture {skybox->image}, sampler, std::nullopt});
     }
     else if (std::holds_alternative<Image>(contents)) {
         throw std::logic_error("2D image backgrounds are not implemented.");

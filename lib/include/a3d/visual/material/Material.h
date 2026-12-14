@@ -23,14 +23,12 @@
 
 namespace a3d {
 
-class Texture;
-
 /**
  * @brief Describes the surface appearance and render state of Mesh geometry.
  *
  * Ambient, diffuse, specular, and emission properties can each hold a Color
- * or a TextureBinding, or be empty. Copying a Material copies each binding's
- * Sampler and optional UV mapping while sharing the referenced Texture.
+ * or a TextureBinding, or be empty. Copying a Material copies its bindings
+ * and shares the underlying images.
  */
 class Material {
 

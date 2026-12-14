@@ -10,36 +10,49 @@
 
 #include <stdexcept>
 #include <utility>
+#include <variant>
 
 #include "a3d/visual/material/Texture.h"
 
 using namespace std;
 
 namespace a3d {
+namespace {
 
-TextureBinding::TextureBinding(std::shared_ptr<Texture> texture, Sampler sampler):
+    // [Private Non-Member Functions]
+
+    void ValidateTexture(const Texture& texture) {
+        if (!std::visit(
+                [](const auto& image) {
+                    return image != nullptr;
+                },
+                texture)) {
+            throw invalid_argument("TextureBinding requires a non-null image.");
+        }
+    }
+
+} // namespace
+
+// [Public Lifecycle Functions]
+
+TextureBinding::TextureBinding(Texture texture, Sampler sampler):
     TextureBinding(std::move(texture), std::move(sampler), UVMapping {}) {}
 
-TextureBinding::TextureBinding(shared_ptr<Texture> texture, Sampler sampler, optional<UVMapping> uvMapping):
+TextureBinding::TextureBinding(Texture texture, Sampler sampler, optional<UVMapping> uvMapping):
     _texture {std::move(texture)},
     _sampler {std::move(sampler)},
     _uvMapping {std::move(uvMapping)} {
-
-    if (!_texture) {
-        throw invalid_argument("TextureBinding texture cannot be null.");
-    }
+    ValidateTexture(_texture);
 }
 
-const shared_ptr<Texture>& TextureBinding::texture() const {
+// [Public Member Functions]
+
+const Texture& TextureBinding::texture() const {
     return _texture;
 }
 
-void TextureBinding::texture(shared_ptr<Texture> texture) {
-
-    if (!texture) {
-        throw invalid_argument("TextureBinding texture cannot be null.");
-    }
-
+void TextureBinding::texture(Texture texture) {
+    ValidateTexture(texture);
     _texture = std::move(texture);
 }
 

@@ -10,20 +10,18 @@
 #define AVARA3D_VISUAL_MATERIAL_TEXTUREBINDING_H
 
 #include <cstdint>
-#include <memory>
 #include <optional>
 
 #include "a3d/Math.h"
 #include "a3d/visual/material/Sampler.h"
+#include "a3d/visual/material/Texture.h"
 
 namespace a3d {
 
-class Texture;
-
 /**
- * @brief Associates a shared Texture with a Sampler and an optional UV mapping.
+ * @brief Associates a Texture with a Sampler and an optional UV mapping.
  *
- * Copies share the Texture and keep independent Sampler and UV mapping values.
+ * Copies share the image and keep independent Texture, Sampler and UV mapping values.
  * By default, the binding selects UV channel 0 with an identity transform.
  * Use std::nullopt for sampling that does not use mesh UVs, such as a skybox.
  */
@@ -53,32 +51,29 @@ public:
 
     /**
      * @brief Binds @p texture with @p sampler, UV channel 0, and an identity transform.
-     * @throws std::invalid_argument if @p texture is null.
+     * @throws std::invalid_argument if @p texture holds a null image.
      */
-    explicit TextureBinding(std::shared_ptr<Texture> texture,
-                            Sampler                  sampler = {});
+    explicit TextureBinding(Texture texture, Sampler sampler = {});
 
     /**
      * @brief Binds @p texture with @p sampler and the supplied @p uvMapping.
      *
      * Pass std::nullopt if sampling does not use mesh UVs.
      *
-     * @throws std::invalid_argument if @p texture is null.
+     * @throws std::invalid_argument if @p texture holds a null image.
      */
-    explicit TextureBinding(std::shared_ptr<Texture> texture,
-                            Sampler                  sampler,
-                            std::optional<UVMapping> uvMapping);
+    explicit TextureBinding(Texture texture, Sampler sampler, std::optional<UVMapping> uvMapping);
 
     // [Public Member Functions]
 
-    /** @brief Returns the shared Texture. */
-    const std::shared_ptr<Texture>& texture() const;
+    /** @brief Returns the Texture stored in this binding. */
+    const Texture&                  texture() const;
 
     /**
      * @brief Replaces the Texture while preserving the Sampler and UV mapping.
-     * @throws std::invalid_argument if @p texture is null.
+     * @throws std::invalid_argument if @p texture holds a null image.
      */
-    void                            texture(std::shared_ptr<Texture> texture);
+    void                            texture(Texture texture);
 
     /** @brief Returns a mutable reference to this binding's Sampler. */
     Sampler&                        sampler();
@@ -99,7 +94,7 @@ public:
     void                            uvMapping(std::optional<UVMapping> mapping);
 
 private:
-    std::shared_ptr<Texture> _texture;
+    Texture                  _texture;
     Sampler                  _sampler;
     std::optional<UVMapping> _uvMapping;
 };

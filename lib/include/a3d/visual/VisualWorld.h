@@ -60,8 +60,8 @@ public:
 
     /** @brief A cubemap background with an independent orientation. */
     struct Skybox {
-        std::shared_ptr<CubeImage> image;
-        math::quat                 orientation {1.0f};
+        std::shared_ptr<const CubeImage> image;
+        math::quat                       orientation {1.0f};
     };
 
     /** @brief A solid color, a skybox, or a 2D image (reserved for future use). */

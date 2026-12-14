@@ -91,7 +91,7 @@ public:
      */
     std::unique_ptr<Image> inverted() const;
 
-    /** @brief Returns the Buffer containing the owned pixel data. */
+    /** @brief Returns read-only access to the image's pixel buffer. */
     const Buffer&          buffer() const;
 
     /**
