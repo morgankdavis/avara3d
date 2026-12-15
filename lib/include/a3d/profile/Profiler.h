@@ -9,7 +9,9 @@
 #ifndef AVARA3D_PROFILE_PROFILER_H
 #define AVARA3D_PROFILE_PROFILER_H
 
+#include <array>
 #include <chrono>
+#include <cstddef>
 #include <map>
 #include <string>
 
@@ -28,7 +30,8 @@ public:
         RenderGpu,
         Present,
         Physics,
-        Application
+        Application,
+        Count ///< Number of timing tags. Keep this last.
     };
 
     // [Internal Lifecycle Functions]
@@ -56,9 +59,13 @@ public:
     void                     reset();
 
 private:
+    // [Private Constants]
+
+    static constexpr std::size_t TAG_COUNT = static_cast<std::size_t>(Tag::Count);
+
     // [Private Member Variables]
 
-    std::map<Tag, std::chrono::nanoseconds>         _taggedSamples;
+    std::array<std::chrono::nanoseconds, TAG_COUNT> _taggedSamples {};
     std::map<std::string, std::chrono::nanoseconds> _keyedSamples;
 };
 
