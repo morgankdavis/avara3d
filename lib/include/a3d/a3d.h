@@ -9,6 +9,11 @@
 #ifndef AVARA3D_A3D_H
 #define AVARA3D_A3D_H
 
+/**
+ * @namespace a3d
+ * @brief Public C++ API of the Avara3D SDK.
+ */
+
 #include "a3d/Application.h"
 #include "a3d/Buffer.h"
 #include "a3d/BuildInfo.h"
