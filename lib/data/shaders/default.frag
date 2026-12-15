@@ -6,8 +6,6 @@
 #include "lighting.glsl"
 #include "material.glsl"
 
-const float GAMMA = 2.2;
-
 const float ALPHA_REJECTION_THRESHOLD = 0.5;
 
 in vec3 frag_vertPos_world;
@@ -18,9 +16,6 @@ in vec2 frag_texCoord[2];
 uniform vec4   tint;
 
 out vec4 fragColor;
-
-vec3    LinearToSRGB(vec3 linear);
-vec4    ApplyGammaCorrection(vec4 fragColor);
 
 void main() {
 
@@ -90,22 +85,4 @@ void main() {
     // atmosphere
 
     fragColor.rgb = ApplyAtmosphereHaze(fragColor.rgb, frag_vertPos_world);
-
-    // gamma
-
-    fragColor = ApplyGammaCorrection(fragColor);
-}
-
-vec3 LinearToSRGB(vec3 linear) {
-    bvec3 cutoff = lessThanEqual(linear, vec3(0.0031308));
-    vec3 lower = linear * 12.92;
-    vec3 upper = 1.055 * pow(linear, vec3(1.0 / 2.4)) - 0.055;
-    return mix(upper, lower, vec3(cutoff));
-}
-
-vec4 ApplyGammaCorrection(vec4 fragColor) {
-
-    // ! UNIMPLEMENTED !
-    //return vec4(LinearToSRGB(fragColor.rgb), fragColor.a);
-    return fragColor;
 }

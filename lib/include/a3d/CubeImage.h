@@ -19,7 +19,7 @@ namespace a3d {
 /**
  * @brief Owns the six images used as cubemap faces.
  *
- * All faces have identical width, height, and bytes-per-pixel values.
+ * All faces share the same width, height, bytes per pixel, and RGB encoding.
  */
 class CubeImage {
 
@@ -44,7 +44,7 @@ public:
      * @param faces images in Face declaration order. Pass std::move(faces)
      * to transfer their pixel buffers without copying.
      *
-     * @throws std::invalid_argument if the face dimensions or bytes-per-pixel values differ.
+     * @throws std::invalid_argument if face dimensions, bytes per pixel, or RGB encodings differ.
      */
     explicit CubeImage(std::array<Image, 6> faces);
 

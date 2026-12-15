@@ -30,6 +30,9 @@ CubeImage::CubeImage(array<Image, 6> faces):
             || image.bytesPerPixel() != first.bytesPerPixel()) {
             throw std::invalid_argument("CubeImage: all faces must have identical width/height/bytesPerPixel");
         }
+        if (image.encoding() != first.encoding()) {
+            throw std::invalid_argument("CubeImage: all faces must have the same RGB encoding");
+        }
     }
 }
 

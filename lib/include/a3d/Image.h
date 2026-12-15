@@ -26,6 +26,14 @@ namespace a3d {
 class Image {
 
 public:
+    // [Public Types]
+
+    /** @brief Describes the stored RGB values. Alpha is always linear. */
+    enum class Encoding {
+        Linear,
+        SRGB
+    };
+
     // [Public Lifecycle Functions]
 
     /**
@@ -33,18 +41,26 @@ public:
      *
      * @param flipVertical vertically flips the decoded pixels when true.
      * @param flipHorizontal horizontally mirrors the decoded pixels when true.
+     * @param encoding How to interpret RGB values. No conversion is performed.
      * @throws std::runtime_error if the file cannot be read or its image data cannot be decoded.
      */
-    explicit Image(const std::filesystem::path& path, bool flipVertical = true, bool flipHorizontal = false);
+    explicit Image(const std::filesystem::path& path,
+                   bool                         flipVertical   = true,
+                   bool                         flipHorizontal = false,
+                   Encoding                     encoding       = Encoding::SRGB);
 
     /**
      * @brief Decodes encoded image data from @p buffer.
      *
      * @param flipVertical vertically flips the decoded pixels when true.
      * @param flipHorizontal horizontally mirrors the decoded pixels when true.
+     * @param encoding How to interpret RGB values. No conversion is performed.
      * @throws std::runtime_error if the image data cannot be decoded.
      */
-    explicit Image(const Buffer& buffer, bool flipVertical = true, bool flipHorizontal = false);
+    explicit Image(const Buffer& buffer,
+                   bool          flipVertical   = true,
+                   bool          flipHorizontal = false,
+                   Encoding      encoding       = Encoding::SRGB);
 
     /**
      * @brief Creates an image from already decoded pixels.
@@ -55,6 +71,7 @@ public:
      * @param buffer raw pixel data. Pass std::move(buffer) to transfer the storage without copying the pixels.
      * @param flipVertical vertically flips the pixels when true.
      * @param flipHorizontal horizontally mirrors the pixels when true.
+     * @param encoding How to interpret RGB values. No conversion is performed.
      * @throws std::runtime_error if horizontal flipping is requested for data that is not four bytes per pixel.
      */
     Image(Buffer   buffer,
@@ -62,7 +79,8 @@ public:
           unsigned height,
           unsigned bytesPerPixel,
           bool     flipVertical   = true,
-          bool     flipHorizontal = false);
+          bool     flipHorizontal = false,
+          Encoding encoding       = Encoding::Linear);
 
     Image(const Image&)            = default;
     Image& operator=(const Image&) = default;
@@ -82,6 +100,9 @@ public:
 
     /** @brief Returns the number of bytes stored for each pixel. */
     unsigned               bytesPerPixel() const;
+
+    /** @brief Returns the encoding of the stored RGB values. */
+    Encoding               encoding() const;
 
     /**
      * @brief Returns an inverted Image with its own pixel buffer.
@@ -115,6 +136,7 @@ private:
     unsigned _width;
     unsigned _height;
     unsigned _bytesPerPixel;
+    Encoding _encoding;
 };
 
 } // namespace a3d

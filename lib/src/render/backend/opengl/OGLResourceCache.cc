@@ -505,8 +505,9 @@ namespace {
         glBindTexture(GLTargetForTexture(texture), id);
 
         const auto upload = [](GLenum target, const Image& image) {
-            glTexImage2D(target, 0, GL_RGBA8, image.width(), image.height(), 0, GL_RGBA, GL_UNSIGNED_BYTE,
-                         image.buffer().data());
+            const GLint internalFormat = image.encoding() == Image::Encoding::SRGB ? GL_SRGB8_ALPHA8 : GL_RGBA8;
+            glTexImage2D(target, 0, internalFormat, image.width(), image.height(), 0, GL_RGBA,
+                         GL_UNSIGNED_BYTE, image.buffer().data());
         };
 
         if (const auto* image = get_if<shared_ptr<const Image>>(&texture)) {

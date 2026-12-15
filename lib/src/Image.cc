@@ -26,11 +26,12 @@ namespace a3d {
 
 // [Public Lifecycle Functions]
 
-Image::Image(const filesystem::path& path, bool flipVertical, bool flipHorizontal):
+Image::Image(const filesystem::path& path, bool flipVertical, bool flipHorizontal, Encoding encoding):
     _buffer {0},
     _width {0},
     _height {0},
-    _bytesPerPixel {0} {
+    _bytesPerPixel {0},
+    _encoding {encoding} {
 
     try {
         auto buffer = Buffer(path);
@@ -41,11 +42,12 @@ Image::Image(const filesystem::path& path, bool flipVertical, bool flipHorizonta
     }
 }
 
-Image::Image(const Buffer& buffer, bool flipVertical, bool flipHorizontal):
+Image::Image(const Buffer& buffer, bool flipVertical, bool flipHorizontal, Encoding encoding):
     _buffer {0},
     _width {0},
     _height {0},
-    _bytesPerPixel {0} {
+    _bytesPerPixel {0},
+    _encoding {encoding} {
 
     loadBuffer(buffer, flipVertical, flipHorizontal);
 }
@@ -55,11 +57,13 @@ Image::Image(Buffer   buffer,
              unsigned height,
              unsigned bytesPerPixel,
              bool     flipVertical,
-             bool     flipHorizontal):
+             bool     flipHorizontal,
+             Encoding encoding):
     _buffer {std::move(buffer)},
     _width {width},
     _height {height},
-    _bytesPerPixel {bytesPerPixel} {
+    _bytesPerPixel {bytesPerPixel},
+    _encoding {encoding} {
 
     if (flipVertical) {
         Image::flipVertical();
@@ -73,7 +77,8 @@ Image::Image(Image&& other) noexcept:
     _buffer {std::move(other._buffer)},
     _width {std::exchange(other._width, 0)},
     _height {std::exchange(other._height, 0)},
-    _bytesPerPixel {std::exchange(other._bytesPerPixel, 0)} {}
+    _bytesPerPixel {std::exchange(other._bytesPerPixel, 0)},
+    _encoding {std::exchange(other._encoding, Encoding::Linear)} {}
 
 Image& Image::operator=(Image&& other) noexcept {
 
@@ -85,6 +90,7 @@ Image& Image::operator=(Image&& other) noexcept {
     _width = std::exchange(other._width, 0);
     _height = std::exchange(other._height, 0);
     _bytesPerPixel = std::exchange(other._bytesPerPixel, 0);
+    _encoding = std::exchange(other._encoding, Encoding::Linear);
 
     return *this;
 }
@@ -107,6 +113,10 @@ unsigned Image::bytesPerPixel() const {
     return _bytesPerPixel;
 }
 
+Image::Encoding Image::encoding() const {
+    return _encoding;
+}
+
 Image Image::inverted() const {
     const unsigned rowBytes = _width * _bytesPerPixel;
     const size_t   size = static_cast<size_t>(rowBytes) * _height;
@@ -126,7 +136,7 @@ Image Image::inverted() const {
         }
     }
 
-    return Image {std::move(out), _width, _height, _bytesPerPixel, false, false};
+    return Image {std::move(out), _width, _height, _bytesPerPixel, false, false, _encoding};
 }
 
 const Buffer& Image::buffer() const {

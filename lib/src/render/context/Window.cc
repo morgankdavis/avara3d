@@ -103,6 +103,7 @@ Window::Window(const uvec2& size, bool fullScreen, bool enableHighDPI, Antialias
         glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
         glfwWindowHint(GLFW_OPENGL_FORWARD_COMPAT, GLFW_TRUE); // needed for macOS
         glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
+        glfwWindowHint(GLFW_SRGB_CAPABLE, GLFW_TRUE);
 #else
     #error No A3D OpenGL backend selected.
 #endif
@@ -158,6 +159,16 @@ Window::Window(const uvec2& size, bool fullScreen, bool enableHighDPI, Antialias
 #ifdef A3D_GL_DESKTOP
 
             if (OGLRenderer::InitGL((GLADloadproc) glfwGetProcAddress)) {
+                // GLFW_SRGB_CAPABLE is a hint. Check the actual back buffer once per window.
+                GLint encoding = GL_LINEAR;
+                glGetFramebufferAttachmentParameteriv(GL_FRAMEBUFFER, GL_BACK_LEFT,
+                                                      GL_FRAMEBUFFER_ATTACHMENT_COLOR_ENCODING, &encoding);
+                if (encoding == GL_SRGB) {
+                    log::i()("GLFW framebuffer encoding: sRGB");
+                }
+                else {
+                    log::w()("GLFW framebuffer is not sRGB capable. Scene colors may appear too dark.");
+                }
 
 #elif defined(A3D_GL_WEB)
 

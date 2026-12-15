@@ -463,6 +463,10 @@ void OGLRenderer::endFrame(const Scene&               scene,
     }
 #endif
 
+#ifdef A3D_GL_DESKTOP
+    // ImGui supplies display-encoded colors, including the stats overlay.
+    glDisable(GL_FRAMEBUFFER_SRGB);
+#endif
     _imguiContext.endFrame();
     syncImguiMemoryStats();
     // publish the final memory state for this completed frame
@@ -483,6 +487,10 @@ void OGLRenderer::clear(const ClearCommand& cmd, const RenderContext& context) {
     const auto fbSize = context.framebufferSize();
 
     glBindFramebuffer(GL_FRAMEBUFFER, fb);
+#ifdef A3D_GL_DESKTOP
+    // Scene shaders and clear colors are linear. OpenGL encodes writes to sRGB attachments.
+    glEnable(GL_FRAMEBUFFER_SRGB);
+#endif
     glViewport(0, 0, (GLsizei) fbSize.x, (GLsizei) fbSize.y);
 
     // glClear obeys the scissor test. establish the requested clear region
@@ -572,7 +580,20 @@ Image OGLRenderer::snapshot(const RenderContext& context) const {
     glReadPixels(0, 0, static_cast<GLsizei>(width), static_cast<GLsizei>(height), GL_RGBA, GL_UNSIGNED_BYTE,
                  pixels.data());
 
-    return Image {std::move(pixels), width, height, bytesPerPixel};
+    // glReadPixels returns the stored bytes, even after disabling sRGB writes for ImGui.
+    auto encoding = Image::Encoding::Linear;
+#ifdef A3D_GL_DESKTOP
+    GLint readFramebuffer = 0;
+    glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &readFramebuffer);
+    const GLenum attachment = readFramebuffer == 0 ? GL_BACK_LEFT : GL_COLOR_ATTACHMENT0;
+    GLint        colorEncoding = GL_LINEAR;
+    glGetFramebufferAttachmentParameteriv(GL_READ_FRAMEBUFFER, attachment,
+                                          GL_FRAMEBUFFER_ATTACHMENT_COLOR_ENCODING, &colorEncoding);
+    if (colorEncoding == GL_SRGB) {
+        encoding = Image::Encoding::SRGB;
+    }
+#endif
+    return Image {std::move(pixels), width, height, bytesPerPixel, true, false, encoding};
 }
 
 // [Renderer Protected Member Functions]
