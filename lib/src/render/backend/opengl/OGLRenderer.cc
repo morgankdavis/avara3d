@@ -233,13 +233,13 @@ namespace {
 
     void LogGLInfo();
 
-    void SendDrawUniforms(const DrawItem& item, GLSLProgram& program);
+    void UploadDrawUniforms(const DrawItem& item, GLSLProgram& program);
 
-    void SendEnvironmentUniforms(GLuint               glEnvironmentUBO,
-                                 const Scene&         scene,
-                                 const math::mat4&    view,
-                                 const vector<Node*>& lightNodes,
-                                 FrameStats&          stats);
+    void UploadEnvironmentUniforms(GLuint               glEnvironmentUBO,
+                                   const Scene&         scene,
+                                   const math::mat4&    view,
+                                   const vector<Node*>& lightNodes,
+                                   FrameStats&          stats);
 
     void ApplyBlendFunction(Material::BlendFunction func);
 
@@ -488,7 +488,7 @@ void OGLRenderer::postTraversal(const Scene&               scene,
                                 const vector<Node*>&       lightNodes,
                                 const Scene::DebugOptions& debugOptions,
                                 FrameStats&                stats) {
-    SendEnvironmentUniforms(_glEnvironmentUBO, scene, view, lightNodes, stats);
+    UploadEnvironmentUniforms(_glEnvironmentUBO, scene, view, lightNodes, stats);
 }
 
 void OGLRenderer::clear(const ClearCommand& cmd, const RenderContext& context) {
@@ -1062,7 +1062,7 @@ void OGLRenderer::drawPacket(const DrawPacket& packet, const FrameParams& frame)
 
         if (di.desc.shaderKind == ShaderKind::Default) {
 
-            SendDrawUniforms(di, *_defaultProgram);
+            UploadDrawUniforms(di, *_defaultProgram);
 
             const mat3 normalMat = transpose(inverse(mat3(frame.view * di.model)));
             _defaultProgram->setUniform("normalMat", normalMat);
@@ -1083,7 +1083,7 @@ void OGLRenderer::drawPacket(const DrawPacket& packet, const FrameParams& frame)
 
         bindPipeline(di.pipelineId);
 
-        SendDrawUniforms(di, *_wireframeProgram);
+        UploadDrawUniforms(di, *_wireframeProgram);
 
         // no bindMaterial (wire shader typically ignores it)
         bindMeshElement(*di.element);
@@ -1162,16 +1162,16 @@ namespace {
         log::i()("GL_VERSION: {}", reinterpret_cast<const char*>(version));
     }
 
-    void SendDrawUniforms(const DrawItem& item, GLSLProgram& program) {
+    void UploadDrawUniforms(const DrawItem& item, GLSLProgram& program) {
 
         program.setUniform("tint", item.tint);
     }
 
-    void SendEnvironmentUniforms(GLuint               glEnvironmentUBO,
-                                 const Scene&         scene,
-                                 const mat4&          view,
-                                 const vector<Node*>& lightNodes,
-                                 FrameStats&          stats) {
+    void UploadEnvironmentUniforms(GLuint               glEnvironmentUBO,
+                                   const Scene&         scene,
+                                   const mat4&          view,
+                                   const vector<Node*>& lightNodes,
+                                   FrameStats&          stats) {
         // block
 
         EnvironmentBlock environmentStruct {};
