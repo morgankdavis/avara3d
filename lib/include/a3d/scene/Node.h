@@ -13,6 +13,7 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -277,7 +278,7 @@ public:
     void removeFromParent();
 
     /**
-     * @brief Returns this node's children.
+     * @brief Returns an independent list of shared pointers to this node's children.
      *
      * @param recursive when true, returns all descendants; otherwise returns direct children only.
      * @return Child nodes in hierarchy traversal order.
@@ -327,39 +328,41 @@ public:
 
     // [Internal Member Functions]
 
-    void          attachedToParent(Node& parent);
-    void          detachedFromParent(Node& parent);
+    std::span<const std::shared_ptr<Node>> childrenView() const noexcept;
 
-    void          attachedToScene(Scene& scene);
-    void          detachedFromScene(Scene& scene);
+    void                                   attachedToParent(Node& parent);
+    void                                   detachedFromParent(Node& parent);
 
-    void          ancestorAttachedToParent(Node& ancestor, Node& parent);
-    void          ancestorDetachedFromParent(Node& ancestor, Node& parent);
+    void                                   attachedToScene(Scene& scene);
+    void                                   detachedFromScene(Scene& scene);
 
-    void          ancestorAttachedToScene(Node& ancestor, Scene& scene);
-    void          ancestorDetachedFromScene(Node& ancestor, Scene& scene);
+    void                                   ancestorAttachedToParent(Node& ancestor, Node& parent);
+    void                                   ancestorDetachedFromParent(Node& ancestor, Node& parent);
 
-    void          visualWorldAttachedToScene(VisualWorld& world, Scene& scene);
-    void          visualWorldDetachedFromScene(VisualWorld& world, Scene& scene);
+    void                                   ancestorAttachedToScene(Node& ancestor, Scene& scene);
+    void                                   ancestorDetachedFromScene(Node& ancestor, Scene& scene);
 
-    void          physicsWorldAttachedToScene(PhysicsWorld& world, Scene& scene);
-    void          physicsWorldDetachedFromScene(PhysicsWorld& world, Scene& scene);
+    void                                   visualWorldAttachedToScene(VisualWorld& world, Scene& scene);
+    void                                   visualWorldDetachedFromScene(VisualWorld& world, Scene& scene);
 
-    VisualWorld*  visualWorld() const;
-    PhysicsWorld* physicsWorld() const;
+    void                                   physicsWorldAttachedToScene(PhysicsWorld& world, Scene& scene);
+    void                                   physicsWorldDetachedFromScene(PhysicsWorld& world, Scene& scene);
 
-    void          checkNotifyPhysicsBodyOfReachablePhysicsWorld() const;
-    void          checkNotifyPhysicsBodyOfUnreachablePhysicsWorld() const;
+    VisualWorld*                           visualWorld() const;
+    PhysicsWorld*                          physicsWorld() const;
 
-    bool          containsChild(const std::shared_ptr<Node>& node);
+    void                                   checkNotifyPhysicsBodyOfReachablePhysicsWorld() const;
+    void                                   checkNotifyPhysicsBodyOfUnreachablePhysicsWorld() const;
 
-    AABB          aabb(bool vertfit = false) const; // recursive world AABB
-    math::vec3    extent(bool vertfit = false) const; // recursive world extent
+    bool                                   containsChild(const std::shared_ptr<Node>& node);
 
-    void          applyPhysicsTransform(const math::mat4& transform);
+    AABB                                   aabb(bool vertfit = false) const; // recursive world AABB
+    math::vec3                             extent(bool vertfit = false) const; // recursive world extent
 
-    void          _debugPrint();
-    void          _debugPrintRec(Node& node, unsigned level);
+    void                                   applyPhysicsTransform(const math::mat4& transform);
+
+    void                                   _debugPrint();
+    void                                   _debugPrintRec(Node& node, unsigned level);
 
 private:
     // [Private Member Functions]

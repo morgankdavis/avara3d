@@ -502,6 +502,10 @@ weak_ptr<Node> Node::parent() const {
 
 // [Internal Member Functions]
 
+span<const shared_ptr<Node>> Node::childrenView() const noexcept {
+    return _children;
+}
+
 void Node::attachedToParent(Node& parent) {
     log::t()("parent: {:p}", static_cast<void*>(&parent));
 
@@ -726,7 +730,7 @@ AABB Node::aabb(bool vertfit) const {
         out |= mesh()->worldAABB(worldTransform, vertfit);
     }
 
-    for (const auto& child : children()) {
+    for (const auto& child : _children) {
         out |= child->aabb(vertfit);
     }
 

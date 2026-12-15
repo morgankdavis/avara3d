@@ -189,7 +189,7 @@ GatherOutput RenderGatherer::Gather(const Scene&               scene,
             ++stats.lights;
         }
 
-        for (const auto& c : n->children()) {
+        for (const auto& c : n->childrenView()) {
             stack.push_back({c.get(), world});
         }
     }

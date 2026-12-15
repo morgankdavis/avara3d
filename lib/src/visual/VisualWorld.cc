@@ -482,7 +482,7 @@ vector<HitTestResult> VisualWorld::hitTest(const vec2& point, const HitTestOptio
             }
         }
 
-        for (const auto& child : entry.node->children()) {
+        for (const auto& child : entry.node->childrenView()) {
             stack.push_back({child, modelTransform});
         }
     }
