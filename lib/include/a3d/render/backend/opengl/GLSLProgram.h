@@ -11,10 +11,12 @@
 #ifndef AVARA3D_RENDER_BACKEND_OPENGL_GLSLPROGRAM_H
 #define AVARA3D_RENDER_BACKEND_OPENGL_GLSLPROGRAM_H
 
-#include <map>
+#include <cstddef>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 
 #include "a3d/Math.h"
@@ -76,6 +78,16 @@ public:
     bool               isLinked() const;
 
 private:
+    // [Private Types]
+
+    struct UniformNameHash {
+        using is_transparent = void;
+
+        std::size_t operator()(std::string_view name) const noexcept;
+    };
+
+    using UniformLocationCache = std::unordered_map<std::string, int, UniformNameHash, std::equal_to<>>;
+
     // [Private Member Functions]
 
     std::optional<std::string>           shaderSource(const std::string& name, ShaderType type);
@@ -93,7 +105,7 @@ private:
     std::optional<std::string>           _logString;
     std::string                          _vertexShaderSource;
     std::string                          _fragmentShaderSource;
-    std::unordered_map<std::string, int> _uniformLocationCache;
+    UniformLocationCache                 _uniformLocationCache;
 };
 
 } // namespace a3d

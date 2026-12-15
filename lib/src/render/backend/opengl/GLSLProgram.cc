@@ -440,7 +440,7 @@ bool GLSLProgram::compile(const string& source, ShaderType type) {
 // }
 
 int GLSLProgram::getUniformLocation(const char* name) {
-    if (auto it = _uniformLocationCache.find(name); it != _uniformLocationCache.end()) {
+    if (const auto it = _uniformLocationCache.find(string_view {name}); it != _uniformLocationCache.end()) {
         return it->second;
     }
 
@@ -457,6 +457,10 @@ void GLSLProgram::glID(GLuint glID) {
 
 void GLSLProgram::isLinked(bool isLinked) {
     _isLinked = isLinked;
+}
+
+size_t GLSLProgram::UniformNameHash::operator()(string_view name) const noexcept {
+    return hash<string_view> {}(name);
 }
 
 namespace {
