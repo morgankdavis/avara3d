@@ -54,7 +54,7 @@ GatherOutput RenderGatherer::Gather(const Scene&               scene,
 
     GatherOutput output {};
     output.renderItems.reserve(1024);
-    output.lightNodes.reserve(64);
+    output.environment.lightNodes.reserve(64);
 
     struct GatherEntry {
         Node*      node;
@@ -69,15 +69,21 @@ GatherOutput RenderGatherer::Gather(const Scene&               scene,
     const bool showMeshFrames = util::bitmask::contains(debugOptions, Scene::DebugOptions::ShowMeshFrames);
     auto       visibleMeshAABB = AABB::Invalid();
 
-    output.backgroundContents = scene.visualWorld()->backgroundContents();
+    const auto& visualWorld = *scene.visualWorld();
+    output.backgroundContents = visualWorld.backgroundContents();
 
-    if (const auto& background = scene.visualWorld()->background()) {
+    if (const auto& background = visualWorld.background()) {
         if (const auto* skybox = std::get_if<VisualWorld::Skybox>(&*background)) {
             output.backgroundOrientation = skybox->orientation;
         }
     }
 
-    output.ground = scene.visualWorld()->ground();
+    output.ground = visualWorld.ground();
+
+    output.environment.surface = visualWorld.surface();
+    output.environment.fog = visualWorld.fog();
+    output.environment.atmosphere = visualWorld.atmosphere();
+    output.environment.defaultLightingEnabled = visualWorld.defaultLightingEnabled();
 
     output.scene = &scene; // TODO: maybe change to AABB directly?
 
@@ -185,7 +191,7 @@ GatherOutput RenderGatherer::Gather(const Scene&               scene,
         }
 
         if (n->light()) {
-            output.lightNodes.push_back(n);
+            output.environment.lightNodes.push_back(n);
             ++stats.lights;
         }
 

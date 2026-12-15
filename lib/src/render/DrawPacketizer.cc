@@ -106,7 +106,7 @@ DrawPacket DrawPacketizer::Packetize(GatherOutput& gatherOutput) {
         }
     }
 
-    packet.lightNodes = std::move(gatherOutput.lightNodes);
+    packet.environment = std::move(gatherOutput.environment);
 
     packet.linesPass.model = mat4(1.0f);
     packet.linesPass.lines = std::move(gatherOutput.debugLines);

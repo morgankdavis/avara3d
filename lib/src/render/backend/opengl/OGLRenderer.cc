@@ -41,6 +41,7 @@
 #include "a3d/profile/Profile.h"
 #include "a3d/profile/Profiler.h"
 #include "a3d/render/DrawPacket.h"
+#include "a3d/render/RenderEnvironment.h"
 #include "a3d/render/backend/opengl/OGLResourceCache.h"
 #include "a3d/render/backend/opengl/GLSLProgram.h"
 #include "a3d/render/context/RenderContext.h"
@@ -48,7 +49,6 @@
 #include "a3d/scene/Scene.h"
 #include "a3d/util/Enum.h"
 #include "a3d/util/Flow.h"
-#include "a3d/visual/VisualWorld.h"
 #include "a3d/visual/light/AmbientLight.h"
 #include "a3d/visual/light/DirectionalLight.h"
 #include "a3d/visual/light/PointLight.h"
@@ -235,11 +235,9 @@ namespace {
 
     void UploadDrawUniforms(const DrawItem& item, GLSLProgram& program);
 
-    void UploadEnvironmentUniforms(GLuint               glEnvironmentUBO,
-                                   const Scene&         scene,
-                                   const math::mat4&    view,
-                                   const vector<Node*>& lightNodes,
-                                   FrameStats&          stats);
+    void UploadEnvironmentUniforms(GLuint                   glEnvironmentUBO,
+                                   const RenderEnvironment& environment,
+                                   const math::mat4&        view);
 
     void ApplyBlendFunction(Material::BlendFunction func);
 
@@ -477,20 +475,6 @@ void OGLRenderer::endFrame(const Scene&               scene,
     }
 }
 
-void OGLRenderer::preTraversal(const Scene&               scene,
-                               const RenderContext&       context,
-                               const Scene::DebugOptions& debugOptions,
-                               FrameStats&                stats) {}
-
-void OGLRenderer::postTraversal(const Scene&               scene,
-                                const RenderContext&       context,
-                                const math::mat4&          view,
-                                const vector<Node*>&       lightNodes,
-                                const Scene::DebugOptions& debugOptions,
-                                FrameStats&                stats) {
-    UploadEnvironmentUniforms(_glEnvironmentUBO, scene, view, lightNodes, stats);
-}
-
 void OGLRenderer::clear(const ClearCommand& cmd, const RenderContext& context) {
 
     // bind the framebuffer owned by this RenderContext. for a GLFW window this
@@ -572,6 +556,7 @@ void OGLRenderer::renderPacket(DrawPacket& packet, const FrameParams& frame) {
     });
 
     prof::profile(*frame.profiler, Profiler::Tag::RenderSubmit, [&] {
+        UploadEnvironmentUniforms(_glEnvironmentUBO, packet.environment, frame.view);
         drawPacket(packet, frame);
     });
 }
@@ -1167,11 +1152,9 @@ namespace {
         program.setUniform("tint", item.tint);
     }
 
-    void UploadEnvironmentUniforms(GLuint               glEnvironmentUBO,
-                                   const Scene&         scene,
-                                   const mat4&          view,
-                                   const vector<Node*>& lightNodes,
-                                   FrameStats&          stats) {
+    void UploadEnvironmentUniforms(GLuint                   glEnvironmentUBO,
+                                   const RenderEnvironment& environment,
+                                   const mat4&              view) {
         // block
 
         EnvironmentBlock environmentStruct {};
@@ -1182,7 +1165,7 @@ namespace {
 
         SurfaceGLSLStruct surfaceStruct {};
 
-        if (const auto& surface = scene.visualWorld()->surface()) {
+        if (const auto& surface = environment.surface) {
 
             if (const auto* plane = get_if<PlaneSurface>(&*surface)) {
 
@@ -1203,15 +1186,11 @@ namespace {
 
         const mat3 viewRotation = mat3(view);
 
-        auto numLights = lightNodes.size();
-
-        if (scene.visualWorld()->defaultLightingEnabled()) {
+        if (environment.defaultLightingEnabled) {
             environmentStruct.defaultLightingEnabled = 1u;
         }
         else {
             environmentStruct.defaultLightingEnabled = 0u;
-
-            stats.lights = numLights;
 
             vector<AmbientLightGLSLStruct>     ambientStructs;
             vector<DirectionalLightGLSLStruct> directionalStructs;
@@ -1223,8 +1202,7 @@ namespace {
             pointStructs.reserve(MAX_POINT_LIGHTS);
             spotStructs.reserve(MAX_SPOT_LIGHTS);
 
-            for (unsigned l = 0; l < numLights; ++l) {
-                auto node = lightNodes[l];
+            for (const auto* node : environment.lightNodes) {
                 auto light = node->light().get();
                 auto color = light->color();
 
@@ -1309,7 +1287,7 @@ namespace {
 
         FogGLSLStruct fogStruct {};
 
-        if (const auto& fog = scene.visualWorld()->fog()) {
+        if (const auto& fog = environment.fog) {
             fogStruct.color = fog->color.rgba();
             fogStruct.startDistance = fog->startDistance;
             fogStruct.endDistance = fog->endDistance;
@@ -1323,7 +1301,7 @@ namespace {
 
         AtmosphereGLSLStruct atmosphereStruct {};
 
-        if (const auto& atmosphere = scene.visualWorld()->atmosphere()) {
+        if (const auto& atmosphere = environment.atmosphere) {
 
             atmosphereStruct.enabled = 1u;
             atmosphereStruct.scaleHeight = atmosphere->scaleHeight;

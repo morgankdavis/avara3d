@@ -15,6 +15,7 @@
 #include "a3d/Math.h"
 #include "a3d/mesh/AABB.h"
 #include "a3d/mesh/Line.h"
+#include "a3d/render/RenderEnvironment.h"
 #include "a3d/visual/Ground.h"
 #include "a3d/visual/material/Material.h"
 
@@ -23,7 +24,6 @@ namespace a3d {
 class Line;
 class Mesh;
 class MeshElement;
-class Node;
 class PhysicsWorld;
 class Scene;
 
@@ -56,7 +56,7 @@ struct GatherOutput {
     Material::Property        backgroundContents    = {};
     math::quat                backgroundOrientation = math::quat(1.0f);
     std::optional<Ground>     ground                = {};
-    std::vector<Node*>        lightNodes            = {};
+    RenderEnvironment         environment           = {};
     std::vector<Line>         debugLines            = {};
 };
 

@@ -615,16 +615,8 @@ bool VisualWorld::draw(const Scene&             scene,
                               pov->camera()->projection(_renderContext->framebufferSize())};
         });
 
-        prof::profile(profiler, Profiler::Tag::RenderPrep, [&] {
-            renderer->preTraversal(scene, *_renderContext, debugOptions, stats);
-        });
-
         auto gatherItems = prof::profile(profiler, Profiler::Tag::RenderPrep, [&] {
             return RenderGatherer::Gather(scene, view, physicsWorld, debugOptions, stats);
-        });
-
-        prof::profile(profiler, Profiler::Tag::RenderSubmit, [&] {
-            renderer->postTraversal(scene, *_renderContext, view, gatherItems.lightNodes, debugOptions, stats);
         });
 
         auto packet = prof::profile(profiler, Profiler::Tag::RenderPrep, [&] {

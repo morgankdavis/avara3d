@@ -10,17 +10,18 @@
 #define AVARA3D_RENDER_DRAWPACKET_H
 
 #include <optional>
+#include <vector>
 
 #include "a3d/Math.h"
 #include "a3d/mesh/Line.h"
 #include "a3d/render/PipelineDesc.h"
+#include "a3d/render/RenderEnvironment.h"
 #include "a3d/visual/Ground.h"
 #include "a3d/visual/material/Material.h"
 
 namespace a3d {
 
 class MeshElement;
-class Node;
 
 // [Internal Types]
 
@@ -69,7 +70,7 @@ struct DrawPacket {
     // transparentItems
     std::vector<DrawItem> wireframePassItems = {};
     LinesPass             linesPass          = {};
-    std::vector<Node*>    lightNodes         = {};
+    RenderEnvironment     environment        = {};
 };
 
 } // namespace a3d

@@ -27,7 +27,6 @@ struct RenderMemoryStats;
 
 class FrameStatsHistory;
 class Line;
-class Node;
 class Material;
 class Mesh;
 class MeshElement;
@@ -106,17 +105,6 @@ public:
                                             FrameStats&                stats,
                                             Profiler&                  profiler,
                                             const FrameStatsHistory&   statsHistory) = 0;
-
-    virtual void                   preTraversal(const Scene&               scene,
-                                                const RenderContext&       context,
-                                                const Scene::DebugOptions& debugOptions,
-                                                FrameStats&                stats)  = 0;
-    virtual void                   postTraversal(const Scene&               scene,
-                                                 const RenderContext&       context,
-                                                 const math::mat4&          view,
-                                                 const std::vector<Node*>&  lightNodes,
-                                                 const Scene::DebugOptions& debugOptions,
-                                                 FrameStats&                stats) = 0;
 
     virtual void                   clear(const ClearCommand& cmd, const RenderContext& context) = 0;
 
