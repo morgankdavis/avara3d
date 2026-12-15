@@ -343,7 +343,6 @@ OGLTexture OGLResourceCache::ensureTexture(const Texture& texture, bool mipmapsR
     if (mipmapsRequired && !resource.mipmapsGenerated) {
         const GLenum target = GLTargetForTexture(texture);
         glBindTexture(target, resource.id);
-        log::i()("Generating mipmaps for texture {}", resource.id);
         glGenerateMipmap(target);
         resource.mipmapsGenerated = true;
 

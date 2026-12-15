@@ -47,6 +47,7 @@ Material::Material():
     _diffuse {},
     _specular {},
     _emission {},
+    _specularTextureFactor {Color::White()},
     _specularExponent {75},
     _locksAmbientWithDiffuse {true},
     _doubleSided {false},
@@ -109,6 +110,14 @@ const Material::Property& Material::specular() const {
 
 void Material::specular(const Property& property) {
     _specular = property;
+}
+
+const Color& Material::specularTextureFactor() const {
+    return _specularTextureFactor;
+}
+
+void Material::specularTextureFactor(const Color& factor) {
+    _specularTextureFactor = factor;
 }
 
 const Material::Property& Material::emission() const {

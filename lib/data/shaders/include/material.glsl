@@ -78,7 +78,8 @@ vec4 GetBaseColor(uint propertyType, uint propertyContentsType, vec2 texCoord[2]
                 case MATERIAL_PROPERTY_CONTENTS_TYPE_COLOR:
                     return vec4(colors.specular, 1.0);
                 case MATERIAL_PROPERTY_CONTENTS_TYPE_TEXTURE:
-                    return texture(specularSampler, TransformUV(texCoord[specularUVChannel], specularUVTransform));
+                    return texture(specularSampler, TransformUV(texCoord[specularUVChannel], specularUVTransform))
+                        * vec4(colors.specular, 1.0);
                 default :
                     return vec4(0.0, 0.0, 0.0, 1.0);
             }

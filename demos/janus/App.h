@@ -10,8 +10,11 @@
 #define AVARA3D_DEMO_JANUS_APP_H
 
 #include <cstdint>
+#include <map>
 #include <memory>
 #include <optional>
+#include <string>
+#include <variant>
 #include <vector>
 
 #include "a3d/Application.h"
@@ -23,7 +26,11 @@
 
 namespace a3d {
 
+class AmbientLight;
+class Light;
 class Node;
+class PointLight;
+class SpotLight;
 class Window;
 
 } // namespace a3d
@@ -121,6 +128,27 @@ private:
         a3d::math::mat4 transform;
     };
 
+    struct LightGroup {
+        using Light = std::variant<std::shared_ptr<a3d::SpotLight>, std::shared_ptr<a3d::PointLight>>;
+
+        struct Source {
+            Light light;
+            float initialIntensity;
+        };
+
+        float               scale {1.0f};
+        std::vector<Source> sources;
+    };
+
+    struct LightingControls {
+        std::shared_ptr<a3d::AmbientLight> ambient;
+        float                              initialAmbient {0.0f};
+        std::map<std::string, LightGroup>  groups;
+
+        int                                                    warmth {0};
+        std::map<std::shared_ptr<a3d::Light>, a3d::math::vec4> initialColors;
+    };
+
     // [Private Member Functions]
 
     bool drawPanel();
@@ -158,6 +186,7 @@ private:
     std::vector<NodeTransform>          _dynamicsTransforms;
     unsigned                            _simulationGeneration;
     bool                                _pendingReset;
+    std::optional<LightingControls>     _lightingControls;
 };
 
 } // namespace demo::janus

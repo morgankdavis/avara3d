@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <memory>
 #include <ranges>
+#include <string_view>
 
 #include "a3d/a3d.h"
 
@@ -367,29 +368,12 @@ bool App::drawDevPanel() {
         }
     }
 
-    // panel.section("perf");
-    //
-    // auto spotNodes = scene.rootNode()->children(true) | std::views::filter([](const auto& node) {
-    //     return dynamic_cast<SpotLight*>(node->light().get()) != nullptr;
-    // });
-    //
-    // bool spotsEnabled = std::ranges::any_of(spotNodes, [](const auto& node) {
-    //     return !node->hidden();
-    // });
-    //
-    // panel.text("Spotlights");
-    // panel.segmentedRow(2);
-    //
-    // const bool turnOn  = panel.option("On", spotsEnabled);
-    // const bool turnOff = panel.option("Off", !spotsEnabled);
-    //
-    // if (turnOn || turnOff) {
-    //     for (const auto& node : spotNodes) {
-    //         node->hidden(turnOff);
-    //     }
-    // }
-
     panel.section("lighting");
+
+    bool defaultLighting = visualWorld.defaultLightingEnabled();
+    if (panel.toggle("default lighting", defaultLighting)) {
+        visualWorld.defaultLightingEnabled(defaultLighting);
+    }
 
     auto dynamicLightNodes = scene.rootNode()->children(true) | std::views::filter([](const auto& node) {
                                  return dynamic_cast<SpotLight*>(node->light().get()) != nullptr
@@ -401,9 +385,111 @@ bool App::drawDevPanel() {
         return !node->hidden();
     });
 
-    if (panel.toggle("Dynamic lights", dynamicLightsEnabled)) {
+    if (panel.toggle("dynamic lights", dynamicLightsEnabled)) {
         for (const auto& node : dynamicLightNodes) {
             node->hidden(!dynamicLightsEnabled);
+        }
+    }
+
+    // Capture the authored values once. The Evora spots have different intensities.
+    if (!_lightingControls) {
+        auto& controls = _lightingControls.emplace();
+
+        for (const auto& node : scene.rootNode()->childrenView()) {
+            if (auto ambient = std::dynamic_pointer_cast<AmbientLight>(node->light())) {
+                controls.ambient = ambient;
+                controls.initialAmbient = ambient->color().r();
+                break;
+            }
+        }
+
+        constexpr std::string_view PREFIX {"light_"};
+        for (const auto& node : dynamicLightNodes) {
+            const auto& light = node->light();
+            controls.initialColors.try_emplace(light, light->color().rgba());
+
+            const auto& name = node->name();
+            if (!name || !name->starts_with(PREFIX)) {
+                continue;
+            }
+
+            const auto label = name->starts_with("light_evora_") ? "evora" : name->substr(PREFIX.size());
+            if (auto spot = std::dynamic_pointer_cast<SpotLight>(light)) {
+                controls.groups[label].sources.push_back({spot, spot->intensity()});
+            }
+            else if (auto point = std::dynamic_pointer_cast<PointLight>(light)) {
+                controls.groups[label].sources.push_back({point, point->intensity()});
+            }
+        }
+    }
+
+    auto& controls = *_lightingControls;
+
+    const auto applyScale = [](const LightGroup& group) {
+        for (const auto& [light, initialIntensity] : group.sources) {
+            std::visit([&](const auto& source) {
+                source->intensity(initialIntensity * group.scale);
+            }, light);
+        }
+    };
+
+    if (!defaultLighting && controls.ambient) {
+        float ambient = controls.ambient->color().r();
+        if (panel.slider("ambient", ambient, 0.0f, 0.3f, "%.3f")) {
+            controls.ambient->color(Color {ambient});
+        }
+    }
+
+    const auto applyWarmth = [&controls] {
+        // Interpolate in linear RGB. Half strength gives sRGB #FFF5E8 on white.
+        static const Color WARM {"#FFEACD"};
+        const auto tint = math::lerp_linear_rgba(vec4 {1.0f}, WARM.rgba(), controls.warmth / 100.0f);
+
+        for (const auto& [light, initialColor] : controls.initialColors) {
+            light->color(Color {initialColor * tint});
+        }
+    };
+
+    if (!defaultLighting && dynamicLightsEnabled) {
+        if (panel.slider("warmth", controls.warmth, 0, 100, "%d%%")) {
+            applyWarmth();
+        }
+
+        for (auto& [label, group] : controls.groups) {
+            if (panel.slider(label, group.scale, 0.0f, 3.0f, "%.2fx")) {
+                applyScale(group);
+            }
+        }
+    }
+
+    panel.row(2);
+    if (panel.button("Reset Lights")) {
+        controls.warmth = 0;
+        applyWarmth();
+
+        if (controls.ambient) {
+            controls.ambient->color(Color {controls.initialAmbient});
+        }
+        for (auto& [label, group] : controls.groups) {
+            group.scale = 1.0f;
+            applyScale(group);
+        }
+    }
+    if (panel.button("Print Lights")) {
+        log::app::i()("warmth {}%", controls.warmth);
+        if (controls.ambient) {
+            log::app::i()("Light::Ambient(Color {{{:.3f}f}})", controls.ambient->color().r());
+        }
+        for (const auto& [label, group] : controls.groups) {
+            for (const auto& source : group.sources) {
+                std::visit([&](const auto& light) {
+                    const auto& color = light->color();
+                    log::app::i()("{}  {:.2f}x  glTF intensity {}  color [{}, {}, {}]"
+                                  "  sRGB #{:02X}{:02X}{:02X}",
+                                  light->name().value_or(label), group.scale, light->intensity(),
+                                  color.r(), color.g(), color.b(), color.u8r(), color.u8g(), color.u8b());
+                }, source.light);
+            }
         }
     }
 

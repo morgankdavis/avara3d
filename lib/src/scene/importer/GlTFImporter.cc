@@ -541,7 +541,8 @@ Material GlTFImporter::materialFromGlTFPrimitive(fastgltf::Asset& asset, fastglt
     a3dMaterial.locksAmbientWithDiffuse(true);
     a3dMaterial.doubleSided(material.doubleSided);
 
-    // specular
+    // The glTF strength map modulates the same Phong coefficient used without a map.
+    const Color specular = PhongSpecularFromGlTFMaterial(material);
     if (material.specular && material.specular->specularTexture) {
         const auto& info = *material.specular->specularTexture;
         auto&       glTFTexture = asset.textures[info.textureIndex];
@@ -550,13 +551,14 @@ Material GlTFImporter::materialFromGlTFPrimitive(fastgltf::Asset& asset, fastglt
             auto specularImage = PhongSpecularImageFromGlTFSpecularImage(*image);
             auto sampler = samplerFromGlTFTexture(asset, glTFTexture);
             a3dMaterial.specular(TexturePropertyFromGlTF(info, specularImage, sampler));
+            a3dMaterial.specularTextureFactor(specular);
         }
         else {
             a3dMaterial.specular(Material::MissingTextureProperty());
         }
     }
     else {
-        a3dMaterial.specular(PhongSpecularFromGlTFMaterial(material));
+        a3dMaterial.specular(specular);
     }
 
     a3dMaterial.specularExponent(PhongExponentFromGlTFRoughness(material.pbrData.roughnessFactor));
@@ -855,8 +857,8 @@ namespace {
             specularFactor = material.specular->specularFactor;
             specularColorFactor = material.specular->specularColorFactor;
 
-            if (material.specular->specularTexture || material.specular->specularColorTexture) {
-                log::w()("Ignoring unsupported glTF specular textures.");
+            if (material.specular->specularColorTexture) {
+                log::w()("Ignoring unsupported glTF specular color texture.");
             }
         }
 
@@ -873,11 +875,8 @@ namespace {
 
     shared_ptr<const Image> PhongSpecularImageFromGlTFSpecularImage(const Image& image) {
 
-        // convert a glTF KHR_materials_specular specular-strength texture to A3D's
-        // Phong specular-map representation. glTF stores scalar specular strength
-        // in the alpha channel, while A3D's Phong shader expects an RGB Ks value.
-        // replicate source alpha into RGB and make the resulting texture opaque.
-        // this conversion does not apply specularFactor, specularColorFactor, or IOR.
+        // Replicate linear glTF specular strength from alpha into RGB. Apply the
+        // material factor in the shader to preserve all 256 levels of the map.
 
         A3D_ASSERT(image.bytesPerPixel() == 4);
 

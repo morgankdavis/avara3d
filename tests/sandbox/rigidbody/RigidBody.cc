@@ -135,14 +135,14 @@ unique_ptr<Scene> RigidBody::init() {
 
         // ambient light
 
-        auto ambientColor = Color(.25f);
+        auto ambientColor = Color(.05f);
         auto ambientLight = make_shared<AmbientLight>(ambientColor);
         auto ambientLightNode = Node::LightNode(ambientLight);
         scene->rootNode()->addChild(ambientLightNode);
 
         // directional light
 
-        auto sunColor = Color::LightGray();
+        auto sunColor = Color(.8f);
         auto sunLight = make_shared<DirectionalLight>(sunColor);
         auto sunNode = Node::LightNode(sunLight);
         sunNode->eulerAngles({radians(0.0f), radians(45.0), radians(0.0)});

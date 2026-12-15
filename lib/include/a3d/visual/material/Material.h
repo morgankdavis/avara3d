@@ -129,6 +129,17 @@ public:
     /** @brief Sets the specular material property. */
     void                              specular(const Property& specular);
 
+    /** @brief Returns the linear RGB multiplier for a specular texture. Defaults to white. */
+    const Color&                      specularTextureFactor() const;
+
+    /**
+     * @brief Multiplies the sampled specular RGB by the linear RGB of @p factor.
+     *
+     * The factor applies only when specular() holds a TextureBinding. Its alpha
+     * is ignored. Replacing the binding preserves the factor.
+     */
+    void                              specularTextureFactor(const Color& factor);
+
     /** @brief Returns the self-emissive material property. */
     const Property&                   emission() const;
 
@@ -229,6 +240,7 @@ private:
     Property                   _diffuse;
     Property                   _specular;
     Property                   _emission;
+    Color                      _specularTextureFactor;
     float                      _specularExponent;
     bool                       _locksAmbientWithDiffuse;
     bool                       _doubleSided;

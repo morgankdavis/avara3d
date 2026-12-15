@@ -1,6 +1,6 @@
 {
 	"asset":{
-		"generator":"Khronos glTF Blender I/O v5.2.40",
+		"generator":"Khronos glTF Blender I/O v5.3.43",
 		"version":"2.0"
 	},
 	"extensionsUsed":[
@@ -24,7 +24,7 @@
 						1,
 						1
 					],
-					"intensity":0.5968310365946076,
+					"intensity":0.3779929898432514,
 					"spot":{
 						"innerConeAngle":0.1162267223801603,
 						"outerConeAngle":0.4363323152065277
@@ -38,7 +38,7 @@
 						1,
 						1
 					],
-					"intensity":0.5968310365946076,
+					"intensity":0.3779929898432514,
 					"spot":{
 						"innerConeAngle":0.10460405252369576,
 						"outerConeAngle":0.39269909262657166
@@ -52,10 +52,10 @@
 						1,
 						1
 					],
-					"intensity":3.183098861837907,
+					"intensity":2.9841551829730375,
 					"spot":{
-						"innerConeAngle":0.19198621629555035,
-						"outerConeAngle":0.3490658402442932
+						"innerConeAngle":0.16038108231625614,
+						"outerConeAngle":0.39269906282424927
 					},
 					"type":"spot",
 					"name":"evora_spot_1"
@@ -66,10 +66,10 @@
 						1,
 						1
 					],
-					"intensity":3.580986219567645,
+					"intensity":2.9841551829730375,
 					"spot":{
-						"innerConeAngle":0.1745329201221466,
-						"outerConeAngle":0.3490658402442932
+						"innerConeAngle":0.1570796276879527,
+						"outerConeAngle":0.39269909262657166
 					},
 					"type":"spot",
 					"name":"evora_spot_2"
@@ -80,10 +80,10 @@
 						1,
 						1
 					],
-					"intensity":3.183098861837907,
+					"intensity":2.9841551829730375,
 					"spot":{
-						"innerConeAngle":0.19198621629555035,
-						"outerConeAngle":0.3490658402442932
+						"innerConeAngle":0.1570796276879527,
+						"outerConeAngle":0.39269909262657166
 					},
 					"type":"spot",
 					"name":"evora_spot_3"
@@ -94,10 +94,10 @@
 						1,
 						1
 					],
-					"intensity":3.9788735772973833,
+					"intensity":3.4815143801352106,
 					"spot":{
-						"innerConeAngle":0.1745329201221466,
-						"outerConeAngle":0.3490658402442932
+						"innerConeAngle":0.1570796276879527,
+						"outerConeAngle":0.39269909262657166
 					},
 					"type":"spot",
 					"name":"evora_spot_4"
@@ -108,10 +108,10 @@
 						1,
 						1
 					],
-					"intensity":3.580986219567645,
+					"intensity":3.4815143801352106,
 					"spot":{
-						"innerConeAngle":0.1745329201221466,
-						"outerConeAngle":0.3490658402442932
+						"innerConeAngle":0.1570796276879527,
+						"outerConeAngle":0.39269909262657166
 					},
 					"type":"spot",
 					"name":"evora_spot_5"
@@ -122,10 +122,10 @@
 						1,
 						1
 					],
-					"intensity":3.183098861837907,
+					"intensity":2.9841551829730375,
 					"spot":{
-						"innerConeAngle":0.1745329201221466,
-						"outerConeAngle":0.3490658402442932
+						"innerConeAngle":0.1570796276879527,
+						"outerConeAngle":0.39269909262657166
 					},
 					"type":"spot",
 					"name":"evora_spot_6"
@@ -136,10 +136,10 @@
 						1,
 						1
 					],
-					"intensity":3.183098861837907,
+					"intensity":2.9841551829730375,
 					"spot":{
-						"innerConeAngle":0.1745329201221466,
-						"outerConeAngle":0.3490658402442932
+						"innerConeAngle":0.1570796276879527,
+						"outerConeAngle":0.39269909262657166
 					},
 					"type":"spot",
 					"name":"evora_spot_7"
@@ -150,10 +150,10 @@
 						1,
 						1
 					],
-					"intensity":2.7852115041081684,
+					"intensity":2.9841551829730375,
 					"spot":{
-						"innerConeAngle":0.1745329201221466,
-						"outerConeAngle":0.3490658402442932
+						"innerConeAngle":0.1570796276879527,
+						"outerConeAngle":0.39269909262657166
 					},
 					"type":"spot",
 					"name":"evora_spot_8"
@@ -164,10 +164,10 @@
 						1,
 						1
 					],
-					"intensity":2.3873241463784303,
+					"intensity":2.9841551829730375,
 					"spot":{
-						"innerConeAngle":0.1745329201221466,
-						"outerConeAngle":0.3490658402442932
+						"innerConeAngle":0.1570796276879527,
+						"outerConeAngle":0.39269909262657166
 					},
 					"type":"spot",
 					"name":"evora_spot_9"
@@ -178,10 +178,10 @@
 						1,
 						1
 					],
-					"intensity":2.3873241463784303,
+					"intensity":2.9841551829730375,
 					"spot":{
-						"innerConeAngle":0.1745329201221466,
-						"outerConeAngle":0.3490658402442932
+						"innerConeAngle":0.1570796276879527,
+						"outerConeAngle":0.39269909262657166
 					},
 					"type":"spot",
 					"name":"evora_spot_10"
@@ -192,10 +192,10 @@
 						1,
 						1
 					],
-					"intensity":3.183098861837907,
+					"intensity":2.9841551829730375,
 					"spot":{
-						"innerConeAngle":0.1745329201221466,
-						"outerConeAngle":0.3490658402442932
+						"innerConeAngle":0.1570796276879527,
+						"outerConeAngle":0.39269909262657166
 					},
 					"type":"spot",
 					"name":"evora_spot_11"
@@ -206,7 +206,7 @@
 						1,
 						1
 					],
-					"intensity":0.5968310365946076,
+					"intensity":0.3779929898432514,
 					"spot":{
 						"innerConeAngle":0.10460391208355624,
 						"outerConeAngle":0.39269909262657166
@@ -220,7 +220,7 @@
 						1,
 						1
 					],
-					"intensity":2.3873241463784303,
+					"intensity":0.7957747154594768,
 					"spot":{
 						"innerConeAngle":0.13205811023077274,
 						"outerConeAngle":0.39269909262657166
@@ -234,7 +234,7 @@
 						1,
 						1
 					],
-					"intensity":1.5915494309189535,
+					"intensity":0.2785211504108169,
 					"type":"point",
 					"name":"middle_point"
 				},
@@ -244,7 +244,7 @@
 						1,
 						1
 					],
-					"intensity":0.6764085081405552,
+					"intensity":0.3779929898432514,
 					"spot":{
 						"innerConeAngle":0.10460391208355624,
 						"outerConeAngle":0.39269909262657166

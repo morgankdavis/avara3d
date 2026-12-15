@@ -891,6 +891,9 @@ void OGLRenderer::bindMaterial(const Material& material) {
             if (channel && pair.texture && pair.sampler
                 && std::holds_alternative<std::shared_ptr<const Image>>(texture)) {
                 contents = MaterialContentsType::Texture;
+                if (type == Type::Specular) {
+                    program.setUniform(colorName, material.specularTextureFactor().rgb());
+                }
                 program.setUniform(channelName, *channel);
                 program.setUniform(transformName, mapping ? mapping->transform : mat3 {1.0f});
                 program.bindTexture(samplerName, GL_TEXTURE_2D, GL_TEXTURE0 + unit, pair.texture, pair.sampler,

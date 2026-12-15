@@ -52,6 +52,7 @@ unique_ptr<Scene> Import::init() {
 
         auto visualWorld = make_unique<VisualWorld>(*_window);
         visualWorld->background(Color(u8vec3 {109, 136, 164}));
+        //visualWorld->defaultLightingEnabled(true);
 
         auto scene = make_unique<Scene>();
         scene->visualWorld(std::move(visualWorld));

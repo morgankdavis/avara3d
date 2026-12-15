@@ -8,8 +8,8 @@
 
 #include "a3d/Color.h"
 
-#include <cctype>
 #include <stdexcept>
+#include <string_view>
 
 using namespace a3d::math;
 using namespace std;
@@ -23,15 +23,15 @@ Color Color::Black() {
 }
 
 Color Color::DarkGray() {
-    return {0.25f, 0.25f, 0.25f, 1.0f};
+    return Color(u8vec3 {64});
 }
 
 Color Color::Gray() {
-    return {0.5f, 0.5f, 0.5f, 1.0f};
+    return Color(u8vec3 {128});
 }
 
 Color Color::LightGray() {
-    return {0.75f, 0.75f, 0.75f, 1.0f};
+    return Color(u8vec3 {191});
 }
 
 Color Color::White() {
@@ -39,7 +39,7 @@ Color Color::White() {
 }
 
 Color Color::Maroon() {
-    return {128.0f / 255.0f, 0.0f, 0.0f, 1.0f};
+    return Color(u8vec3 {128, 0, 0});
 }
 
 Color Color::Red() {
@@ -47,7 +47,7 @@ Color Color::Red() {
 }
 
 Color Color::Orange() {
-    return {1.0f, 165.0f / 255.0f, 0.0f, 1.0f};
+    return Color(u8vec3 {255, 165, 0});
 }
 
 Color Color::Yellow() {
@@ -55,7 +55,7 @@ Color Color::Yellow() {
 }
 
 Color Color::Olive() {
-    return {128.0f / 255.0f, 128.0f / 255.0f, 0.0f, 1.0f};
+    return Color(u8vec3 {128, 128, 0});
 }
 
 Color Color::Lime() {
@@ -63,7 +63,7 @@ Color Color::Lime() {
 }
 
 Color Color::Green() {
-    return {0.0f, 128.0f / 255.0f, 0.0f, 1.0f};
+    return Color(u8vec3 {0, 128, 0});
 }
 
 Color Color::Cyan() {
@@ -75,11 +75,11 @@ Color Color::Blue() {
 }
 
 Color Color::Navy() {
-    return {0.0f, 0.0f, 128.0f / 255.0f, 1.0f};
+    return Color(u8vec3 {0, 0, 128});
 }
 
 Color Color::Teal() {
-    return {0.0f, 128.0f / 255.0f, 128.0f / 255.0f, 1.0f};
+    return Color(u8vec3 {0, 128, 128});
 }
 
 Color Color::Magenta() {
@@ -87,11 +87,11 @@ Color Color::Magenta() {
 }
 
 Color Color::Purple() {
-    return {128.0f / 255.0f, 0.0f, 128.0f / 255.0f, 1.0f};
+    return Color(u8vec3 {128, 0, 128});
 }
 
 Color Color::Brown() {
-    return {153.0f / 255.0f, 102.0f / 255.0f, 51.0f / 255.0f, 1.0f};
+    return Color(u8vec3 {153, 102, 51});
 }
 
 Color Color::Random() {
@@ -102,12 +102,10 @@ namespace {
 
     // [Private Non-Member Prototypes]
 
-    bool        ParseHexRgb(const char* s, u8vec3& rgb);   // "RRGGBB" or "#RRGGBB"
-    bool        ParseHexRgba(const char* s, u8vec4& rgba);  // "RRGGBBAA" or "#RRGGBBAA"
-    int         HexNibble(char c);
-    const char* SkipWs(const char* s);
-    bool        ParseHexByte(const char* s, u8& out);
-    uint8_t     FloatToU8(float x);
+    u8vec4  ParseHexColor(string_view hex);
+    int     HexNibble(char c);
+    bool    ParseHexByte(const char* s, u8& out);
+    uint8_t FloatToU8(float x);
 
 } // namespace
 
@@ -129,62 +127,25 @@ Color::Color(float r, float g, float b, float a):
     Color(math::vec4 {r, g, b, a}) {}
 
 Color::Color(const u8vec3& irgb):
-    _rgba {(float) irgb.r / 255.0f, (float) irgb.g / 255.0f, (float) irgb.b / 255.0f, 1.0} {}
+    Color(u8vec4 {irgb, 255}) {}
 
 Color::Color(const u8vec4& irgba):
-    _rgba {(float) irgba.r / 255.0f, (float) irgba.g / 255.0f, (float) irgba.b / 255.0f,
-           (float) irgba.a / 255.0f} {}
+    _rgba {math::srgb_to_linear(vec4 {
+        float(irgba.r) / 255.0f,
+        float(irgba.g) / 255.0f,
+        float(irgba.b) / 255.0f,
+        float(irgba.a) / 255.0f,
+    })} {}
 
 Color::Color(float white):
     _rgba {math::clamp_01(white), math::clamp_01(white), math::clamp_01(white), 1.0f} {}
 
 Color::Color(uint32_t color):
-    _rgba {(float) ((color & 0xFF000000) >> 24) / 255.0f, (float) ((color & 0x00FF0000) >> 16) / 255.0f,
-           (float) ((color & 0x0000FF00) >> 8) / 255.0f, (float) ((color & 0x000000FF) >> 0) / 255.0f} {}
+    Color(u8vec4 {static_cast<u8>(color >> 24), static_cast<u8>(color >> 16),
+                  static_cast<u8>(color >> 8), static_cast<u8>(color)}) {}
 
-Color::Color(const string& hexString) {
-
-    const bool rgb = hexString.length() == 6 || (hexString.length() == 7 && hexString.front() == '#');
-    const bool rgba = hexString.length() == 8 || (hexString.length() == 9 && hexString.front() == '#');
-
-    if (rgb) {
-
-        u8vec3 value;
-
-        if (!ParseHexRgb(hexString.c_str(), value)) {
-            throw invalid_argument("Invalid hexadecimal color string.");
-        }
-
-        _rgba = {
-            float(value.r) / 255.0f,
-            float(value.g) / 255.0f,
-            float(value.b) / 255.0f,
-            1.0f,
-        };
-
-        return;
-    }
-
-    if (rgba) {
-
-        u8vec4 value;
-
-        if (!ParseHexRgba(hexString.c_str(), value)) {
-            throw invalid_argument("Invalid hexadecimal color string.");
-        }
-
-        _rgba = {
-            float(value.r) / 255.0f,
-            float(value.g) / 255.0f,
-            float(value.b) / 255.0f,
-            float(value.a) / 255.0f,
-        };
-
-        return;
-    }
-
-    throw invalid_argument("Invalid hexadecimal color string.");
-}
+Color::Color(const string& hexString):
+    Color(ParseHexColor(hexString)) {}
 
 // [Public Member Functions]
 
@@ -205,15 +166,15 @@ float Color::a() const {
 }
 
 uint8_t Color::u8r() const {
-    return FloatToU8(_rgba.r);
+    return FloatToU8(math::linear_to_srgb(_rgba.r));
 }
 
 uint8_t Color::u8g() const {
-    return FloatToU8(_rgba.g);
+    return FloatToU8(math::linear_to_srgb(_rgba.g));
 }
 
 uint8_t Color::u8b() const {
-    return FloatToU8(_rgba.b);
+    return FloatToU8(math::linear_to_srgb(_rgba.b));
 }
 
 uint8_t Color::u8a() const {
@@ -240,62 +201,20 @@ namespace {
 
     // [Private Non-Member Functions]
 
-    bool ParseHexRgb(const char* s, u8vec3& rgb) {
-        s = SkipWs(s);
-        if (!s) {
-            return false;
-        }
-        if (*s == '#') {
-            ++s;
+    u8vec4 ParseHexColor(string_view hex) {
+
+        if (hex.starts_with('#')) {
+            hex.remove_prefix(1);
         }
 
-        u8 r = 0, g = 0, b = 0;
-        if (!ParseHexByte(s + 0, r)) {
-            return false;
-        }
-        if (!ParseHexByte(s + 2, g)) {
-            return false;
-        }
-        if (!ParseHexByte(s + 4, b)) {
-            return false;
+        u8vec4 rgba {0, 0, 0, 255};
+        if ((hex.size() != 6 && hex.size() != 8) || !ParseHexByte(hex.data(), rgba.r)
+            || !ParseHexByte(hex.data() + 2, rgba.g) || !ParseHexByte(hex.data() + 4, rgba.b)
+            || (hex.size() == 8 && !ParseHexByte(hex.data() + 6, rgba.a))) {
+            throw invalid_argument("Invalid hexadecimal color string.");
         }
 
-        rgb.r = r;
-        rgb.g = g;
-        rgb.b = b;
-
-        return true;
-    }
-
-    bool ParseHexRgba(const char* s, u8vec4& rgba) {
-        s = SkipWs(s);
-        if (!s) {
-            return 0;
-        }
-        if (*s == '#') {
-            ++s;
-        }
-
-        u8 r = 0, g = 0, b = 0, a = 0;
-        if (!ParseHexByte(s + 0, r)) {
-            return false;
-        }
-        if (!ParseHexByte(s + 2, g)) {
-            return false;
-        }
-        if (!ParseHexByte(s + 4, b)) {
-            return false;
-        }
-        if (!ParseHexByte(s + 6, a)) {
-            return false;
-        }
-
-        rgba.r = r;
-        rgba.g = g;
-        rgba.b = b;
-        rgba.a = a;
-
-        return true;
+        return rgba;
     }
 
     int HexNibble(char c) {
@@ -309,13 +228,6 @@ namespace {
             return 10 + (c - 'A');
         }
         return -1;
-    }
-
-    const char* SkipWs(const char* s) {
-        while (s && *s && std::isspace(static_cast<unsigned char>(*s))) {
-            ++s;
-        }
-        return s;
     }
 
     bool ParseHexByte(const char* s, u8& out) {

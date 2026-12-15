@@ -80,7 +80,7 @@ unique_ptr<Scene> MatLights::init() {
         scene->inputContext(std::move(Window::InputContext()));
         scene->debugOptions(Scene::DebugOptions::ShowStatsOverlay);
 
-        auto ambientLight = make_shared<AmbientLight>(Color(0.2f));
+        auto ambientLight = make_shared<AmbientLight>(Color(0.05f));
         ambientLight->name("ambient");
         auto ambientLightNode = Node::LightNode(ambientLight);
         scene->rootNode()->addChild(ambientLightNode);
