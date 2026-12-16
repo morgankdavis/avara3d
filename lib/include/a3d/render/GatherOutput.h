@@ -15,6 +15,7 @@
 #include "a3d/Math.h"
 #include "a3d/mesh/AABB.h"
 #include "a3d/mesh/Line.h"
+#include "a3d/mesh/VertexLayout.h"
 #include "a3d/render/RenderEnvironment.h"
 #include "a3d/visual/Ground.h"
 #include "a3d/visual/material/Material.h"
@@ -45,9 +46,8 @@ struct RenderItem {
     RenderStyle  style        = RenderStyle::Normal;
     math::mat4   model        = math::mat4(1.0f);
     AABB         aabb         = AABB::Zero(); // world space
-    float        depth        = 0.0f; // view-space depth for later
+    float        depth        = 0.0f; // signed view-space Z for transparent sorting
     int          renderOrder  = 0;
-    bool         transparent  = false; // for later -- always false in BlendFunction
 };
 
 struct GatherOutput {

@@ -54,13 +54,10 @@ public:
 
     /** @brief Selects how material alpha participates in render-pass selection. */
     enum class AlphaMode : uint8_t {
-        /** @brief Selects the opaque render pass. */
-        Opaque, // no discard, no blending
-        /** @brief Selects the cutout/masked render pass. */
-        Mask, // uses discard/alpha threshold
-        /** @brief Selects the transparent blending render pass. */
-        Blend
-    }; // real transparency
+        Opaque = 0, ///< Ignore surface alpha and draw opaque fragments.
+        Mask   = 1, ///< Discard below alphaCutoff() and draw surviving fragments opaque.
+        Blend  = 2  ///< Blend back to front without writing depth.
+    };
 
     /** @brief Selects the blending function used for transparent materials. */
     enum class BlendFunction : uint8_t {
@@ -123,6 +120,16 @@ public:
     /** @brief Sets the diffuse material property. */
     void                              diffuse(const Property& diffuse);
 
+    /** @brief Returns the linear RGBA multiplier for a diffuse texture. Defaults to white. */
+    const Color&                      diffuseTextureFactor() const;
+
+    /**
+     * @brief Multiplies the sampled diffuse RGBA by @p factor before masking or blending.
+     *
+     * Applies only to a diffuse TextureBinding. Replacing the binding preserves the factor.
+     */
+    void                              diffuseTextureFactor(const Color& factor);
+
     /** @brief Returns the specular material property. */
     const Property&                   specular() const;
 
@@ -182,14 +189,19 @@ public:
     /** @brief Returns the alpha render mode. */
     AlphaMode                         alphaMode() const;
 
-    /** @brief Sets the alpha render mode. */
+    /**
+     * @brief Selects the mesh pass. A fractional color alpha alone does not enable blending.
+     *
+     * Surface alpha comes from emission when present, otherwise from diffuse, with
+     * ambient as the fallback. Only Mask uses the cutoff. Blend keeps the depth
+     * test setting and disables depth writes.
+     */
     void                              alphaMode(AlphaMode mode);
 
-    // ! NOT IMPLEMENTED !
-    /** @brief Returns the stored alpha-mask cutoff; the renderer does not currently consume this value. */
+    /** @brief Returns the alpha threshold used by Mask materials. Defaults to 0.5. */
     float                             alphaCutoff() const;
 
-    /** @brief Sets the stored alpha-mask cutoff; the renderer does not currently consume this value. */
+    /** @brief Discards Mask fragments whose alpha is strictly less than @p v. */
     void                              alphaCutoff(float v);
 
     /** @brief Returns the requested transparent blending function. */
@@ -209,10 +221,10 @@ public:
     /** @brief Enables or disables depth testing for the material. */
     void                              depthTestEnabled(bool enabled);
 
-    /** @brief Returns whether rendering the material writes to the depth buffer. */
+    /** @brief Returns the requested depth-write setting for Opaque and Mask. */
     bool                              depthWriteEnabled() const;
 
-    /** @brief Enables or disables depth-buffer writes for the material. */
+    /** @brief Sets depth writes for Opaque and Mask. Blend always disables depth writes. */
     void                              depthWriteEnabled(bool enabled);
 
     // [Internal Constants]
@@ -238,6 +250,7 @@ private:
     std::optional<std::string> _name;
     Property                   _ambient;
     Property                   _diffuse;
+    Color                      _diffuseTextureFactor;
     Property                   _specular;
     Property                   _emission;
     Color                      _specularTextureFactor;

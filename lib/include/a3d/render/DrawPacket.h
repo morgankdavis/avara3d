@@ -46,31 +46,28 @@ struct LinesPass {
 };
 
 struct DrawItem {
-    PassKind     pass         = PassKind::MainOpaque;
-    PipelineId   pipelineId   = INVALID_PIPELINE_ID;
-    PipelineDesc desc         = {};
-    uint32_t     elementIndex = 0;
-    MeshElement* element      = nullptr;
-    const Material* material  = nullptr;
-    math::vec4   tint         = math::vec4(0.0f); // RGB color, a blend strength
-    math::mat4   model        = math::mat4(1.0);
-    float        depth        = 0.0f;
-    int          renderOrder  = 0;
-    uint64_t     batchKey     = 0;
-    uint32_t     sequence     = 0;
-    bool         transparent  = false;
+    PipelineId      pipelineId   = INVALID_PIPELINE_ID;
+    PipelineDesc    desc         = {};
+    uint32_t        elementIndex = 0;
+    MeshElement*    element      = nullptr;
+    const Material* material     = nullptr;
+    math::vec4      tint         = math::vec4(0.0f); // RGB color, a blend strength
+    math::mat4      model        = math::mat4(1.0);
+    float           depth        = 0.0f; // signed view-space Z of the element bounds center
+    int             renderOrder  = 0;
+    uint64_t        batchKey     = 0;
+    uint32_t        sequence     = 0;
 };
 
 struct DrawPacket {
-    BackgroundPass        backgroundPass = {};
-    GroundPass            groundPass     = {};
-    std::vector<DrawItem> mainPassItems  = {};
-    // opaqueItems
-    // maskItems
-    // transparentItems
-    std::vector<DrawItem> wireframePassItems = {};
-    LinesPass             linesPass          = {};
-    RenderEnvironment     environment        = {};
+    BackgroundPass        backgroundPass       = {};
+    GroundPass            groundPass           = {};
+    std::vector<DrawItem> opaquePassItems      = {};
+    std::vector<DrawItem> maskPassItems        = {};
+    std::vector<DrawItem> transparentPassItems = {};
+    std::vector<DrawItem> wireframePassItems   = {};
+    LinesPass             linesPass            = {};
+    RenderEnvironment     environment          = {};
 };
 
 } // namespace a3d

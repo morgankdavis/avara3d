@@ -71,6 +71,11 @@ PipelineDesc PipelineDescBuilder::MakeMaskDesc(const Material& material, VertexL
 PipelineDesc PipelineDescBuilder::MakeTransparentDesc(const Material& material, VertexLayout layout) {
     PipelineDesc desc = MakeBaseDesc(material, layout);
     desc.passKind = PassKind::MainTransparent;
+    desc.depthWrite = false;
+    desc.blendFunction = material.blendFunction();
+    if (desc.blendFunction == Material::BlendFunction::Disabled) {
+        desc.blendFunction = Material::BlendFunction::Alpha;
+    }
     desc.polygonOffset = false;
     return desc;
 }
@@ -113,25 +118,11 @@ namespace {
         PipelineDesc desc {};
         desc.vertexLayoutKey = layout;
         desc.fillMode = material.fillMode();
-        desc.blendFunction = material.blendFunction();
         desc.doubleSided = material.doubleSided();
         desc.depthTest = material.depthTestEnabled();
         desc.depthWrite = material.depthWriteEnabled();
         desc.depthFunc = DepthFunc::Less;
         desc.shaderKind = ShaderKind::Default;
-
-        switch (material.alphaMode()) {
-            case Material::AlphaMode::Opaque:
-            case Material::AlphaMode::Mask:
-                desc.blendFunction = Material::BlendFunction::Disabled;
-                break;
-
-            case Material::AlphaMode::Blend:
-                if (desc.blendFunction == Material::BlendFunction::Disabled) {
-                    desc.blendFunction = Material::BlendFunction::Alpha;
-                }
-                break;
-        }
 
         return desc;
     }

@@ -161,6 +161,26 @@ void MatLights::inputDidUpdate(Runner&                         runner,
         log::app::i()("TREE:\n{}", util::string::Tree(*(scene.rootNode())));
     }
 
+    const bool maskLeaves = input->keyPressed(Key::Seven);
+    const bool blendLeaves = input->keyPressed(Key::Eight);
+    const bool fadeLeaves = input->keyPressed(Key::Nine);
+
+    if (maskLeaves || blendLeaves || fadeLeaves) {
+        for (const auto& node : scene.rootNode()->children(true)) {
+            const auto& mesh = node->mesh();
+            if (!mesh) {
+                continue;
+            }
+
+            for (auto& material : mesh->materials()) {
+                if (material.name() == "leaves") {
+                    material.alphaMode(maskLeaves ? Material::AlphaMode::Mask : Material::AlphaMode::Blend);
+                    material.diffuseTextureFactor(Color {1.0f, 1.0f, 1.0f, fadeLeaves ? 0.35f : 1.0f});
+                }
+            }
+        }
+    }
+
     using FilterMode = Sampler::FilterMode;
     const bool nearestPressed = input->keyPressed(Key::One);
     const bool linearPressed = input->keyPressed(Key::Two);

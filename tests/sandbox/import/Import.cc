@@ -109,6 +109,18 @@ void Import::inputDidUpdate(Runner&       runner,
     if (input.keyPressed(Key::Escape)) {
         _window->close();
     }
+
+    if (input.keyPressed(Key::C)) {
+        auto* world = scene.visualWorld();
+        const auto current = world->pointOfView().lock();
+
+        for (const auto& node : scene.rootNode()->children(true)) {
+            if (node->camera() && node != current) {
+                world->pointOfView(node);
+                break;
+            }
+        }
+    }
 }
 
 } // namespace sandbox::import

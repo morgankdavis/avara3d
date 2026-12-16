@@ -300,10 +300,28 @@ public:
     /** @brief Sets whether this node is hidden from rendering. */
     void                               hidden(bool hidden);
 
-    /** @brief Returns the node render-order value. */
+    /** @brief Returns the node render order within each render pass. Defaults to zero. */
     int                                renderOrder() const;
 
-    /** @brief Sets the node render-order value. */
+    /**
+     * @brief Sets the draw order of this node's mesh elements within each render pass.
+     *
+     * Mesh elements are drawn in three successive passes, determined by
+     * Material::alphaMode():
+     *
+     * 1. Opaque (Material::AlphaMode::Opaque)
+     * 2. Masked (Material::AlphaMode::Mask)
+     * 3. Transparent (Material::AlphaMode::Blend)
+     *
+     * Within each pass, lower render order values draw first. Elements with
+     * equal render order values are sorted by render state for opaque and
+     * masked passes, and back to front for the transparent pass.
+     *
+     * Render order takes precedence over automatic sorting within a pass.
+     * It cannot change the execution order of the passes or bypass depth testing.
+     *
+     * @param order The render order. Defaults to zero.
+     */
     void                               renderOrder(int order);
 
     /** @brief Returns the enabled node debug visualization options. */

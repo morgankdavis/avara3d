@@ -9,7 +9,7 @@
 #include "a3d/render/PacketSorter.h"
 
 #include <algorithm>
-#include <type_traits>
+#include <compare>
 
 #include "a3d/render/DrawPacket.h"
 #include "a3d/render/PipelineDesc.h"
@@ -23,8 +23,9 @@ namespace {
 
     uint32_t PtrHash32(const void* p);
     uint16_t PtrHash16(const void* p);
-    uint32_t FoldHash32(size_t h);
-    void     SortItems(vector<DrawItem>& items);
+    uint32_t PackPipelineState(const PipelineDesc& desc);
+    void     SortBatchedItems(vector<DrawItem>& items);
+    void     SortTransparentItems(vector<DrawItem>& items);
 
 } // namespace
 
@@ -32,26 +33,19 @@ namespace {
 
 uint64_t PacketSorter::MakeBatchKey(const DrawItem& item) {
 
-    const uint32_t descHash = FoldHash32(PipelineDescHash {}(item.desc));
-
-    uint64_t batchKey = (uint64_t) descHash << 32;
-    batchKey |= (uint64_t) PtrHash16(item.material) << 16;
-    batchKey |= (uint64_t) PtrHash16(item.element);
+    uint64_t batchKey = uint64_t {PackPipelineState(item.desc)} << 32;
+    batchKey |= uint64_t {PtrHash16(item.material)} << 16;
+    batchKey |= PtrHash16(item.element);
 
     return batchKey;
 }
 
 void PacketSorter::SortPacket(DrawPacket& packet) {
 
-    for (auto& item : packet.mainPassItems) {
-        item.batchKey = MakeBatchKey(item);
-    }
-    for (auto& item : packet.wireframePassItems) {
-        item.batchKey = MakeBatchKey(item);
-    }
-
-    SortItems(packet.mainPassItems);
-    SortItems(packet.wireframePassItems);
+    SortBatchedItems(packet.opaquePassItems);
+    SortBatchedItems(packet.maskPassItems);
+    SortTransparentItems(packet.transparentPassItems);
+    SortBatchedItems(packet.wireframePassItems);
 }
 
 namespace {
@@ -78,40 +72,52 @@ namespace {
         return (uint16_t) (h ^ (h >> 16));
     }
 
-    uint32_t FoldHash32(size_t h) {
-        uint32_t x = static_cast<uint32_t>(h);
+    uint32_t PackPipelineState(const PipelineDesc& desc) {
 
-        if constexpr (sizeof(size_t) > 4) {
-            x ^= static_cast<uint32_t>(h >> 32);
-        }
-
-        // cheap mix (avalanche-ish)
-        x ^= x >> 16;
-        x *= 0x7feb352d;
-        x ^= x >> 15;
-        x *= 0x846ca68b;
-        x ^= x >> 16;
-        return x;
+        // higher bits take precedence. group program and vertex layout before
+        // blend, depth and raster state. the list already determines passKind.
+        // this is a sorting hint. the pipeline cache uses a full desc hash.
+        uint32_t key = static_cast<uint32_t>(desc.shaderKind) << 24;
+        key |= (static_cast<uint32_t>(desc.vertexLayoutKey) & 0xffu) << 16;
+        key |= (static_cast<uint32_t>(desc.blendFunction) & 0xfu) << 12;
+        key |= static_cast<uint32_t>(desc.depthTest) << 11;
+        key |= (static_cast<uint32_t>(desc.depthFunc) & 0xfu) << 7;
+        key |= static_cast<uint32_t>(desc.depthWrite) << 6;
+        key |= static_cast<uint32_t>(desc.doubleSided) << 5;
+        key |= (static_cast<uint32_t>(desc.fillMode) & 0xfu) << 1;
+        key |= static_cast<uint32_t>(desc.polygonOffset);
+        return key;
     }
 
-    void SortItems(vector<DrawItem>& items) {
+    void SortBatchedItems(vector<DrawItem>& items) {
+
+        for (auto& item : items) {
+            item.batchKey = PacketSorter::MakeBatchKey(item);
+        }
+
+        std::sort(items.begin(), items.end(), [](const DrawItem& a, const DrawItem& b) {
+            if (a.renderOrder != b.renderOrder) {
+                return a.renderOrder < b.renderOrder;
+            }
+            if (a.batchKey != b.batchKey) {
+                return a.batchKey < b.batchKey;
+            }
+            return a.sequence < b.sequence;
+        });
+    }
+
+    void SortTransparentItems(vector<DrawItem>& items) {
 
         std::sort(items.begin(), items.end(), [](const DrawItem& a, const DrawItem& b) {
             if (a.renderOrder != b.renderOrder) {
                 return a.renderOrder < b.renderOrder;
             }
 
-            const auto pa = static_cast<underlying_type_t<PassKind>>(a.pass);
-            const auto pb = static_cast<underlying_type_t<PassKind>>(b.pass);
-
-            if (pa != pb) {
-                return pa < pb;
+            // farther centers have more negative view-space Z. keep a strict
+            // weak ordering even if a transform produced a NaN.
+            if (const auto order = std::weak_order(a.depth, b.depth); order != 0) {
+                return order < 0;
             }
-
-            if (a.batchKey != b.batchKey) {
-                return a.batchKey < b.batchKey;
-            }
-
             return a.sequence < b.sequence;
         });
     }

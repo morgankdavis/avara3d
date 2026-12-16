@@ -529,6 +529,7 @@ Material GlTFImporter::materialFromGlTFPrimitive(fastgltf::Asset& asset, fastglt
 
         auto sampler = samplerFromGlTFTexture(asset, glTFTexture);
         a3dMaterial.diffuse(TexturePropertyFromGlTF(info, image, sampler));
+        a3dMaterial.diffuseTextureFactor(ColorFromGlTFColorArray(pbrData.baseColorFactor));
     }
     else {
         a3dMaterial.diffuse(ColorFromGlTFColorArray(pbrData.baseColorFactor));
@@ -536,6 +537,19 @@ Material GlTFImporter::materialFromGlTFPrimitive(fastgltf::Asset& asset, fastglt
 
     if (!material.name.empty()) {
         a3dMaterial.name(string(material.name));
+    }
+
+    switch (material.alphaMode) {
+        case fastgltf::AlphaMode::Opaque:
+            a3dMaterial.alphaMode(Material::AlphaMode::Opaque);
+            break;
+        case fastgltf::AlphaMode::Mask:
+            a3dMaterial.alphaMode(Material::AlphaMode::Mask);
+            a3dMaterial.alphaCutoff(material.alphaCutoff);
+            break;
+        case fastgltf::AlphaMode::Blend:
+            a3dMaterial.alphaMode(Material::AlphaMode::Blend);
+            break;
     }
 
     a3dMaterial.locksAmbientWithDiffuse(true);
@@ -818,7 +832,7 @@ namespace {
     }
 
     Color ColorFromGlTFColorArray(const fastgltf::math::nvec4& v) {
-        return {v[0], v[1], v[2]};
+        return {v[0], v[1], v[2], v[3]};
     }
 
     float PhongExponentFromGlTFRoughness(float roughness) {

@@ -42,7 +42,7 @@ enum class ShaderKind : uint8_t {
 };
 
 enum class PassKind : uint8_t {
-    // note: this is RENDER ORDER
+    // execution order is explicit in drawPacket().
     Background      = 0,
     Ground          = 1,
     MainOpaque      = 2,
@@ -53,7 +53,7 @@ enum class PassKind : uint8_t {
 };
 
 struct PipelineDesc {
-    // *** MUST update PipelineDescHash() when this struct changes ***
+    // keep PipelineDescHash() and PacketSorter.cc's PackPipelineState() in sync with these fields.
     PassKind                passKind        = PassKind::MainOpaque;
     ShaderKind              shaderKind      = ShaderKind::Default;
     VertexLayout            vertexLayoutKey = VertexLayout::None;
@@ -61,7 +61,7 @@ struct PipelineDesc {
     Material::BlendFunction blendFunction   = Material::BlendFunction::Disabled;
     bool                    doubleSided     = false;
     bool                    depthTest       = true;
-    bool                    depthWrite      = true; // Main = true, Wire = false
+    bool                    depthWrite      = true;
     DepthFunc               depthFunc       = DepthFunc::Less;
     bool                    polygonOffset   = false; // Main = false, Wire = true
 

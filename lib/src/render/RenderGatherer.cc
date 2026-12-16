@@ -124,7 +124,6 @@ GatherOutput RenderGatherer::Gather(const Scene&               scene,
                 item.model = world;
                 item.aabb = element->worldAABB(world, false);
                 item.renderOrder = n->renderOrder();
-                item.transparent = (material.blendFunction() != Material::BlendFunction::Disabled);
 
                 if (showHighlightTint) {
                     item.tint = HIGHLIGHT_TINT_COLOR;

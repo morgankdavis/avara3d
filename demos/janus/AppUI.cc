@@ -292,6 +292,8 @@ bool App::drawDevPanel() {
 
     ui::Panel panel("dev", {.width = PANEL_WIDTH, .margin = 12.0f});
 
+    // -- atmosphere --
+
     panel.section("atmosphere", {.line = true}, {.top = 0.0f, .bottom = 4.0f});
 
     if (visualWorld.atmosphere()) {
@@ -332,6 +334,8 @@ bool App::drawDevPanel() {
         }
     }
 
+    // -- ground --
+
     panel.section("ground");
 
     if (visualWorld.ground()) {
@@ -368,6 +372,8 @@ bool App::drawDevPanel() {
         }
     }
 
+    // -- lighting --
+
     panel.section("lighting");
 
     bool defaultLighting = visualWorld.defaultLightingEnabled();
@@ -391,9 +397,9 @@ bool App::drawDevPanel() {
         }
     }
 
-    // Capture the authored values once. The Evora spots have different intensities.
+    // capture the authored values once. the Evora spots have different intensities.
     if (!_lightingControls) {
-        auto& controls = _lightingControls.emplace();
+        auto& controls = _lightingControls.emplace(LightingControls {});
 
         for (const auto& node : scene.rootNode()->childrenView()) {
             if (auto ambient = std::dynamic_pointer_cast<AmbientLight>(node->light())) {
@@ -441,7 +447,7 @@ bool App::drawDevPanel() {
     }
 
     const auto applyWarmth = [&controls] {
-        // Interpolate in linear RGB. Half strength gives sRGB #FFF5E8 on white.
+        // interpolate in linear RGB. Half strength gives sRGB #FFF5E8 on white.
         static const Color WARM {"#FFEACD"};
         const auto tint = math::lerp_linear_rgba(vec4 {1.0f}, WARM.rgba(), controls.warmth / 100.0f);
 

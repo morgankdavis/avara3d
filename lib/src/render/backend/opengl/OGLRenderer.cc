@@ -554,6 +554,7 @@ void OGLRenderer::clear(const ClearCommand& cmd, const RenderContext& context) {
     // most notably the depth write mask. force the first draw of the frame
     // to reapply its complete pipeline state.
     _state.pipelineId = INVALID_PIPELINE_ID;
+    _state.program = 0;
     _state.material = nullptr;
 }
 
@@ -737,8 +738,11 @@ void OGLRenderer::bindPipeline(PipelineId pipelineId) {
     }
 
     const OGLPipeline& pipeline = _resourceCache.pipeline(pipelineId);
-    glUseProgram(pipeline.program);
-    _state.program = pipeline.program;
+    if (_state.program != pipeline.program) {
+        glUseProgram(pipeline.program);
+        _state.program = pipeline.program;
+    }
+    // Material bindings also depend on the vertex layout.
     _state.material = nullptr;
 
     if (pipeline.desc.doubleSided) {
@@ -846,6 +850,10 @@ void OGLRenderer::bindMaterial(const Material& material) {
 
     program.setUniform("specularExponent", gpu.specularExponent);
     program.setUniform("locksAmbientWithDiffuse", material.locksAmbientWithDiffuse());
+    if (kind == ShaderKind::Default) {
+        program.setUniform("alphaMode", static_cast<unsigned>(material.alphaMode()));
+        program.setUniform("alphaCutoff", material.alphaCutoff());
+    }
 
     using UVMapping = TextureBinding::UVMapping;
     const auto uvChannelFor = [&](const std::optional<UVMapping>& mapping) -> std::optional<unsigned> {
@@ -879,7 +887,7 @@ void OGLRenderer::bindMaterial(const Material& material) {
 
         if (const auto* color = std::get_if<Color>(&property)) {
             contents = MaterialContentsType::Color;
-            program.setUniform(colorName, color->rgb());
+            program.setUniform(colorName, color->rgba());
         }
         else if (const auto* binding = std::get_if<TextureBinding>(&property)) {
             const auto  unit = static_cast<unsigned>(type);
@@ -891,8 +899,11 @@ void OGLRenderer::bindMaterial(const Material& material) {
             if (channel && pair.texture && pair.sampler
                 && std::holds_alternative<std::shared_ptr<const Image>>(texture)) {
                 contents = MaterialContentsType::Texture;
-                if (type == Type::Specular) {
-                    program.setUniform(colorName, material.specularTextureFactor().rgb());
+                if (type == Type::Diffuse) {
+                    program.setUniform(colorName, material.diffuseTextureFactor().rgba());
+                }
+                else if (type == Type::Specular) {
+                    program.setUniform(colorName, material.specularTextureFactor().rgba());
                 }
                 program.setUniform(channelName, *channel);
                 program.setUniform(transformName, mapping ? mapping->transform : mat3 {1.0f});
@@ -901,7 +912,7 @@ void OGLRenderer::bindMaterial(const Material& material) {
             }
             else {
                 contents = MaterialContentsType::Color;
-                program.setUniform(colorName, Color::Magenta().rgb());
+                program.setUniform(colorName, Color::Magenta().rgba());
             }
         }
 
@@ -1023,13 +1034,16 @@ void OGLRenderer::resolvePacket(DrawPacket& packet, const FrameParams& frame) {
         packet.groundPass.pipelineId = INVALID_PIPELINE_ID;
     }
 
-    // main + wireframe items
-    for (auto& di : packet.mainPassItems) {
-        resolvePipeline(di.pipelineId, di.desc);
-    }
-    for (auto& di : packet.wireframePassItems) {
-        resolvePipeline(di.pipelineId, di.desc);
-    }
+    const auto resolveItems = [&](vector<DrawItem>& items) {
+        for (auto& di : items) {
+            resolvePipeline(di.pipelineId, di.desc);
+        }
+    };
+
+    resolveItems(packet.opaquePassItems);
+    resolveItems(packet.maskPassItems);
+    resolveItems(packet.transparentPassItems);
+    resolveItems(packet.wireframePassItems);
 
     // lines
     if (!packet.linesPass.lines.empty()) {
@@ -1053,34 +1067,32 @@ void OGLRenderer::drawPacket(const DrawPacket& packet, const FrameParams& frame)
         drawGround(packet.groundPass, frame.view, frame.proj);
     }
 
-    // NOTE: items are already sorted by pass + desc hash, so this will batch nicely
-    for (const auto& di : packet.mainPassItems) {
-        if (di.pipelineId == INVALID_PIPELINE_ID) {
-            continue;
+    const auto drawItems = [&](const vector<DrawItem>& items) {
+        for (const auto& di : items) {
+            if (di.pipelineId == INVALID_PIPELINE_ID || !di.element) {
+                continue;
+            }
+
+            bindPipeline(di.pipelineId);
+            if (di.material) {
+                bindMaterial(*di.material);
+            }
+
+            if (di.desc.shaderKind == ShaderKind::Default) {
+                UploadDrawUniforms(di, *_defaultProgram);
+                const mat3 normalMat = transpose(inverse(mat3(frame.view * di.model)));
+                _defaultProgram->setUniform("normalMat", normalMat);
+            }
+
+            bindMeshElement(*di.element);
+            applyMVP(di.model, frame.view, frame.proj);
+            drawElements();
         }
-        if (!di.element) {
-            continue;
-        }
+    };
 
-        bindPipeline(di.pipelineId);
-
-        // only bind material for shaderKinds that use it (bindMaterial() already early-outs)
-        if (di.material) {
-            bindMaterial(*di.material);
-        }
-
-        if (di.desc.shaderKind == ShaderKind::Default) {
-
-            UploadDrawUniforms(di, *_defaultProgram);
-
-            const mat3 normalMat = transpose(inverse(mat3(frame.view * di.model)));
-            _defaultProgram->setUniform("normalMat", normalMat);
-        }
-
-        bindMeshElement(*di.element);
-        applyMVP(di.model, frame.view, frame.proj);
-        drawElements();
-    }
+    drawItems(packet.opaquePassItems);
+    drawItems(packet.maskPassItems);
+    drawItems(packet.transparentPassItems);
 
     for (const auto& di : packet.wireframePassItems) {
         if (di.pipelineId == INVALID_PIPELINE_ID) {

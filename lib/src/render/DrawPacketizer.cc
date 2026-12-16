@@ -31,8 +31,8 @@ DrawPacket DrawPacketizer::Packetize(GatherOutput& gatherOutput) {
 
     DrawPacket packet {};
 
-    packet.mainPassItems.reserve(gatherOutput.renderItems.size());
-    packet.wireframePassItems.reserve(gatherOutput.renderItems.size());
+    // most scenes are predominantly opaque. let the other lists grow on demand.
+    packet.opaquePassItems.reserve(gatherOutput.renderItems.size());
 
     packet.backgroundPass.pipelineId = INVALID_PIPELINE_ID;
     packet.backgroundPass.desc = PipelineDescBuilder::MakeBackgroundDesc();
@@ -46,12 +46,10 @@ DrawPacket DrawPacketizer::Packetize(GatherOutput& gatherOutput) {
 
     for (const RenderItem& ri : gatherOutput.renderItems) {
 
-        // effective style for this instance (refine later?)
-        RenderStyle style = ri.style;
-
-        if (style == RenderStyle::Normal || style == RenderStyle::WireframeOverlay) {
-
-            DrawItem di;
+        const auto emitItem = [&](vector<DrawItem>& items, const PipelineDesc& desc) {
+            const auto sequence = static_cast<uint32_t>(items.size());
+            auto&      di = items.emplace_back();
+            di.desc = desc;
             di.elementIndex = ri.elementIndex;
             di.element = ri.element;
             di.material = ri.material;
@@ -59,50 +57,27 @@ DrawPacket DrawPacketizer::Packetize(GatherOutput& gatherOutput) {
             di.model = ri.model;
             di.depth = ri.depth;
             di.renderOrder = ri.renderOrder;
+            di.sequence = sequence;
+        };
 
-            switch (ri.material->alphaMode()) {
-                case Material::AlphaMode::Opaque: {
-                    di.pass = PassKind::MainOpaque;
-                    di.desc = PipelineDescBuilder::MakeOpaqueDesc(*ri.material, ri.layout);
+        if (ri.style == RenderStyle::Normal || ri.style == RenderStyle::WireframeOverlay) {
+            const auto& material = *ri.material;
+            switch (material.alphaMode()) {
+                case Material::AlphaMode::Opaque:
+                    emitItem(packet.opaquePassItems, PipelineDescBuilder::MakeOpaqueDesc(material, ri.layout));
                     break;
-                }
-                case Material::AlphaMode::Mask: {
-                    di.pass = PassKind::MainMask;
-                    di.desc = PipelineDescBuilder::MakeMaskDesc(*ri.material, ri.layout);
+                case Material::AlphaMode::Mask:
+                    emitItem(packet.maskPassItems, PipelineDescBuilder::MakeMaskDesc(material, ri.layout));
                     break;
-                }
-                case Material::AlphaMode::Blend: {
-                    di.pass = PassKind::MainTransparent;
-                    di.desc = PipelineDescBuilder::MakeTransparentDesc(*ri.material, ri.layout);
-                    break;
-                }
-                default: /* unreachable */
+                case Material::AlphaMode::Blend:
+                    emitItem(packet.transparentPassItems,
+                             PipelineDescBuilder::MakeTransparentDesc(material, ri.layout));
                     break;
             }
-
-            di.pipelineId = INVALID_PIPELINE_ID; // resolved later
-            di.sequence = (uint32_t) packet.mainPassItems.size();
-
-            packet.mainPassItems.push_back(std::move(di));
         }
 
-        if (style == RenderStyle::Wireframe || style == RenderStyle::WireframeOverlay) {
-
-            DrawItem di;
-            di.elementIndex = ri.elementIndex;
-            di.element = ri.element;
-            di.material = ri.material; // optional for wire, fine to keep
-            di.tint = ri.tint;
-            di.model = ri.model;
-            di.depth = ri.depth;
-            di.renderOrder = ri.renderOrder;
-            di.pass = PassKind::Wireframe;
-
-            di.desc = PipelineDescBuilder::MakeWireframeDesc(ri.layout);
-            di.pipelineId = INVALID_PIPELINE_ID; // resolved later
-            di.sequence = (uint32_t) packet.wireframePassItems.size();
-
-            packet.wireframePassItems.push_back(std::move(di));
+        if (ri.style == RenderStyle::Wireframe || ri.style == RenderStyle::WireframeOverlay) {
+            emitItem(packet.wireframePassItems, PipelineDescBuilder::MakeWireframeDesc(ri.layout));
         }
     }
 

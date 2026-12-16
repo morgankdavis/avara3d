@@ -45,6 +45,7 @@ Material::Material():
     _name {},
     _ambient {},
     _diffuse {},
+    _diffuseTextureFactor {Color::White()},
     _specular {},
     _emission {},
     _specularTextureFactor {Color::White()},
@@ -102,6 +103,14 @@ const Material::Property& Material::diffuse() const {
 
 void Material::diffuse(const Property& property) {
     _diffuse = property;
+}
+
+const Color& Material::diffuseTextureFactor() const {
+    return _diffuseTextureFactor;
+}
+
+void Material::diffuseTextureFactor(const Color& factor) {
+    _diffuseTextureFactor = factor;
 }
 
 const Material::Property& Material::specular() const {

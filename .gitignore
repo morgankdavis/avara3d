@@ -259,3 +259,7 @@ _external_virtual_include/
 
 # Python
 .venv/
+
+
+# KDE Dolphin
+.directory

@@ -23,10 +23,10 @@ uniform sampler2D specularSampler;
 uniform sampler2D emissionSampler;
 
 struct Colors {
-    vec3 ambient;
-    vec3 diffuse;
-    vec3 specular;
-    vec3 emission;
+    vec4 ambient;
+    vec4 diffuse;
+    vec4 specular;
+    vec4 emission;
 };
 
 uniform uint  ambientContentsType;
@@ -56,7 +56,7 @@ vec4 GetBaseColor(uint propertyType, uint propertyContentsType, vec2 texCoord[2]
         case MATERIAL_PROPERTY_TYPE_AMBIENT:
             switch (propertyContentsType) {
                 case MATERIAL_PROPERTY_CONTENTS_TYPE_COLOR:
-                    return vec4(colors.ambient, 1.0);
+                    return colors.ambient;
                 case MATERIAL_PROPERTY_CONTENTS_TYPE_TEXTURE:
                     return texture(ambientSampler, TransformUV(texCoord[ambientUVChannel], ambientUVTransform));
                 default :
@@ -66,9 +66,10 @@ vec4 GetBaseColor(uint propertyType, uint propertyContentsType, vec2 texCoord[2]
         case MATERIAL_PROPERTY_TYPE_DIFFUSE:
             switch (propertyContentsType) {
                 case MATERIAL_PROPERTY_CONTENTS_TYPE_COLOR:
-                    return vec4(colors.diffuse, 1.0);
+                    return colors.diffuse;
                 case MATERIAL_PROPERTY_CONTENTS_TYPE_TEXTURE:
-                    return texture(diffuseSampler, TransformUV(texCoord[diffuseUVChannel], diffuseUVTransform));
+                    return texture(diffuseSampler, TransformUV(texCoord[diffuseUVChannel], diffuseUVTransform))
+                        * colors.diffuse;
                 default :
                     return vec4(0.0, 0.0, 0.0, 1.0);
             }
@@ -76,10 +77,10 @@ vec4 GetBaseColor(uint propertyType, uint propertyContentsType, vec2 texCoord[2]
         case MATERIAL_PROPERTY_TYPE_SPECULAR:
             switch (propertyContentsType) {
                 case MATERIAL_PROPERTY_CONTENTS_TYPE_COLOR:
-                    return vec4(colors.specular, 1.0);
+                    return vec4(colors.specular.rgb, 1.0);
                 case MATERIAL_PROPERTY_CONTENTS_TYPE_TEXTURE:
                     return texture(specularSampler, TransformUV(texCoord[specularUVChannel], specularUVTransform))
-                        * vec4(colors.specular, 1.0);
+                        * vec4(colors.specular.rgb, 1.0);
                 default :
                     return vec4(0.0, 0.0, 0.0, 1.0);
             }
@@ -87,7 +88,7 @@ vec4 GetBaseColor(uint propertyType, uint propertyContentsType, vec2 texCoord[2]
         case MATERIAL_PROPERTY_TYPE_EMISSION:
             switch (propertyContentsType) {
                 case MATERIAL_PROPERTY_CONTENTS_TYPE_COLOR:
-                    return vec4(colors.emission, 1.0);
+                    return colors.emission;
                 case MATERIAL_PROPERTY_CONTENTS_TYPE_TEXTURE:
                     return texture(emissionSampler, TransformUV(texCoord[emissionUVChannel], emissionUVTransform));
                 default :
