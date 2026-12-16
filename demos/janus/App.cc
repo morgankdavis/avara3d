@@ -646,53 +646,6 @@ namespace {
 
     // [Private Non-Member Functions]
 
-    // unique_ptr<VisualWorld> CreateVisualWorld(RenderContext& context) {
-    //
-    //     auto world = make_unique<VisualWorld>(context);
-    //
-    //     world->background(VisualWorld::Skybox {
-    //         .image = util::fs::CubeImageAt("nebula.webp"),
-    //     });
-    //
-    //     world->surface(SphereSurface {.center = {0.0f, -5000.0f, 0.0f}, .radius = 5000.0f});
-    //
-    //     auto gridMinor = Ground::Procedural::GridComponent {.color = {0.5f, 0.5f, 0.5f, 0.25f},
-    //                                                         .spacing = 1.0f,
-    //                                                         .lineWidthPixels = 1.0f,
-    //                                                         .reliefStrength = -0.125f};
-    //
-    //     auto gridMajor = Ground::Procedural::GridComponent {.color = {0.75f, 0.75f, 0.75f, 0.25f},
-    //                                                         .spacing = 10.0f,
-    //                                                         .lineWidthPixels = 1.0f,
-    //                                                         .reliefStrength = -0.125f};
-    //
-    //     auto grid = Ground::Procedural::Grid {.color = Color::DarkGray(),
-    //                                           .minor = gridMinor,
-    //                                           .major = gridMajor,
-    //                                           .specularIntensity = 0.05f,
-    //                                           .specularExponent = 8.0f};
-    //
-    //     auto radialFade = Ground::RadialFade {.color = {0.005f, 0.005f, 0.005f, 1.0f},
-    //                                           .center = {0.0f, 0.0f},
-    //                                           .startDistance = 10.0f,
-    //                                           .endDistance = 100.0f};
-    //
-    //     auto horizonHaze =
-    //         Ground::HorizonHaze {.color = {0.15f, 0.15f, 0.15f, 0.25f}, .angularWidth = math::radians(4.0f)};
-    //
-    //     world->ground(Ground {.fill = Ground::Procedural {.content = grid},
-    //                           .radialFade = radialFade,
-    //                           .horizonHaze = horizonHaze});
-    //
-    //     auto atmosphericHaze = Atmosphere::Haze {.color = {0.20f, 0.21f, 0.22f, 0.05f}, .density = 0.5f};
-    //
-    //     auto limbGlow = Atmosphere::LimbGlow {.color = {0.30f, 0.38f, 0.48f, 0.25f}, .intensity = 0.25f};
-    //
-    //     world->atmosphere(Atmosphere {.scaleHeight = 0.9f, .haze = atmosphericHaze, .limbGlow = limbGlow});
-    //
-    //     return world;
-    // }
-
     unique_ptr<VisualWorld> CreateVisualWorld(RenderContext& context) {
 
         auto world = make_unique<VisualWorld>(context);
@@ -717,11 +670,11 @@ namespace {
                                               .minor = gridMinor,
                                               .major = gridMajor,
                                               .specularIntensity = 0.05f,
-                                              .specularExponent = 4.0f};
+                                              .specularExponent = 2.0f};
 
         auto radialFade = Ground::RadialFade {.color = {0.001f, 0.001f, 0.001f, 1.0f},
                                               .center = {0.0f, 0.0f},
-                                              .startDistance = 2.5f,
+                                              .startDistance = 5.0f,
                                               .endDistance = 100.0f};
 
         auto horizonHaze = Ground::HorizonHaze {.color = {0.025f, 0.025f, 0.0255f, 0.03f},
