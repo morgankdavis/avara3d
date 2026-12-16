@@ -73,6 +73,7 @@ public:
         Scene::DebugOptions  debug    = Scene::DebugOptions::None;
         FrameStats*          stats    = nullptr;
         Profiler*            profiler = nullptr;
+        float                contrast = 0.0f;
     };
 
     // [Internal Lifecycle Functions]

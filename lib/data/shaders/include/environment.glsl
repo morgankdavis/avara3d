@@ -130,7 +130,7 @@ layout(std140) uniform EnvironmentBlock {
     Fog fog;
 
     vec3  viewPosition_world;
-    float _pad5_0;
+    float contrast;
 
     Surface    surface;
     Atmosphere atmosphere;

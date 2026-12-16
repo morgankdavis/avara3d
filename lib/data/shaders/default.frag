@@ -1,6 +1,7 @@
 #header
 
 #include "atmosphere.glsl"
+#include "contrast.glsl"
 #include "environment.glsl"
 #include "fog.glsl"
 #include "lighting.glsl"
@@ -68,4 +69,8 @@ void main() {
     // atmosphere
 
     fragColor.rgb = ApplyAtmosphereHaze(fragColor.rgb, frag_vertPos_world);
+
+    // contrast
+
+    fragColor.rgb = ApplyContrast(fragColor.rgb);
 }

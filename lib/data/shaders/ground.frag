@@ -1,6 +1,7 @@
 #header
 
 #include "atmosphere.glsl"
+#include "contrast.glsl"
 #include "environment.glsl"
 #include "fog.glsl"
 #include "lighting.glsl"
@@ -158,6 +159,7 @@ void main() {
 
     color = ApplyFog(vec4(color, 1.0), length(surfacePositionEye)).rgb;
     color = ApplyAtmosphereHaze(color, worldPosition);
+    color = ApplyContrast(color);
 
     fragColor = vec4(color, 1.0);
     gl_FragDepth = ComputeDepth(worldPosition);

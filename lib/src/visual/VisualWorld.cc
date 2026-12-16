@@ -612,7 +612,7 @@ bool VisualWorld::draw(const Scene&             scene,
 
         auto [view, proj] = prof::profile(profiler, Profiler::Tag::RenderPrep, [&] {
             return std::pair {inverse(pov->worldTransform()),
-                              pov->camera()->projection(_renderContext->framebufferSize())};
+                              camera->projection(_renderContext->framebufferSize())};
         });
 
         auto gatherItems = prof::profile(profiler, Profiler::Tag::RenderPrep, [&] {
@@ -623,7 +623,8 @@ bool VisualWorld::draw(const Scene&             scene,
             return DrawPacketizer::Packetize(gatherItems);
         });
 
-        Renderer::FrameParams params = {*_renderContext, view, proj, debugOptions, &stats, &profiler};
+        Renderer::FrameParams params = {*_renderContext, view, proj, debugOptions, &stats, &profiler,
+                                        camera->contrast()};
 
         renderer->renderPacket(packet, params);
     }

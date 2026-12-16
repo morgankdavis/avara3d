@@ -44,6 +44,16 @@ public:
     /** @brief Sets the camera name. */
     void                              name(const std::string& name);
 
+    /** @brief Returns the contrast boost for this camera. Defaults to zero. */
+    float                             contrast() const;
+
+    /**
+     * @brief Boosts midtones while preserving deep shadows and white.
+     *
+     * Strength is clamped to [0, 1]. Zero disables the effect.
+     */
+    void                              contrast(float strength);
+
     // [Internal Member Functions]
 
     virtual math::mat4                projection(const math::uvec2& viewportSize) const = 0;
@@ -60,6 +70,7 @@ protected:
     // [Protected Member Variables]
 
     std::optional<std::string> _name;
+    float                      _contrast {0.0f};
 };
 
 } // namespace a3d

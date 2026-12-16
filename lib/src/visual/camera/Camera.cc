@@ -45,4 +45,12 @@ void Camera::name(const string& name) {
     _name = name;
 }
 
+float Camera::contrast() const {
+    return _contrast;
+}
+
+void Camera::contrast(float strength) {
+    _contrast = math::is_nan(strength) ? 0.0f : math::clamp_01(strength);
+}
+
 } // namespace a3d

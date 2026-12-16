@@ -160,7 +160,7 @@ std::unique_ptr<Scene> App::init() {
 
         // setup ambient lighting
 
-        scene->rootNode()->addChild(Node::LightNode(Light::Ambient(Color {0.01f})));
+        scene->rootNode()->addChild(Node::LightNode(Light::Ambient(Color {0.005f})));
 
         // create a transient objects root
 
@@ -703,38 +703,37 @@ namespace {
 
         world->surface(SphereSurface {.center = {0.0f, -5000.0f, 0.0f}, .radius = 5000.0f});
 
-        auto gridMinor = Ground::Procedural::GridComponent {.color = Color {0.08f},
+        auto gridMinor = Ground::Procedural::GridComponent {.color = Color {0.1f},
                                                             .spacing = 1.0f,
                                                             .lineWidthPixels = 1.0f,
                                                             .reliefStrength = -0.125f};
 
-        auto gridMajor = Ground::Procedural::GridComponent {.color = Color {0.1f},
+        auto gridMajor = Ground::Procedural::GridComponent {.color = Color {0.15f},
                                                             .spacing = 10.0f,
                                                             .lineWidthPixels = 1.0f,
                                                             .reliefStrength = -0.125f};
 
-        auto grid = Ground::Procedural::Grid {.color = Color {.06f},
+        auto grid = Ground::Procedural::Grid {.color = Color {.065f},
                                               .minor = gridMinor,
                                               .major = gridMajor,
                                               .specularIntensity = 0.05f,
-                                              .specularExponent = 8.0f};
+                                              .specularExponent = 4.0f};
 
-        auto radialFade = Ground::RadialFade {.color = {0.0025f, 0.0025f, 0.0025f, 1.0f},
+        auto radialFade = Ground::RadialFade {.color = {0.001f, 0.001f, 0.001f, 1.0f},
                                               .center = {0.0f, 0.0f},
-                                              .startDistance = 10.0f,
+                                              .startDistance = 2.5f,
                                               .endDistance = 100.0f};
 
         auto horizonHaze = Ground::HorizonHaze {.color = {0.025f, 0.025f, 0.0255f, 0.03f},
-                                                .angularWidth = math::radians(4.0f)};
+                                                .angularWidth = math::radians(5.0f)};
 
         world->ground(Ground {.fill = Ground::Procedural {.content = grid},
                               .radialFade = radialFade,
                               .horizonHaze = horizonHaze});
 
-        auto atmosphericHaze = Atmosphere::Haze {.color = {0.04f, 0.0425f, 0.045f, 0.04f}, .density = 0.5f};
-        //auto atmosphericHaze = Atmosphere::Haze {.color = {0.03f, 0.03f, 0.03f, 0.07f}, .density = 0.5f};
+        auto atmosphericHaze = Atmosphere::Haze {.color = {0.04f, 0.0425f, 0.045f, 0.05f}, .density = 0.5f};
 
-        auto limbGlow = Atmosphere::LimbGlow {.color = {0.20f, 0.28f, 0.48f, 0.05f}, .intensity = 0.2f};
+        auto limbGlow = Atmosphere::LimbGlow {.color = {0.20f, 0.28f, 0.48f, 0.04f}, .intensity = 0.1f};
 
         world->atmosphere(Atmosphere {.scaleHeight = 0.9f, .haze = atmosphericHaze, .limbGlow = limbGlow});
 
@@ -908,6 +907,7 @@ namespace {
     shared_ptr<Node> CreateCamera(ext::TurntableCameraController& controller) {
 
         auto camera = make_shared<PerspectiveCamera>(0.1f, 1000.0f, radians(45.0f));
+        camera->contrast(0.6f);
         auto cameraNode = Node::CameraNode(camera);
         cameraNode->name("Camera");
 

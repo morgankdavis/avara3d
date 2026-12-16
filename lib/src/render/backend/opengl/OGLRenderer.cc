@@ -218,13 +218,14 @@ namespace {
         SpotLightGLSLStruct        spotLights[MAX_SPOT_LIGHTS];
         FogGLSLStruct              fog;
         vec3                       viewPosition_world; // TODO: move this out to a new ViewBlock
-        f32                        _pad5_0_;
+        f32                        contrast;
         SurfaceGLSLStruct          surface;
         AtmosphereGLSLStruct       atmosphere;
     };
 
     static_assert(offsetof(EnvironmentBlock, fog) == 12112);
     static_assert(offsetof(EnvironmentBlock, viewPosition_world) == 12144);
+    static_assert(offsetof(EnvironmentBlock, contrast) == 12156);
     static_assert(offsetof(EnvironmentBlock, surface) == 12160);
     static_assert(offsetof(EnvironmentBlock, atmosphere) == 12192);
     static_assert(sizeof(EnvironmentBlock) == 12272);
@@ -237,7 +238,8 @@ namespace {
 
     void UploadEnvironmentUniforms(GLuint                   glEnvironmentUBO,
                                    const RenderEnvironment& environment,
-                                   const math::mat4&        view);
+                                   const math::mat4&        view,
+                                   float                    contrast);
 
     void ApplyBlendFunction(Material::BlendFunction func);
 
@@ -565,7 +567,7 @@ void OGLRenderer::renderPacket(DrawPacket& packet, const FrameParams& frame) {
     });
 
     prof::profile(*frame.profiler, Profiler::Tag::RenderSubmit, [&] {
-        UploadEnvironmentUniforms(_glEnvironmentUBO, packet.environment, frame.view);
+        UploadEnvironmentUniforms(_glEnvironmentUBO, packet.environment, frame.view, frame.contrast);
         drawPacket(packet, frame);
     });
 }
@@ -1190,12 +1192,14 @@ namespace {
 
     void UploadEnvironmentUniforms(GLuint                   glEnvironmentUBO,
                                    const RenderEnvironment& environment,
-                                   const mat4&              view) {
+                                   const mat4&              view,
+                                   float                    contrast) {
         // block
 
         EnvironmentBlock environmentStruct {};
 
         environmentStruct.viewPosition_world = translation(inverse(view));
+        environmentStruct.contrast = contrast;
 
         // surface
 

@@ -1,6 +1,7 @@
 #header
 
 #include "atmosphere.glsl"
+#include "contrast.glsl"
 #include "environment.glsl"
 
 in vec3 frag_texCoord;
@@ -27,4 +28,5 @@ void main() {
     }
 
     fragColor.rgb = ApplyAtmosphereToSky(fragColor.rgb, worldDirection);
+    fragColor.rgb = ApplyContrast(fragColor.rgb);
 }
