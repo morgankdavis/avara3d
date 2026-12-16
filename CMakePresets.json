@@ -109,10 +109,10 @@
             }
         },
         {
-            "name": "python-web",
+            "name": "python-web-release",
             "displayName": "Python Web",
             "inherits": "release",
-            "binaryDir": "${sourceDir}/cmake-build-python-web",
+            "binaryDir": "${sourceDir}/cmake-build-python-web-release",
             "cacheVariables": {
                 "A3D_BUILD_PYTHON": "OFF",
                 "A3D_BUILD_PYTHON_WEB": "ON",
@@ -160,10 +160,10 @@
             ]
         },
         {
-            "name": "python-web",
-            "configurePreset": "python-web",
+            "name": "python-web-release",
+            "configurePreset": "python-web-release",
             "targets": [
-                "a3d-python-web"
+                "a3d-python-web-release"
             ]
         }
     ]
