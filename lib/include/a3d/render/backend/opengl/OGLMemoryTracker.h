@@ -23,7 +23,7 @@ public:
     enum class ObjectNamespace : std::uint8_t {
         Buffer,
         Texture,
-        Renderbuffer, // unused
+        Renderbuffer,
         Synthetic,
     };
 

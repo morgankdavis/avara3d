@@ -108,7 +108,12 @@ Window::Window(const uvec2& size, bool fullScreen, bool enableHighDPI, Antialias
     #error No A3D OpenGL backend selected.
 #endif
 
+#ifdef A3D_GL_WEB
+        // The sRGB scene target handles MSAA. The canvas only receives the resolved image and UI.
+        glfwWindowHint(GLFW_SAMPLES, 0);
+#else
         glfwWindowHint(GLFW_SAMPLES, static_cast<int>(antialiasing));
+#endif
 
 #if defined(A3D_GL_DESKTOP)
         // GLFW_SCALE_TO_MONITOR controls logical window scaling on Windows/X11.

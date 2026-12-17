@@ -14,6 +14,7 @@
 #include <cstring>
 #include <memory>
 #include <optional>
+#include <stdexcept>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -247,6 +248,155 @@ namespace {
 
 } // namespace
 
+#ifdef A3D_GL_WEB
+// WebGL's default framebuffer stores shader output as-is. An sRGB attachment gives
+// the scene the same linear blending and shadow precision as desktop OpenGL.
+struct OGLRenderer::WebSceneTarget {
+
+    using Namespace = OGLMemoryTracker::ObjectNamespace;
+
+    OGLMemoryTracker& memory;
+    GLSLProgram       presentProgram {"present"};
+    GLsizei           width {};
+    GLsizei           height {};
+    GLsizei           samples {};
+    GLuint            framebuffer {};
+    GLuint            colorTexture {};
+    GLuint            msaaFramebuffer {};
+    GLuint            msaaColor {};
+    GLuint            depthStencil {};
+
+    WebSceneTarget(OGLMemoryTracker& tracker, RenderContext::Antialiasing aa): memory {tracker} {
+        GLint maxSamples = 0;
+        glGetIntegerv(GL_MAX_SAMPLES, &maxSamples);
+        samples = std::min(static_cast<GLsizei>(aa), maxSamples);
+    }
+
+    WebSceneTarget(const WebSceneTarget&)            = delete;
+    WebSceneTarget& operator=(const WebSceneTarget&) = delete;
+
+    ~WebSceneTarget() {
+        release();
+    }
+
+    void release() {
+        if (!framebuffer) {
+            return;
+        }
+        memory.removeAllocation({Namespace::Texture, colorTexture});
+        memory.removeAllocation({Namespace::Renderbuffer, depthStencil});
+        memory.removeAllocation({Namespace::Renderbuffer, msaaColor});
+        glDeleteTextures(1, &colorTexture);
+        glDeleteRenderbuffers(1, &depthStencil);
+        glDeleteRenderbuffers(1, &msaaColor);
+        glDeleteFramebuffers(1, &framebuffer);
+        glDeleteFramebuffers(1, &msaaFramebuffer);
+        colorTexture = depthStencil = msaaColor = framebuffer = msaaFramebuffer = 0;
+    }
+
+    bool allocate() {
+        const uint64_t bytes = static_cast<uint64_t>(width) * height * 4;
+        const auto track = [&](Namespace type, GLuint id, GLint count) {
+            memory.setAllocation({type, id}, OGLMemoryTracker::Source::A3D,
+                                 OGLMemoryTracker::Category::RenderTarget, bytes * std::max(1, count));
+        };
+
+        glGenFramebuffers(1, &framebuffer);
+        glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
+        glGenTextures(1, &colorTexture);
+        glBindTexture(GL_TEXTURE_2D, colorTexture);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_SRGB8_ALPHA8, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, colorTexture, 0);
+        glBindTexture(GL_TEXTURE_2D, 0);
+        track(Namespace::Texture, colorTexture, 1);
+
+        const auto attach = [&](GLuint& id, GLenum format, GLenum attachment) {
+            glGenRenderbuffers(1, &id);
+            glBindRenderbuffer(GL_RENDERBUFFER, id);
+            if (samples > 0) {
+                glRenderbufferStorageMultisample(GL_RENDERBUFFER, samples, format, width, height);
+            }
+            else {
+                glRenderbufferStorage(GL_RENDERBUFFER, format, width, height);
+            }
+            glFramebufferRenderbuffer(GL_FRAMEBUFFER, attachment, GL_RENDERBUFFER, id);
+            GLint actualSamples = 0;
+            glGetRenderbufferParameteriv(GL_RENDERBUFFER, GL_RENDERBUFFER_SAMPLES, &actualSamples);
+            track(Namespace::Renderbuffer, id, actualSamples);
+        };
+
+        if (samples > 0) {
+            if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
+                return false;
+            }
+            glGenFramebuffers(1, &msaaFramebuffer);
+            glBindFramebuffer(GL_FRAMEBUFFER, msaaFramebuffer);
+            attach(msaaColor, GL_SRGB8_ALPHA8, GL_COLOR_ATTACHMENT0);
+        }
+        attach(depthStencil, GL_DEPTH24_STENCIL8, GL_DEPTH_STENCIL_ATTACHMENT);
+        glBindRenderbuffer(GL_RENDERBUFFER, 0);
+        return glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+    }
+
+    void bind(GLsizei w, GLsizei h) {
+        if (w == width && h == height) {
+            glBindFramebuffer(GL_FRAMEBUFFER, msaaFramebuffer ? msaaFramebuffer : framebuffer);
+            return;
+        }
+
+        release();
+        width = w;
+        height = h;
+        if (!width || !height) {
+            glBindFramebuffer(GL_FRAMEBUFFER, 0);
+            return;
+        }
+        // allocate() leaves the scene framebuffer bound.
+        if (allocate()) {
+            return;
+        }
+        if (samples > 0) {
+            log::w()("WebGL scene framebuffer incomplete with MSAA. Retrying without MSAA.");
+            release();
+            samples = 0;
+            if (allocate()) {
+                return;
+            }
+        }
+        release();
+        width = height = 0;
+        throw runtime_error("Couldn't create the WebGL sRGB scene framebuffer.");
+    }
+
+    void present(GLuint canvas, GLuint vao) {
+        if (!framebuffer) {
+            return;
+        }
+        glDisable(GL_SCISSOR_TEST);
+        if (msaaFramebuffer) {
+            glBindFramebuffer(GL_READ_FRAMEBUFFER, msaaFramebuffer);
+            glBindFramebuffer(GL_DRAW_FRAMEBUFFER, framebuffer);
+            glBlitFramebuffer(0, 0, width, height, 0, 0, width, height, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+        }
+        glBindFramebuffer(GL_FRAMEBUFFER, canvas);
+        glViewport(0, 0, width, height);
+        glDisable(GL_BLEND);
+        glDisable(GL_CULL_FACE);
+        glDisable(GL_DEPTH_TEST);
+        glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+
+        presentProgram.use();
+        presentProgram.bindTexture("sceneColor", GL_TEXTURE_2D, GL_TEXTURE0, colorTexture, 0, 0);
+        glBindVertexArray(vao);
+        glDrawArrays(GL_TRIANGLES, 0, 3);
+        glBindVertexArray(0);
+        glBindTexture(GL_TEXTURE_2D, 0);
+    }
+};
+#endif
+
 // [Private Static Members]
 
 bool OGLRenderer::InitGL(GLGetProcAddress getProcAddress) {
@@ -334,6 +484,7 @@ bool OGLRenderer::initialize(const RenderContext& context) {
 #ifdef A3D_GL_DESKTOP
     _glCapabilities.polygonMode = true;
 #elif defined(A3D_GL_WEB)
+    _webSceneTarget = make_unique<WebSceneTarget>(_memoryTracker, context.antialiasing());
     const auto webGLContext = emscripten_webgl_get_current_context();
     log::i()("WebGL context handle: {}", webGLContext);
     if (webGLContext) {
@@ -435,11 +586,8 @@ void OGLRenderer::beginFrame(const Scene&               scene,
 
     _boundElement = {};
 
-    const auto viewportSize = context.viewportLogicalSize();
-    const auto viewportScale = context.viewportScale();
-
-    glViewport(0, 0, static_cast<GLsizei>(viewportSize.x * viewportScale.x),
-               static_cast<GLsizei>(viewportSize.y * viewportScale.y));
+    const auto fbSize = context.framebufferSize();
+    glViewport(0, 0, static_cast<GLsizei>(fbSize.x), static_cast<GLsizei>(fbSize.y));
 
     _imguiContext.beginFrame(context);
 }
@@ -457,15 +605,15 @@ void OGLRenderer::endFrame(const Scene&               scene,
     _statsOverlay.draw(context, scene, stats, statsHistory, debugOptions, _capabilities.gpuTiming);
 
     // ImGui's WebGL backend doesn't manage WEBGL_polygon_mode state.
-    // Restore normal polygon rasterization before rendering ImGui.
+    // Restore normal polygon rasterization before presenting the scene and drawing ImGui.
 #ifdef A3D_GL_WEB
     if (_glCapabilities.polygonMode) {
         glPolygonModeWEBGL(GL_FRONT_AND_BACK, GL_FILL_WEBGL);
         glDisable(GL_POLYGON_OFFSET_LINE_WEBGL);
     }
-#endif
-
-#ifdef A3D_GL_DESKTOP
+    _webSceneTarget->present(context.defaultFramebuffer(), _fullscreenTriangleVao);
+    _state = {};
+#elif defined(A3D_GL_DESKTOP)
     // ImGui supplies display-encoded colors, including the stats overlay.
     glDisable(GL_FRAMEBUFFER_SRGB);
 #endif
@@ -483,12 +631,13 @@ void OGLRenderer::endFrame(const Scene&               scene,
 
 void OGLRenderer::clear(const ClearCommand& cmd, const RenderContext& context) {
 
-    // bind the framebuffer owned by this RenderContext. for a GLFW window this
-    // is framebuffer 0. QOpenGLWidget supplies its own non-zero framebuffer.
-    const auto fb = context.defaultFramebuffer();
     const auto fbSize = context.framebufferSize();
-
-    glBindFramebuffer(GL_FRAMEBUFFER, fb);
+#ifdef A3D_GL_WEB
+    _webSceneTarget->bind(static_cast<GLsizei>(fbSize.x), static_cast<GLsizei>(fbSize.y));
+#else
+    // GLFW uses framebuffer 0. QOpenGLWidget supplies its own non-zero framebuffer.
+    glBindFramebuffer(GL_FRAMEBUFFER, context.defaultFramebuffer());
+#endif
 #ifdef A3D_GL_DESKTOP
     // Scene shaders and clear colors are linear. OpenGL encodes writes to sRGB attachments.
     glEnable(GL_FRAMEBUFFER_SRGB);
@@ -595,6 +744,9 @@ Image OGLRenderer::snapshot(const RenderContext& context) const {
     if (colorEncoding == GL_SRGB) {
         encoding = Image::Encoding::SRGB;
     }
+#elif defined(A3D_GL_WEB)
+    // The presentation shader has already encoded the canvas.
+    encoding = Image::Encoding::SRGB;
 #endif
     return Image {std::move(pixels), width, height, bytesPerPixel, true, false, encoding};
 }

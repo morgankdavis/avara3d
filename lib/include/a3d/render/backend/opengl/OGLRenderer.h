@@ -114,6 +114,10 @@ protected:
 private:
     // [Private Types]
 
+#ifdef A3D_GL_WEB
+    struct WebSceneTarget;
+#endif
+
     struct Capabilities {
         bool polygonMode {false};
         bool drawTimer {false};
@@ -137,6 +141,9 @@ private:
     std::unique_ptr<GLSLProgram> _wireframeProgram;
     std::unique_ptr<GLSLProgram> _linesProgram;
     OGLMemoryTracker             _memoryTracker;
+#ifdef A3D_GL_WEB
+    std::unique_ptr<WebSceneTarget> _webSceneTarget;
+#endif
     std::optional<Box>           _skyboxGeometry;
     OGLResourceCache             _resourceCache;
     GLStateCache                 _state;
