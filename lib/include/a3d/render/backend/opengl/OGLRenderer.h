@@ -88,7 +88,7 @@ public:
 
     void                          clear(const ClearCommand& cmd, const RenderContext& context) override;
 
-    void                          renderPacket(DrawPacket& packet, const FrameParams& frame) override;
+    void                          renderPacket(RenderPacket& packet, const FrameParams& frame) override;
 
     Image                         snapshot(const RenderContext& context) const override;
 
@@ -108,8 +108,8 @@ protected:
                    const RenderContext& context,
                    const math::mat4&    view,
                    const math::mat4&    proj) override;
-    void resolvePacket(DrawPacket& packet, const FrameParams& frame) override;
-    void drawPacket(const DrawPacket& packet, const FrameParams& frame) override;
+    void resolvePacket(RenderPacket& packet, const FrameParams& frame) override;
+    void drawPacket(const RenderPacket& packet, const FrameParams& frame) override;
 
 private:
     // [Private Types]

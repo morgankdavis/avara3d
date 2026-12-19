@@ -53,7 +53,7 @@ GatherOutput RenderGatherer::Gather(const Scene&               scene,
     static const Material defaultMaterial = Material::DefaultMaterial();
 
     GatherOutput output {};
-    output.renderItems.reserve(1024);
+    output.gatherItems.reserve(1024);
     output.environment.lightNodes.reserve(64);
 
     struct GatherEntry {
@@ -115,7 +115,7 @@ GatherOutput RenderGatherer::Gather(const Scene&               scene,
                 const Material& material =
                     materials.empty() ? defaultMaterial : materials[e % materials.size()];
 
-                RenderItem item;
+                GatherItem item;
                 item.mesh = mesh;
                 item.layout = element->vertexLayout();
                 item.elementIndex = e;
@@ -142,7 +142,7 @@ GatherOutput RenderGatherer::Gather(const Scene&               scene,
                 const vec4 vpos = view * vec4(center, 1.0f);
                 item.depth = vpos.z;
 
-                output.renderItems.push_back(item);
+                output.gatherItems.push_back(item);
 
                 ++stats.elements;
                 if (element->indexCount() > 0) {

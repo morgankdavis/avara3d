@@ -29,7 +29,6 @@ class MeshElement;
 class Node;
 class Renderer;
 class RenderContext;
-class RenderItem;
 
 /**
  * @brief Owns renderable geometry elements and their materials.

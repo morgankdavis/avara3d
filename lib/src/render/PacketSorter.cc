@@ -11,8 +11,8 @@
 #include <algorithm>
 #include <compare>
 
-#include "a3d/render/DrawPacket.h"
 #include "a3d/render/PipelineDesc.h"
+#include "a3d/render/RenderPacket.h"
 
 using namespace std;
 
@@ -40,7 +40,7 @@ uint64_t PacketSorter::MakeBatchKey(const DrawItem& item) {
     return batchKey;
 }
 
-void PacketSorter::SortPacket(DrawPacket& packet) {
+void PacketSorter::SortPacket(RenderPacket& packet) {
 
     SortBatchedItems(packet.opaquePassItems);
     SortBatchedItems(packet.maskPassItems);

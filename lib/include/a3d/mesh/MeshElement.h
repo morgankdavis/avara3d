@@ -31,7 +31,6 @@ class Node;
 class GLSLProgram;
 class Renderer;
 class RenderContext;
-class RenderItem;
 
 /**
  * @brief Owns the vertex and optional index data for one mesh primitive.

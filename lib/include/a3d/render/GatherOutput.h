@@ -36,7 +36,7 @@ enum class RenderStyle : uint8_t {
     WireframeOverlay
 };
 
-struct RenderItem {
+struct GatherItem {
     Mesh*        mesh         = nullptr; //probably remove after handle conversion
     VertexLayout layout       = VertexLayout::None;
     uint32_t     elementIndex = 0;
@@ -51,7 +51,7 @@ struct RenderItem {
 };
 
 struct GatherOutput {
-    std::vector<RenderItem>   renderItems           = {};
+    std::vector<GatherItem>   gatherItems           = {};
     const Scene*              scene                 = nullptr; // debug AABB
     Material::Property        backgroundContents    = {};
     math::quat                backgroundOrientation = math::quat(1.0f);

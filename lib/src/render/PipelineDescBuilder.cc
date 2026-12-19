@@ -56,21 +56,21 @@ PipelineDesc PipelineDescBuilder::MakeGroundDesc() {
 
 PipelineDesc PipelineDescBuilder::MakeOpaqueDesc(const Material& material, VertexLayout layout) {
     PipelineDesc desc = MakeBaseDesc(material, layout);
-    desc.passKind = PassKind::MainOpaque;
+    desc.passKind = PassKind::Opaque;
     desc.polygonOffset = false;
     return desc;
 }
 
 PipelineDesc PipelineDescBuilder::MakeMaskDesc(const Material& material, VertexLayout layout) {
     PipelineDesc desc = MakeBaseDesc(material, layout);
-    desc.passKind = PassKind::MainMask;
+    desc.passKind = PassKind::Mask;
     desc.polygonOffset = false;
     return desc;
 }
 
 PipelineDesc PipelineDescBuilder::MakeTransparentDesc(const Material& material, VertexLayout layout) {
     PipelineDesc desc = MakeBaseDesc(material, layout);
-    desc.passKind = PassKind::MainTransparent;
+    desc.passKind = PassKind::Transparent;
     desc.depthWrite = false;
     desc.blendFunction = material.blendFunction();
     if (desc.blendFunction == Material::BlendFunction::Disabled) {

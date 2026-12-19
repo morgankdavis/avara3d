@@ -27,7 +27,6 @@ class Light;
 class Mesh;
 class Renderer;
 class RenderContext;
-class RenderItem;
 class Scene;
 class PhysicsWorld;
 class PhysicsBody;

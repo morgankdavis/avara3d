@@ -14,7 +14,7 @@
 namespace a3d {
 
 struct DrawItem;
-struct DrawPacket;
+struct RenderPacket;
 
 class PacketSorter {
 
@@ -22,7 +22,7 @@ public:
     // [Internal Static Member Functions]
 
     static uint64_t MakeBatchKey(const DrawItem& item);
-    static void     SortPacket(DrawPacket& packet);
+    static void     SortPacket(RenderPacket& packet);
 };
 
 } // namespace a3d

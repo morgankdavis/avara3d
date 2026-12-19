@@ -26,10 +26,10 @@
 #include "a3d/mesh/VertexAccess.h"
 #include "a3d/physics/PhysicsWorld.h"
 #include "a3d/profile/Profile.h"
-#include "a3d/render/DrawPacket.h"
-#include "a3d/render/DrawPacketizer.h"
 #include "a3d/render/GatherOutput.h"
 #include "a3d/render/RenderGatherer.h"
+#include "a3d/render/RenderPacket.h"
+#include "a3d/render/RenderPacketizer.h"
 #include "a3d/render/Renderer.h"
 #include "a3d/render/context/RenderContext.h"
 #include "a3d/scene/Node.h"
@@ -615,18 +615,18 @@ bool VisualWorld::draw(const Scene&             scene,
                               camera->projection(_renderContext->framebufferSize())};
         });
 
-        auto gatherItems = prof::profile(profiler, Profiler::Tag::RenderPrep, [&] {
+        auto gatherOutput = prof::profile(profiler, Profiler::Tag::RenderPrep, [&] {
             return RenderGatherer::Gather(scene, view, physicsWorld, debugOptions, stats);
         });
 
-        auto packet = prof::profile(profiler, Profiler::Tag::RenderPrep, [&] {
-            return DrawPacketizer::Packetize(gatherItems);
+        auto renderPacket = prof::profile(profiler, Profiler::Tag::RenderPrep, [&] {
+            return RenderPacketizer::Packetize(gatherOutput);
         });
 
         Renderer::FrameParams params = {*_renderContext, view, proj, debugOptions, &stats, &profiler,
                                         camera->contrast()};
 
-        renderer->renderPacket(packet, params);
+        renderer->renderPacket(renderPacket, params);
     }
     else {
         prof::profile(profiler, Profiler::Tag::RenderSubmit, [&] {

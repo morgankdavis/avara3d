@@ -24,6 +24,7 @@ struct FrameStats;
 struct GroundPass;
 struct LinesPass;
 struct RenderMemoryStats;
+struct RenderPacket;
 
 class FrameStatsHistory;
 class Line;
@@ -32,7 +33,6 @@ class Mesh;
 class MeshElement;
 class Point;
 class Profiler;
-class DrawPacket;
 class Scene;
 
 class Renderer {
@@ -109,15 +109,15 @@ public:
 
     virtual void                   clear(const ClearCommand& cmd, const RenderContext& context) = 0;
 
-    virtual void                   renderPacket(DrawPacket& packet, const FrameParams& frame) = 0;
+    virtual void                   renderPacket(RenderPacket& packet, const FrameParams& frame) = 0;
 
     virtual Image                  snapshot(const RenderContext& context) const = 0;
 
 protected:
     // [Protected Member Functions]
 
-    virtual void resolvePacket(DrawPacket& packet, const FrameParams& frame)    = 0;
-    virtual void drawPacket(const DrawPacket& packet, const FrameParams& frame) = 0;
+    virtual void resolvePacket(RenderPacket& packet, const FrameParams& frame)    = 0;
+    virtual void drawPacket(const RenderPacket& packet, const FrameParams& frame) = 0;
 
     virtual void drawBackground(const BackgroundPass& backgroundPass,
                                 const math::mat4&     view,

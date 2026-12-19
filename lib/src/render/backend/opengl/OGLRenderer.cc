@@ -41,8 +41,8 @@
 #include "a3d/profile/FrameStatsHistory.h"
 #include "a3d/profile/Profile.h"
 #include "a3d/profile/Profiler.h"
-#include "a3d/render/DrawPacket.h"
 #include "a3d/render/RenderEnvironment.h"
+#include "a3d/render/RenderPacket.h"
 #include "a3d/render/backend/opengl/OGLResourceCache.h"
 #include "a3d/render/backend/opengl/GLSLProgram.h"
 #include "a3d/render/context/RenderContext.h"
@@ -709,7 +709,7 @@ void OGLRenderer::clear(const ClearCommand& cmd, const RenderContext& context) {
     _state.material = nullptr;
 }
 
-void OGLRenderer::renderPacket(DrawPacket& packet, const FrameParams& frame) {
+void OGLRenderer::renderPacket(RenderPacket& packet, const FrameParams& frame) {
 
     prof::profile(*frame.profiler, Profiler::Tag::RenderPrep, [&] {
         resolvePacket(packet, frame);
@@ -1163,7 +1163,7 @@ void OGLRenderer::drawLines(const LinesPass&     pass,
 
 // [Protected Member Functions]
 
-void OGLRenderer::resolvePacket(DrawPacket& packet, const FrameParams& frame) {
+void OGLRenderer::resolvePacket(RenderPacket& packet, const FrameParams& frame) {
     // "resolve / prepare / compile / bake"
 
     auto resolvePipeline = [&](PipelineId& pipelineId, const PipelineDesc& desc) -> PipelineId {
@@ -1208,7 +1208,7 @@ void OGLRenderer::resolvePacket(DrawPacket& packet, const FrameParams& frame) {
     }
 }
 
-void OGLRenderer::drawPacket(const DrawPacket& packet, const FrameParams& frame) {
+void OGLRenderer::drawPacket(const RenderPacket& packet, const FrameParams& frame) {
     // "render / execute / submit / draw"
 
     clear(Renderer::ClearCommand {}, frame.context);
