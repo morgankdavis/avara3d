@@ -117,6 +117,11 @@ cmake --preset debug -DCMAKE_C_COMPILER=clang-cl -DCMAKE_CXX_COMPILER=clang-cl
 cmake --build --preset debug
 ```
 
+Standalone Windows builds with MSVC or clang-cl default to the static runtime (`/MTd` for
+Debug, `/MT` otherwise). Use `/MT` when linking against the packaged Release `avara3d.lib`.
+To override the default, set `CMAKE_MSVC_RUNTIME_LIBRARY` when configuring the build.
+When added with `add_subdirectory`, A3D inherits the parent project's runtime selection.
+
 ### Web / Emscripten
 
 Applications built with A3D can be compiled to WebAssembly/WebGL 2 using Emscripten.

@@ -14,6 +14,17 @@ include(cmake/EnvironmentDetect.cmake)
 include(cmake/ExternalVirtualInclude.cmake)
 include(cmake/UtilityFunctions.cmake)
 
+# standalone Windows builds use /MT or /MTd unless the caller selects a runtime
+if (A3D_WINDOWS AND MSVC)
+	if (CMAKE_SOURCE_DIR STREQUAL PROJECT_SOURCE_DIR AND NOT DEFINED CMAKE_MSVC_RUNTIME_LIBRARY)
+		set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+		set(USE_MSVC_RUNTIME_LIBRARY_DLL OFF)
+	else ()
+		# disable the legacy /MT overrides in Bullet and GLFW so they inherit the caller's runtime
+		set(USE_MSVC_RUNTIME_LIBRARY_DLL ON)
+	endif ()
+endif ()
+
 if (A3D_BUILD_PYTHON)
 	set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 endif ()
