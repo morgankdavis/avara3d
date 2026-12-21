@@ -296,10 +296,15 @@ bool App::drawDevPanel() {
 
     panel.section("atmosphere", {.line = true}, {.top = 0.0f, .bottom = 4.0f});
 
-    if (visualWorld.atmosphere()) {
+    bool atmosphereEnabled = visualWorld.atmosphere().has_value();
+    if (panel.toggle("enable atmosphere", atmosphereEnabled)) {
+        visualWorld.atmosphere(atmosphereEnabled ? std::optional {_atmosphere} : std::nullopt);
+    }
 
-        auto atmosphere = *visualWorld.atmosphere();
-        bool changed = false;
+    if (atmosphereEnabled) {
+
+        auto& atmosphere = _atmosphere;
+        bool  changed = false;
 
         if (atmosphere.haze) {
 
@@ -338,10 +343,15 @@ bool App::drawDevPanel() {
 
     panel.section("ground");
 
-    if (visualWorld.ground()) {
+    bool groundEnabled = visualWorld.ground().has_value();
+    if (panel.toggle("enable ground", groundEnabled)) {
+        visualWorld.ground(groundEnabled ? std::optional {_ground} : std::nullopt);
+    }
 
-        auto ground = *visualWorld.ground();
-        bool changed = false;
+    if (groundEnabled) {
+
+        auto& ground = _ground;
+        bool  changed = false;
 
         if (ground.horizonHaze) {
 
@@ -376,10 +386,7 @@ bool App::drawDevPanel() {
 
     panel.section("lighting");
 
-    bool defaultLighting = visualWorld.defaultLightingEnabled();
-    if (panel.toggle("default lighting", defaultLighting)) {
-        visualWorld.defaultLightingEnabled(defaultLighting);
-    }
+    const bool defaultLighting = visualWorld.defaultLightingEnabled();
 
     auto dynamicLightNodes = scene.rootNode()->children(true) | std::views::filter([](const auto& node) {
                                  return dynamic_cast<SpotLight*>(node->light().get()) != nullptr
@@ -391,7 +398,7 @@ bool App::drawDevPanel() {
         return !node->hidden();
     });
 
-    if (panel.toggle("dynamic lights", dynamicLightsEnabled)) {
+    if (panel.toggle("enable dynamic lights", dynamicLightsEnabled)) {
         for (const auto& node : dynamicLightNodes) {
             node->hidden(!dynamicLightsEnabled);
         }
@@ -433,9 +440,11 @@ bool App::drawDevPanel() {
 
     const auto applyScale = [](const LightGroup& group) {
         for (const auto& [light, initialIntensity] : group.sources) {
-            std::visit([&](const auto& source) {
-                source->intensity(initialIntensity * group.scale);
-            }, light);
+            std::visit(
+                [&](const auto& source) {
+                    source->intensity(initialIntensity * group.scale);
+                },
+                light);
         }
     };
 
@@ -449,7 +458,7 @@ bool App::drawDevPanel() {
     const auto applyWarmth = [&controls] {
         // interpolate in linear RGB. Half strength gives sRGB #FFF5E8 on white.
         static const Color WARM {"#FFEACD"};
-        const auto tint = math::lerp_linear_rgba(vec4 {1.0f}, WARM.rgba(), controls.warmth / 100.0f);
+        const auto         tint = math::lerp_linear_rgba(vec4 {1.0f}, WARM.rgba(), controls.warmth / 100.0f);
 
         for (const auto& [light, initialColor] : controls.initialColors) {
             light->color(Color {initialColor * tint});
@@ -488,13 +497,15 @@ bool App::drawDevPanel() {
         }
         for (const auto& [label, group] : controls.groups) {
             for (const auto& source : group.sources) {
-                std::visit([&](const auto& light) {
-                    const auto& color = light->color();
-                    log::app::i()("{}  {:.2f}x  glTF intensity {}  color [{}, {}, {}]"
-                                  "  sRGB #{:02X}{:02X}{:02X}",
-                                  light->name().value_or(label), group.scale, light->intensity(),
-                                  color.r(), color.g(), color.b(), color.u8r(), color.u8g(), color.u8b());
-                }, source.light);
+                std::visit(
+                    [&](const auto& light) {
+                        const auto& color = light->color();
+                        log::app::i()("{}  {:.2f}x  glTF intensity {}  color [{}, {}, {}]"
+                                      "  sRGB #{:02X}{:02X}{:02X}",
+                                      light->name().value_or(label), group.scale, light->intensity(), color.r(),
+                                      color.g(), color.b(), color.u8r(), color.u8g(), color.u8b());
+                    },
+                    source.light);
             }
         }
     }

@@ -39,7 +39,9 @@ namespace {
 
     // [Private Non-Member Prototypes]
 
-    unique_ptr<VisualWorld>   CreateVisualWorld(RenderContext& context);
+    Ground                    CreateGround();
+    Atmosphere                CreateAtmosphere();
+    unique_ptr<VisualWorld>   CreateVisualWorld(RenderContext& context, Ground ground, Atmosphere atmosphere);
     vector<shared_ptr<Node>>  ConfigureEnvironmentNodes(const Node& root);
     void                      ConfigureDynamicsNodes(const Node& root);
     shared_ptr<Node>          CreateGroundNode();
@@ -60,6 +62,8 @@ namespace {
 App::App(int argc, char* argv[]):
     Application(argc, argv, APP_LOG_LEVEL),
     _window {nullptr},
+    _ground {CreateGround()},
+    _atmosphere {CreateAtmosphere()},
     _dynamicsRoot {nullptr},
     _transientsRoot {nullptr},
     _cameraNode {nullptr},
@@ -90,7 +94,7 @@ std::unique_ptr<Scene> App::init() {
 
         // create and configure the visual world
 
-        auto visualWorld = CreateVisualWorld(*_window);
+        auto visualWorld = CreateVisualWorld(*_window, _ground, _atmosphere);
 
         // create the physics world
 
@@ -646,15 +650,7 @@ namespace {
 
     // [Private Non-Member Functions]
 
-    unique_ptr<VisualWorld> CreateVisualWorld(RenderContext& context) {
-
-        auto world = make_unique<VisualWorld>(context);
-
-        world->background(VisualWorld::Skybox {
-            .image = util::fs::CubeImageAt("nebula.webp"),
-        });
-
-        world->surface(SphereSurface {.center = {0.0f, -5000.0f, 0.0f}, .radius = 5000.0f});
+    Ground CreateGround() {
 
         auto gridMinor = Ground::Procedural::GridComponent {.color = Color {0.1f},
                                                             .spacing = 1.0f,
@@ -680,15 +676,32 @@ namespace {
         auto horizonHaze = Ground::HorizonHaze {.color = {0.025f, 0.025f, 0.0255f, 0.03f},
                                                 .angularWidth = math::radians(5.0f)};
 
-        world->ground(Ground {.fill = Ground::Procedural {.content = grid},
-                              .radialFade = radialFade,
-                              .horizonHaze = horizonHaze});
+        return Ground {.fill = Ground::Procedural {.content = grid},
+                       .radialFade = radialFade,
+                       .horizonHaze = horizonHaze};
+    }
+
+    Atmosphere CreateAtmosphere() {
 
         auto atmosphericHaze = Atmosphere::Haze {.color = {0.04f, 0.0425f, 0.045f, 0.05f}, .density = 0.5f};
 
         auto limbGlow = Atmosphere::LimbGlow {.color = {0.20f, 0.28f, 0.48f, 0.04f}, .intensity = 0.1f};
 
-        world->atmosphere(Atmosphere {.scaleHeight = 0.9f, .haze = atmosphericHaze, .limbGlow = limbGlow});
+        return Atmosphere {.scaleHeight = 0.9f, .haze = atmosphericHaze, .limbGlow = limbGlow};
+    }
+
+    unique_ptr<VisualWorld> CreateVisualWorld(RenderContext& context, Ground ground, Atmosphere atmosphere) {
+
+        auto world = make_unique<VisualWorld>(context);
+
+        world->background(VisualWorld::Skybox {
+            .image = util::fs::CubeImageAt("nebula.webp"),
+        });
+
+        world->surface(SphereSurface {.center = {0.0f, -5000.0f, 0.0f}, .radius = 5000.0f});
+
+        world->ground(ground);
+        world->atmosphere(atmosphere);
 
         return world;
     }

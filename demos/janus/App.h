@@ -21,6 +21,8 @@
 #include "a3d/Math.h"
 #include "a3d/extension/TransientsTracker.h"
 #include "a3d/extension/camera/TurntableCameraController.h"
+#include "a3d/visual/Atmosphere.h"
+#include "a3d/visual/Ground.h"
 
 #include "TransientsBuilder.h"
 
@@ -169,6 +171,8 @@ private:
     // [Private Member Variables]
 
     std::unique_ptr<a3d::Window>        _window;
+    a3d::Ground                         _ground;
+    a3d::Atmosphere                     _atmosphere;
     std::shared_ptr<a3d::Node>          _dynamicsRoot;
     std::shared_ptr<a3d::Node>          _transientsRoot;
     std::shared_ptr<a3d::Node>          _cameraNode;
