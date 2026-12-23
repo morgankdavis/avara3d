@@ -26,11 +26,12 @@
 #include "a3d/mesh/VertexAccess.h"
 #include "a3d/physics/PhysicsWorld.h"
 #include "a3d/profile/Profile.h"
-#include "a3d/render/GatherOutput.h"
-#include "a3d/render/RenderGatherer.h"
-#include "a3d/render/RenderPacket.h"
-#include "a3d/render/RenderPacketizer.h"
+#include "a3d/render/PassAssembler.h"
+#include "a3d/render/PassAssembly.h"
+#include "a3d/render/PassSorter.h"
 #include "a3d/render/Renderer.h"
+#include "a3d/render/SceneGatherer.h"
+#include "a3d/render/ScenePacket.h"
 #include "a3d/render/context/RenderContext.h"
 #include "a3d/scene/Node.h"
 #include "a3d/scene/Scene.h"
@@ -577,6 +578,10 @@ bool VisualWorld::draw(const Scene&             scene,
         firstDraw();
     });
 
+    if (!renderer->capabilities().wireframeRendering) {
+        debugOptions &= ~Scene::DebugOptions::ShowMeshWireframes;
+    }
+
     prof::profile(profiler, Profiler::Tag::EngineCpu, [&] {
         _renderContext->beginFrame(scene);
     });
@@ -610,23 +615,18 @@ bool VisualWorld::draw(const Scene&             scene,
 
     if (povValid) {
 
-        auto [view, proj] = prof::profile(profiler, Profiler::Tag::RenderPrep, [&] {
-            return std::pair {inverse(pov->worldTransform()),
-                              camera->projection(_renderContext->framebufferSize())};
+        auto [view, proj, assembly] = prof::profile(profiler, Profiler::Tag::RenderPrep, [&] {
+            auto v = inverse(pov->worldTransform());
+            auto p = camera->projection(_renderContext->framebufferSize());
+            auto scenePacket = SceneGatherer::Gather(scene, v, physicsWorld, debugOptions, stats);
+            auto a = PassAssembler::Assemble(scenePacket);
+            PassSorter::SortItems(a);
+            return std::tuple {v, p, std::move(a)};
         });
 
-        auto gatherOutput = prof::profile(profiler, Profiler::Tag::RenderPrep, [&] {
-            return RenderGatherer::Gather(scene, view, physicsWorld, debugOptions, stats);
-        });
-
-        auto renderPacket = prof::profile(profiler, Profiler::Tag::RenderPrep, [&] {
-            return RenderPacketizer::Packetize(gatherOutput);
-        });
-
-        Renderer::FrameParams params = {*_renderContext, view, proj, debugOptions, &stats, &profiler,
+        Renderer::FrameParams params = {*_renderContext,   view, proj, debugOptions, &stats, &profiler,
                                         camera->contrast()};
-
-        renderer->renderPacket(renderPacket, params);
+        renderer->render(assembly, params);
     }
     else {
         prof::profile(profiler, Profiler::Tag::RenderSubmit, [&] {

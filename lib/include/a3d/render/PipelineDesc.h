@@ -19,41 +19,43 @@ namespace a3d {
 
 // [Internal Types]
 
-using PipelineId                                = uint32_t;
-static constexpr PipelineId INVALID_PIPELINE_ID = 0xFFFFFFFFu;
-
-enum class DepthFunc : uint8_t {
-    Less,
-    Lequal,
-    Equal,
-    Greater,
-    Gequal,
-    Notequal,
-    Always,
-    Never
-};
-
-enum class ShaderKind : uint8_t {
-    Skybox,
-    Ground,
-    Default,
-    Wireframe,
-    Lines
-};
-
-enum class PassKind : uint8_t {
-    // execution order is explicit in drawPacket().
-    Background,
-    Ground,
-    Opaque,
-    Mask,
-    Transparent,
-    Wireframe,
-    Lines
-};
-
 struct PipelineDesc {
-    // keep PipelineDescHash() and PacketSorter.cc's PackPipelineState() in sync with these fields.
+
+    // [Internal Types]
+
+    enum class DepthFunc : uint8_t {
+        Less,
+        Lequal,
+        Equal,
+        Greater,
+        Gequal,
+        Notequal,
+        Always,
+        Never
+    };
+
+    enum class ShaderKind : uint8_t {
+        Skybox,
+        Ground,
+        Default,
+        Wireframe,
+        Lines
+    };
+
+    enum class PassKind : uint8_t {
+        // The renderer submits passes in an explicit order.
+        Background,
+        Ground,
+        Opaque,
+        Mask,
+        Transparent,
+        Wireframe,
+        Lines
+    };
+
+    // [Internal Member Variables]
+
+    // keep PipelineDescHash() and PassSorter.cc's PackPipelineState() in sync with these fields.
     PassKind                passKind        = PassKind::Opaque;
     ShaderKind              shaderKind      = ShaderKind::Default;
     VertexLayout            vertexLayoutKey = VertexLayout::None;

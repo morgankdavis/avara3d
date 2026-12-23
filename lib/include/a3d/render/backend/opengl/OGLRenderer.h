@@ -10,13 +10,12 @@
 #define AVARA3D_RENDER_BACKEND_OPENGL_OGLRENDERER_H
 
 #include <memory>
-#include <optional>
 
-#include "a3d/mesh/primitive/Box.h"
 #include "a3d/render/Renderer.h"
 #include "a3d/render/backend/opengl/GLTypes.h"
 #include "a3d/render/backend/opengl/ImguiContext.h"
 #include "a3d/render/backend/opengl/OGLDebugLines.h"
+#include "a3d/render/backend/opengl/OGLDrawPacket.h"
 #include "a3d/render/backend/opengl/OGLDrawTimer.h"
 #include "a3d/render/backend/opengl/OGLMemoryTracker.h"
 #include "a3d/render/backend/opengl/OGLResourceCache.h"
@@ -24,32 +23,11 @@
 
 namespace a3d {
 
-struct LinesPass;
-
-class Color;
-class GLSLProgram;
-class MeshElement;
-class Line;
+class OGLResolver;
 
 class OGLRenderer : public Renderer {
 
 public:
-    // [Internal Types]
-
-    struct GLStateCache {
-        PipelineId      pipelineId = INVALID_PIPELINE_ID;
-        gl::uint_t      program    = 0; // currently bound GL program
-        const Material* material   = nullptr; // last bound material
-        uint32_t        indexCount = 0;
-    };
-
-    struct BoundElement {
-        gl::uint_t  vao         = 0;
-        gl::sizei_t indexCount  = 0;
-        gl::enum_t  indexType   = gl::value::unsigned_int;
-        gl::sizei_t vertexCount = 0;
-    };
-
     // [Internal Static Members]
 
     using GLGetProcAddress = void* (*)(const char* name);
@@ -88,28 +66,9 @@ public:
 
     void                          clear(const ClearCommand& cmd, const RenderContext& context) override;
 
-    void                          renderPacket(RenderPacket& packet, const FrameParams& frame) override;
+    void                          render(const PassAssembly& assembly, const FrameParams& frame) override;
 
     Image                         snapshot(const RenderContext& context) const override;
-
-protected:
-    // [Renderer Protected Member Functions]
-
-    void drawBackground(const BackgroundPass& backgroundPass,
-                        const math::mat4&     view,
-                        const math::mat4&     proj) override;
-    void drawGround(const GroundPass& groundPass, const math::mat4& view, const math::mat4& proj) override;
-    void bindPipeline(PipelineId pipelineId) override;
-    void bindMaterial(const Material& material) override;
-    void bindMeshElement(const MeshElement& element) override;
-    void applyMVP(const math::mat4& model, const math::mat4& view, const math::mat4& proj) override;
-    void drawElements() override;
-    void drawLines(const LinesPass&     pass,
-                   const RenderContext& context,
-                   const math::mat4&    view,
-                   const math::mat4&    proj) override;
-    void resolvePacket(RenderPacket& packet, const FrameParams& frame) override;
-    void drawPacket(const RenderPacket& packet, const FrameParams& frame) override;
 
 private:
     // [Private Types]
@@ -125,34 +84,33 @@ private:
 
     // [Private Member Functions]
 
-    GLSLProgram& programForShaderKind(ShaderKind kind) const;
-    void         drawDebugLines(const math::mat4& model, const math::mat4& view, const math::mat4& proj);
-    void         syncImguiMemoryStats();
+    void draw(const OGLDrawPacket& packet, const FrameParams& frame);
+    void drawBackground(const OGLDrawPacket::BackgroundPass& pass, const FrameParams& frame);
+    void drawGround(const OGLDrawPacket::GroundPass& pass, const FrameParams& frame);
+    void drawLines(const OGLDrawPacket::LinesPass& pass, const FrameParams& frame);
+    void bindPipeline(const OGLPipeline& pipeline);
+    void bindMaterial(const OGLMaterial& material);
+    void drawElements(const OGLMeshElement& element);
+    void syncImguiMemoryStats();
 
     // [Private Member Variables]
 
-    bool         _isInitialized;
+    bool _isInitialized;
     OGLRenderer::Capabilities    _glCapabilities;
     Renderer::Capabilities       _capabilities;
     unsigned                     _glEnvironmentUBO;
-    std::unique_ptr<GLSLProgram> _skyboxProgram;
-    std::unique_ptr<GLSLProgram> _groundProgram;
-    std::unique_ptr<GLSLProgram> _defaultProgram;
-    std::unique_ptr<GLSLProgram> _wireframeProgram;
-    std::unique_ptr<GLSLProgram> _linesProgram;
+    std::unique_ptr<OGLResolver> _resolver;
     OGLMemoryTracker             _memoryTracker;
 #ifdef A3D_GL_WEB
     std::unique_ptr<WebSceneTarget> _webSceneTarget;
 #endif
-    std::optional<Box>           _skyboxGeometry;
-    OGLResourceCache             _resourceCache;
-    GLStateCache                 _state;
-    BoundElement                 _boundElement;
-    gl::uint_t                   _fullscreenTriangleVao;
-    OGLDebugLines                _debugLines;
-    ImguiContext                 _imguiContext;
-    StatsOverlay                 _statsOverlay;
-    OGLDrawTimer                 _drawTimer;
+    OGLResourceCache   _resourceCache;
+    const OGLPipeline* _boundPipeline;
+    gl::uint_t         _fullscreenTriangleVao;
+    OGLDebugLines      _debugLines;
+    ImguiContext       _imguiContext;
+    StatsOverlay       _statsOverlay;
+    OGLDrawTimer       _drawTimer;
 };
 
 } // namespace a3d

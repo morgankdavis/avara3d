@@ -14,8 +14,8 @@
 #include <cstdint>
 #include <memory>
 #include <unordered_map>
-#include <vector>
 
+#include "a3d/Math.h"
 #include "a3d/render/PipelineDesc.h"
 #include "a3d/render/backend/opengl/GLTypes.h"
 #include "a3d/visual/material/Material.h"
@@ -24,16 +24,13 @@
 
 namespace a3d {
 
+class GLSLProgram;
 class MeshElement;
 class OGLMemoryTracker;
+class OGLResourceCache;
 class TextureBinding;
 
 // [Internal Types]
-
-struct OGLPipeline {
-    PipelineDesc desc    = {};
-    gl::uint_t   program = 0;
-};
 
 struct OGLMeshElement {
     gl::uint_t   vao             = 0;
@@ -59,9 +56,42 @@ struct OGLTextureBinding {
     gl::uint_t sampler = 0;
 };
 
+// Resolved once per source material for the current submission.
 struct OGLMaterial {
-    std::array<OGLTextureBinding, Material::PROPERTY_COUNT> bindings {};
-    float                                                   specularExponent = 64.0f;
+    enum class Contents : unsigned {
+        None    = 0,
+        Color   = 1,
+        Texture = 2
+    };
+
+    struct Property {
+        Contents          contents = Contents::None;
+        math::vec4        color {0.0f}; // also the diffuse or specular texture factor
+        OGLTextureBinding binding {};
+        unsigned          uvChannel    = 0;
+        bool              hasUVMapping = false;
+        math::mat3        uvTransform {1.0f};
+    };
+
+    OGLMaterial(const Material& material, OGLResourceCache& cache);
+
+    std::array<Property, Material::PROPERTY_COUNT> properties {};
+    float                                          specularExponent        = 64.0f;
+    bool                                           locksAmbientWithDiffuse = false;
+    Material::AlphaMode                            alphaMode               = Material::AlphaMode::Opaque;
+    float                                          alphaCutoff             = 0.0f;
+};
+
+struct OGLPipeline {
+    OGLPipeline(const PipelineDesc& desc, GLSLProgram& program, bool polygonModeSupported);
+
+    bool         supportsMapping(const OGLMaterial::Property& property) const;
+
+    PipelineDesc desc;
+    GLSLProgram& program;
+    gl::enum_t   polygonMode = 0;
+    bool         hasUV0      = false;
+    bool         hasUV1      = false;
 };
 
 struct SamplerHash {
@@ -85,10 +115,10 @@ public:
 
     // [Internal Member Functions]
 
-    PipelineId            ensurePipeline(const PipelineDesc& desc, gl::uint_t program);
-    const OGLPipeline&    pipeline(PipelineId pipelineId) const;
+    const OGLPipeline&    ensurePipeline(const PipelineDesc& desc,
+                                         GLSLProgram&        program,
+                                         bool                polygonModeSupported);
     const OGLMeshElement& ensureMeshElement(MeshElement& element);
-    OGLMaterial           resolveMaterial(const Material& material);
     OGLTextureBinding     resolveTextureBinding(const TextureBinding& binding);
     OGLTexture            ensureTexture(const Texture& texture, bool mipmapsRequired = false);
     void                  releaseExpiredTextures();
@@ -104,16 +134,15 @@ private:
 
     // [Private Member Functions]
 
-    void                                                           releaseTexture(OGLTexture& resource);
+    void                                                            releaseTexture(OGLTexture& resource);
 
     // [Private Member Variables]
 
-    OGLMemoryTracker&                                              _memoryTracker;
-    std::unordered_map<PipelineDesc, PipelineId, PipelineDescHash> _pipelineMap;
-    std::vector<OGLPipeline>                                       _pipelineList;
-    std::unordered_map<MeshElement*, OGLMeshElement>               _meshElementMap;
-    std::unordered_map<const void*, CachedTexture>                 _textureMap;
-    std::unordered_map<Sampler, OGLSampler, SamplerHash>           _samplerMap;
+    OGLMemoryTracker&                                               _memoryTracker;
+    std::unordered_map<PipelineDesc, OGLPipeline, PipelineDescHash> _pipelineMap;
+    std::unordered_map<MeshElement*, OGLMeshElement>                _meshElementMap;
+    std::unordered_map<const void*, CachedTexture>                  _textureMap;
+    std::unordered_map<Sampler, OGLSampler, SamplerHash>            _samplerMap;
 };
 
 } // namespace a3d

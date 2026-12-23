@@ -8,6 +8,8 @@
 
 #include "a3d/render/backend/opengl/OGLDebugLines.h"
 
+#include <stdexcept>
+
 #include "a3d/render/backend/opengl/gl.h"
 #include "a3d/render/backend/opengl/OGLMemoryTracker.h"
 
@@ -26,9 +28,18 @@ void OGLDebugLines::ensureBuffers() {
     }
 
     glGenVertexArrays(1, &vao);
-    glBindVertexArray(vao);
+    if (!vao) {
+        throw std::runtime_error("Couldn't create debug line vertex array.");
+    }
 
     glGenBuffers(1, &vbo);
+    if (!vbo) {
+        glDeleteVertexArrays(1, &vao);
+        vao = 0;
+        throw std::runtime_error("Couldn't create debug line vertex buffer.");
+    }
+
+    glBindVertexArray(vao);
     glBindBuffer(GL_ARRAY_BUFFER, vbo);
 
     // position (location 0)

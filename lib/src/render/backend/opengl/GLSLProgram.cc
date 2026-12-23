@@ -9,7 +9,9 @@
 #include "a3d/render/backend/opengl/GLSLProgram.h"
 
 #include <format>
+#include <numeric>
 #include <stdexcept>
+#include <vector>
 
 #include "a3d/render/backend/opengl/gl.h" // MOVE?
 
@@ -126,8 +128,7 @@ bool GLSLProgram::link() {
         return false;
     }
     else {
-        _uniformLocationCache.clear();
-
+        cacheUniformLocations();
         isLinked(true);
         log::i()("Done.");
         return true;
@@ -358,7 +359,6 @@ void GLSLProgram::prepare() {
             log::i()("Shaders for program '{}' compiled.", _name);
 
             if (link()) {
-                // _uniformLocationCache = map<string, int>();
                 log::i()("Program '{}' linked.", _name);
             }
             else {
@@ -426,29 +426,56 @@ bool GLSLProgram::compile(const string& source, ShaderType type) {
     }
 }
 
-// int GLSLProgram::getUniformLocation(const char* name) {
-//
-//     GLint location = -1;
-//     // if (_uniformLocationCache.find(name) == _uniformLocationCache.end()) {
-//     location = glGetUniformLocation(_glID, name);
-//
-//     if (location < 0) {
-//         log::e()("Could not find uniform location: {}", name);
-//     }
-//
-//     return location;
-// }
+void GLSLProgram::cacheUniformLocations() {
+    _uniformLocationCache.clear();
 
-int GLSLProgram::getUniformLocation(const char* name) {
-    if (const auto it = _uniformLocationCache.find(string_view {name}); it != _uniformLocationCache.end()) {
-        return it->second;
+    GLint count = 0;
+    glGetProgramiv(_glID, GL_ACTIVE_UNIFORMS, &count);
+    if (count == 0) {
+        return;
     }
 
-    const int location = glGetUniformLocation(_glID, name);
+    // exclude entire uniform blocks in one query. EnvironmentBlock alone contains hundreds of fields
+    vector<GLuint> indices(count);
+    iota(indices.begin(), indices.end(), 0u);
+    vector<GLint> blocks(count);
+    glGetActiveUniformsiv(_glID, count, indices.data(), GL_UNIFORM_BLOCK_INDEX, blocks.data());
 
-    _uniformLocationCache.emplace(name, location);
+    GLint maxLength = 0;
+    glGetProgramiv(_glID, GL_ACTIVE_UNIFORM_MAX_LENGTH, &maxLength);
+    vector<GLchar> buffer(maxLength);
+    for (const GLuint index : indices) {
+        if (blocks[index] != -1) {
+            continue;
+        }
 
-    return location;
+        GLsizei length = 0;
+        GLint   size = 0;
+        GLenum  type = 0;
+        glGetActiveUniform(_glID, index, maxLength, &length, &size, &type, buffer.data());
+        const GLint location = glGetUniformLocation(_glID, buffer.data());
+        if (location < 0) {
+            continue;
+        }
+
+        string name(buffer.data(), length);
+        _uniformLocationCache.emplace(name, location);
+
+        // an array's base name and its first element address the same uniform
+        if (name.ends_with("[0]")) {
+            name.resize(name.size() - 3);
+            _uniformLocationCache.emplace(name, location);
+            for (GLint i = 1; i < size; ++i) {
+                const auto element = std::format("{}[{}]", name, i);
+                _uniformLocationCache.emplace(element, glGetUniformLocation(_glID, element.c_str()));
+            }
+        }
+    }
+}
+
+int GLSLProgram::getUniformLocation(const char* name) const {
+    const auto it = _uniformLocationCache.find(string_view {name});
+    return it == _uniformLocationCache.end() ? -1 : it->second;
 }
 
 void GLSLProgram::glID(GLuint glID) {

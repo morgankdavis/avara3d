@@ -383,22 +383,18 @@
                 <p class="arch-overline">Rendering</p>
                 <h2 id="rendering-heading">Turning a scene into a frame.</h2>
 
-                <p class="rendering-summary"><a class="arch-api-link" href="api/classa3d_1_1VisualWorld.html"><code>VisualWorld</code></a> coordinates rendering for the active scene. Each frame,
-                    scene traversal gathers the visible cameras, lights, meshes, materials, and transforms into an immutable
-                    snapshot
-                    needed to render the frame. This keeps the mutable scene graph as the application-facing model while giving
-                    rendering a stable set of inputs. The gathered state is then resolved to graphics resources and converted
-                    into
-                    backend-oriented render packets. Packets are sorted by pipeline state before execution, reducing unnecessary
-                    graphics-state
-                    changes. Those packets are consumed by <a class="arch-api-link" href="api/classa3d_1_1Renderer.html"><code>Renderer</code></a>, which owns OpenGL/WebGL execution through the
-                    active
-                    <a class="arch-api-link" href="api/classa3d_1_1RenderContext.html"><code>RenderContext</code></a>. The result is a staged pipeline from scene representation to extracted frame
-                    state to GPU work, rather than rendering logic being embedded throughout scene objects.</p>
+                <p class="rendering-summary"><a class="arch-api-link" href="api/classa3d_1_1VisualWorld.html"><code>VisualWorld</code></a> coordinates rendering for the active scene.
+                    Each frame, SceneGatherer collects visible mesh elements, transforms, materials, lights, and
+                    environment settings. PassAssembler assigns items to passes. PassSorter orders items within each pass
+                    to reduce state changes while preserving render order and sorting transparent items back to front.
+                    The OpenGL backend resolves pipelines, geometry, and materials into a draw packet.
+                    <a class="arch-api-link" href="api/classa3d_1_1Renderer.html"><code>Renderer</code></a> then uploads
+                    the environment and submits draws through the active
+                    <a class="arch-api-link" href="api/classa3d_1_1RenderContext.html"><code>RenderContext</code></a>.</p>
             </div>
             <div class="render-pipeline"
                  role="img"
-                 aria-label="Scene graph flows through RenderGatherer, GatherOutput, RenderPacketizer, RenderPacket, Renderer, and OpenGL or WebGL.">
+                 aria-label="Gather scene data, assemble passes, sort items, resolve GPU resources, then draw using OpenGL or WebGL.">
 
                 <div>
                     <small>Scene state</small>
@@ -408,29 +404,29 @@
                 <span>→</span>
 
                 <div>
-                    <small>Gathering</small>
-                    <strong>RenderGatherer</strong>
+                    <small>SceneGatherer</small>
+                    <strong>ScenePacket</strong>
                 </div>
 
                 <span>→</span>
 
                 <div>
-                    <small>Frame snapshot</small>
-                    <strong>GatherOutput</strong>
+                    <small>PassAssembler</small>
+                    <strong>PassAssembly</strong>
                 </div>
 
                 <span>→</span>
 
                 <div>
-                    <small>Packetization</small>
-                    <strong>RenderPacketizer</strong>
+                    <small>PassSorter</small>
+                    <strong>Sorted items</strong>
                 </div>
 
                 <span>→</span>
 
                 <div>
-                    <small>Render packet</small>
-                    <strong>RenderPacket</strong>
+                    <small>OGLResolver</small>
+                    <strong>OGLDrawPacket</strong>
                 </div>
 
                 <span>→</span>

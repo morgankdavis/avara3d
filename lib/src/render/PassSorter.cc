@@ -1,18 +1,17 @@
 //
-//  PacketSorter.cc
+//  PassSorter.cc
 //  avara3d
 //
 //  Created by Morgan Davis on 1/4/26.
 //  Copyright © 2026 Morgan K Davis. All rights reserved.
 //
 
-#include "a3d/render/PacketSorter.h"
+#include "a3d/render/PassSorter.h"
 
 #include <algorithm>
 #include <compare>
 
 #include "a3d/render/PipelineDesc.h"
-#include "a3d/render/RenderPacket.h"
 
 using namespace std;
 
@@ -24,14 +23,14 @@ namespace {
     uint32_t PtrHash32(const void* p);
     uint16_t PtrHash16(const void* p);
     uint32_t PackPipelineState(const PipelineDesc& desc);
-    void     SortBatchedItems(vector<DrawItem>& items);
-    void     SortTransparentItems(vector<DrawItem>& items);
+    void     SortBatchedItems(vector<PassAssembly::Item>& items);
+    void     SortTransparentItems(vector<PassAssembly::Item>& items);
 
 } // namespace
 
 // [Internal Static Member Functions]
 
-uint64_t PacketSorter::MakeBatchKey(const DrawItem& item) {
+uint64_t PassSorter::MakeBatchKey(const PassAssembly::Item& item) {
 
     uint64_t batchKey = uint64_t {PackPipelineState(item.desc)} << 32;
     batchKey |= uint64_t {PtrHash16(item.material)} << 16;
@@ -40,12 +39,12 @@ uint64_t PacketSorter::MakeBatchKey(const DrawItem& item) {
     return batchKey;
 }
 
-void PacketSorter::SortPacket(RenderPacket& packet) {
+void PassSorter::SortItems(PassAssembly& assembly) {
 
-    SortBatchedItems(packet.opaquePassItems);
-    SortBatchedItems(packet.maskPassItems);
-    SortTransparentItems(packet.transparentPassItems);
-    SortBatchedItems(packet.wireframePassItems);
+    SortBatchedItems(assembly.opaquePassItems);
+    SortBatchedItems(assembly.maskPassItems);
+    SortTransparentItems(assembly.transparentPassItems);
+    SortBatchedItems(assembly.wireframePassItems);
 }
 
 namespace {
@@ -89,13 +88,13 @@ namespace {
         return key;
     }
 
-    void SortBatchedItems(vector<DrawItem>& items) {
+    void SortBatchedItems(vector<PassAssembly::Item>& items) {
 
         for (auto& item : items) {
-            item.batchKey = PacketSorter::MakeBatchKey(item);
+            item.batchKey = PassSorter::MakeBatchKey(item);
         }
 
-        std::sort(items.begin(), items.end(), [](const DrawItem& a, const DrawItem& b) {
+        std::sort(items.begin(), items.end(), [](const PassAssembly::Item& a, const PassAssembly::Item& b) {
             if (a.renderOrder != b.renderOrder) {
                 return a.renderOrder < b.renderOrder;
             }
@@ -106,9 +105,9 @@ namespace {
         });
     }
 
-    void SortTransparentItems(vector<DrawItem>& items) {
+    void SortTransparentItems(vector<PassAssembly::Item>& items) {
 
-        std::sort(items.begin(), items.end(), [](const DrawItem& a, const DrawItem& b) {
+        std::sort(items.begin(), items.end(), [](const PassAssembly::Item& a, const PassAssembly::Item& b) {
             if (a.renderOrder != b.renderOrder) {
                 return a.renderOrder < b.renderOrder;
             }

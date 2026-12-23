@@ -21,6 +21,7 @@
 #include "a3d/log/Log.h"
 #include "a3d/mesh/IndexAccess.h"
 #include "a3d/mesh/MeshElement.h"
+#include "a3d/mesh/VertexAccess.h"
 #include "a3d/mesh/VertexLayout.h"
 #include "a3d/mesh/VertexLayoutDesc.h"
 #include "a3d/render/backend/opengl/gl.h"
@@ -35,6 +36,96 @@ using namespace std;
 namespace a3d {
 
 // [Internal Member Functions]
+
+OGLMaterial::OGLMaterial(const Material& material, OGLResourceCache& cache):
+    specularExponent {material.specularExponent()},
+    locksAmbientWithDiffuse {material.locksAmbientWithDiffuse()},
+    alphaMode {material.alphaMode()},
+    alphaCutoff {material.alphaCutoff()} {
+
+    for (const auto& [property, type] : material.properties()) {
+        auto& out = properties[static_cast<size_t>(type)];
+        if (const auto* color = get_if<Color>(property)) {
+            out.contents = Contents::Color;
+            out.color = color->rgba();
+        }
+        else if (const auto* binding = get_if<TextureBinding>(property)) {
+            const auto& mapping = binding->uvMapping();
+            if (!holds_alternative<shared_ptr<const Image>>(binding->texture())
+                || (mapping && mapping->channel > 1)) {
+                out = {Contents::Color, Color::Magenta().rgba()};
+                continue;
+            }
+
+            const auto pair = cache.resolveTextureBinding(*binding);
+            if (!pair.texture || !pair.sampler) {
+                out = {Contents::Color, Color::Magenta().rgba()};
+                continue;
+            }
+
+            out.contents = Contents::Texture;
+            out.binding = pair;
+            if (mapping) {
+                out.hasUVMapping = true;
+                out.uvChannel = mapping->channel;
+                out.uvTransform = mapping->transform;
+            }
+            if (type == Material::PropertyType::Diffuse) {
+                out.color = material.diffuseTextureFactor().rgba();
+            }
+            else if (type == Material::PropertyType::Specular) {
+                out.color = material.specularTextureFactor().rgba();
+            }
+        }
+    }
+}
+
+OGLPipeline::OGLPipeline(const PipelineDesc& desc, GLSLProgram& program, bool polygonModeSupported):
+    desc {desc},
+    program {program} {
+
+    const auto& layout = GetVertexLayoutDesc(desc.vertexLayoutKey);
+    const auto  has = [&](VertexSemantic semantic) {
+        return VertexAccess::FindAttrib(layout, semantic) != nullptr;
+    };
+    using ShaderKind = PipelineDesc::ShaderKind;
+    if (desc.shaderKind != ShaderKind::Ground && !has(VertexSemantic::Position)) {
+        throw logic_error("Vertex layout lacks positions.");
+    }
+    if (desc.shaderKind == ShaderKind::Lines && !has(VertexSemantic::Color0)) {
+        throw logic_error("Debug lines require vertex colors.");
+    }
+    hasUV0 = has(VertexSemantic::TexCoord0);
+    hasUV1 = has(VertexSemantic::TexCoord1);
+
+    if (!polygonModeSupported) {
+        return;
+    }
+#ifdef A3D_GL_DESKTOP
+    switch (desc.fillMode) {
+        case Material::FillMode::Fill:
+            polygonMode = GL_FILL;
+            break;
+        case Material::FillMode::Lines:
+            polygonMode = GL_LINE;
+            break;
+        case Material::FillMode::Points:
+            polygonMode = GL_POINT;
+            break;
+    }
+#elif defined(A3D_GL_WEB)
+    // WEBGL_polygon_mode lacks point mode. Restore fill after a previous lines pipeline.
+    polygonMode = desc.fillMode == Material::FillMode::Lines ? GL_LINE_WEBGL : GL_FILL_WEBGL;
+#endif
+}
+
+bool OGLPipeline::supportsMapping(const OGLMaterial::Property& property) const {
+    if (desc.shaderKind == PipelineDesc::ShaderKind::Ground) {
+        // Ground generates UV0 from world-space XZ and accepts an omitted mapping.
+        return property.uvChannel == 0;
+    }
+    return property.hasUVMapping && (property.uvChannel == 0 ? hasUV0 : hasUV1);
+}
 
 std::size_t SamplerHash::operator()(const Sampler& sampler) const noexcept {
 
@@ -58,15 +149,14 @@ namespace {
 
     // [Private Non-Member Prototypes]
 
-    OGLPipeline BuildPipeline(const PipelineDesc& desc, gl::uint_t program);
-    GLenum      GLFilterModeForFilterMode(Sampler::FilterMode mode);
-    GLenum      GLWrapModeForWrapMode(Sampler::WrapMode mode);
-    bool        UsesMipmaps(Sampler::FilterMode mode);
-    void        GLAttribFor(VertexAttribFormat f, GLint& comps, GLenum& type);
-    GLenum      GLTargetForTexture(const Texture& texture);
-    unsigned    BufferTextureContents(const Texture& texture);
-    GLenum      GLIndexTypeForIndexFormat(IndexFormat format);
-    uint64_t    TextureStorageBytes(const Texture& texture, bool includeMipmaps);
+    GLenum   GLFilterModeForFilterMode(Sampler::FilterMode mode);
+    GLenum   GLWrapModeForWrapMode(Sampler::WrapMode mode);
+    bool     UsesMipmaps(Sampler::FilterMode mode);
+    void     GLAttribFor(VertexAttribFormat f, GLint& comps, GLenum& type);
+    GLenum   GLTargetForTexture(const Texture& texture);
+    unsigned BufferTextureContents(const Texture& texture);
+    GLenum   GLIndexTypeForIndexFormat(IndexFormat format);
+    uint64_t TextureStorageBytes(const Texture& texture, bool includeMipmaps);
 
 } // namespace
 
@@ -124,25 +214,11 @@ OGLResourceCache::~OGLResourceCache() {
 
 // [Internal Member Functions]
 
-PipelineId OGLResourceCache::ensurePipeline(const PipelineDesc& desc, gl::uint_t program) {
-
-    if (auto it = _pipelineMap.find(desc); it != _pipelineMap.end()) {
-
-        return it->second;
-    }
-
-    OGLPipeline pipeline = BuildPipeline(desc, program);
-
-    const PipelineId pipelineId = static_cast<PipelineId>(_pipelineList.size());
-
-    _pipelineList.push_back(std::move(pipeline));
-    _pipelineMap.emplace(desc, pipelineId);
-
-    return pipelineId;
-}
-
-const OGLPipeline& OGLResourceCache::pipeline(PipelineId pipelineId) const {
-    return _pipelineList.at(pipelineId);
+const OGLPipeline& OGLResourceCache::ensurePipeline(const PipelineDesc& desc,
+                                                    GLSLProgram&        program,
+                                                    bool                polygonModeSupported) {
+    // Packet references to map entries remain valid when later insertions rehash the map.
+    return _pipelineMap.try_emplace(desc, desc, program, polygonModeSupported).first->second;
 }
 
 const OGLMeshElement& OGLResourceCache::ensureMeshElement(MeshElement& element) {
@@ -184,9 +260,19 @@ const OGLMeshElement& OGLResourceCache::ensureMeshElement(MeshElement& element) 
     res.vertexLayoutKey = layout;
 
     // create GL objects
-    glGenVertexArrays(1, (GLuint*) &res.vao);
-    glGenBuffers(1, (GLuint*) &res.vbo);
-    glGenBuffers(1, (GLuint*) &res.ebo);
+    glGenVertexArrays(1, &res.vao);
+    if (!res.vao) {
+        throw runtime_error("Couldn't create mesh vertex array.");
+    }
+    glGenBuffers(1, &res.vbo);
+    glGenBuffers(1, &res.ebo);
+    if (!res.vbo || !res.ebo) {
+        glDeleteBuffers(1, &res.vbo);
+        glDeleteBuffers(1, &res.ebo);
+        glDeleteVertexArrays(1, &res.vao);
+        res = {};
+        throw runtime_error("Couldn't create mesh buffers.");
+    }
 
     glBindVertexArray((GLuint) res.vao);
 
@@ -279,20 +365,6 @@ const OGLMeshElement& OGLResourceCache::ensureMeshElement(MeshElement& element) 
     element.dirtyMask(util::bitmask::remove(element.dirtyMask(), MeshElement::DirtyMask::IndexData));
 
     return res;
-}
-
-OGLMaterial OGLResourceCache::resolveMaterial(const Material& material) {
-
-    OGLMaterial resource {};
-    resource.specularExponent = material.specularExponent();
-
-    for (const auto& [property, type] : material.properties()) {
-        if (const auto* binding = get_if<TextureBinding>(property)) {
-            resource.bindings[static_cast<size_t>(type)] = resolveTextureBinding(*binding);
-        }
-    }
-
-    return resource;
 }
 
 OGLTextureBinding OGLResourceCache::resolveTextureBinding(const TextureBinding& binding) {
@@ -421,16 +493,6 @@ namespace {
 
     // [Private Non-Member Functions]
 
-    OGLPipeline BuildPipeline(const PipelineDesc& desc, gl::uint_t program) {
-
-        OGLPipeline pipeline;
-
-        pipeline.desc = desc;
-        pipeline.program = program;
-
-        return pipeline;
-    }
-
     GLenum GLFilterModeForFilterMode(Sampler::FilterMode mode) {
         switch (mode) {
             case Sampler::FilterMode::Nearest:
@@ -505,8 +567,8 @@ namespace {
 
         const auto upload = [](GLenum target, const Image& image) {
             const GLint internalFormat = image.encoding() == Image::Encoding::SRGB ? GL_SRGB8_ALPHA8 : GL_RGBA8;
-            glTexImage2D(target, 0, internalFormat, image.width(), image.height(), 0, GL_RGBA,
-                         GL_UNSIGNED_BYTE, image.buffer().data());
+            glTexImage2D(target, 0, internalFormat, image.width(), image.height(), 0, GL_RGBA, GL_UNSIGNED_BYTE,
+                         image.buffer().data());
         };
 
         if (const auto* image = get_if<shared_ptr<const Image>>(&texture)) {
