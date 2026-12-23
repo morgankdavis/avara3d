@@ -84,6 +84,7 @@ private:
 
     // [Private Member Functions]
 
+    void uploadEnvironment(const OGLDrawPacket::Environment& environment);
     void draw(const OGLDrawPacket& packet, const FrameParams& frame);
     void drawBackground(const OGLDrawPacket::BackgroundPass& pass, const FrameParams& frame);
     void drawGround(const OGLDrawPacket::GroundPass& pass, const FrameParams& frame);

@@ -16,7 +16,6 @@
 #include <stdexcept>
 #include <utility>
 #include <variant>
-#include <vector>
 
 #include "a3d/render/backend/opengl/gl.h" // must be before imgui_impl_opengl3.h
 
@@ -41,13 +40,7 @@
 #include "a3d/render/backend/opengl/OGLResourceCache.h"
 #include "a3d/render/backend/opengl/GLSLProgram.h"
 #include "a3d/render/context/RenderContext.h"
-#include "a3d/scene/Node.h"
 #include "a3d/scene/Scene.h"
-#include "a3d/util/Enum.h"
-#include "a3d/visual/light/AmbientLight.h"
-#include "a3d/visual/light/DirectionalLight.h"
-#include "a3d/visual/light/PointLight.h"
-#include "a3d/visual/light/SpotLight.h"
 #include "a3d/visual/material/Material.h"
 
 #define A3D_GL_CHECK()                                                                                         \
@@ -66,11 +59,6 @@ namespace {
 
     // [Private Constants]
 
-    constexpr std::size_t MAX_AMBIENT_LIGHTS {16};
-    constexpr std::size_t MAX_DIRECTIONAL_LIGHTS {16};
-    constexpr std::size_t MAX_POINT_LIGHTS {128};
-    constexpr std::size_t MAX_SPOT_LIGHTS {64};
-
     const GLuint ENV_BINDING_POINT {0};
 
     constexpr bool ENABLE_GPU_TIMING {true};
@@ -81,153 +69,12 @@ namespace {
     constexpr gl::uint_t IMGUI_INDEX_BUFFER_ALLOCATION_ID {2};
     constexpr gl::uint_t IMGUI_TEXTURE_ALLOCATION_ID {3};
 
-    // [Private Types]
-
-    static_assert(sizeof(vec4) == 16);
-    static_assert(sizeof(vec3) == 12);
-
-    struct AmbientLightGLSLStruct {
-        vec4 color;
-    };
-
-    static_assert(sizeof(AmbientLightGLSLStruct) == 16);
-
-    struct DirectionalLightGLSLStruct {
-        vec4 color;
-        vec3 direction_eye;
-        f32  intensity;
-    };
-
-    static_assert(sizeof(DirectionalLightGLSLStruct) == 32);
-
-    struct PointLightGLSLStruct {
-        vec4 color;
-        vec3 position_eye;
-        f32  intensity;
-        f32  constantAttenuation;
-        f32  linearAttenuation;
-        f32  quadraticAttenuation;
-        f32  _pad_0_;
-    };
-
-    static_assert(sizeof(PointLightGLSLStruct) == 48);
-
-    struct SpotLightGLSLStruct {
-        vec4     color;
-        vec3     position_eye;
-        f32      intensity;
-        vec3     direction_eye;
-        f32      _pad_0_;
-        f32      innerAngleCos;
-        f32      outerAngleCos;
-        uint32_t featheringMode;
-        f32      constantAttenuation;
-        f32      linearAttenuation;
-        f32      quadraticAttenuation;
-        f32      _pad_1_;
-        f32      _pad_2_;
-    };
-
-    static_assert(sizeof(SpotLightGLSLStruct) == 80);
-
-    enum class SurfaceType : uint32_t {
-        None = 0,
-        Plane = 1,
-        Sphere = 2
-    };
-
-    struct SurfaceGLSLStruct {
-        uint32_t type;
-        f32      planeHeight;
-        f32      _pad_0_;
-        f32      _pad_1_;
-        vec3     sphereCenter;
-        f32      sphereRadius;
-    };
-
-    static_assert(sizeof(SurfaceGLSLStruct) == 32);
-
-    struct FogGLSLStruct {
-        vec4     color;
-        f32      startDistance;
-        f32      endDistance;
-        f32      transitionExponent;
-        uint32_t enabled;
-    };
-
-    static_assert(sizeof(FogGLSLStruct) == 32);
-
-    struct AtmosphereHazeGLSLStruct {
-        vec4     color;
-        f32      density;
-        uint32_t enabled;
-        f32      _pad_0_;
-        f32      _pad_1_;
-    };
-
-    static_assert(sizeof(AtmosphereHazeGLSLStruct) == 32);
-
-    struct AtmosphereLimbGlowGLSLStruct {
-        vec4     color;
-        f32      intensity;
-        uint32_t enabled;
-        f32      _pad_0_;
-        f32      _pad_1_;
-    };
-
-    static_assert(sizeof(AtmosphereLimbGlowGLSLStruct) == 32);
-
-    struct AtmosphereGLSLStruct {
-        f32                          scaleHeight;
-        uint32_t                     enabled;
-        f32                          _pad_0_;
-        f32                          _pad_1_;
-        AtmosphereHazeGLSLStruct     haze;
-        AtmosphereLimbGlowGLSLStruct limbGlow;
-    };
-
-    static_assert(sizeof(AtmosphereGLSLStruct) == 80);
-
-    struct EnvironmentBlock {
-        uint32_t                   defaultLightingEnabled;
-        uint32_t                   _pad0_[3];
-        uint32_t                   numAmbientLights;
-        uint32_t                   _pad1_[3];
-        AmbientLightGLSLStruct     ambientLights[MAX_AMBIENT_LIGHTS];
-        uint32_t                   numDirectionalLights;
-        uint32_t                   _pad2_[3];
-        DirectionalLightGLSLStruct directionalLights[MAX_DIRECTIONAL_LIGHTS];
-        uint32_t                   numPointLights;
-        uint32_t                   _pad3_[3];
-        PointLightGLSLStruct       pointLights[MAX_POINT_LIGHTS];
-        uint32_t                   numSpotLights;
-        uint32_t                   _pad4_[3];
-        SpotLightGLSLStruct        spotLights[MAX_SPOT_LIGHTS];
-        FogGLSLStruct              fog;
-        vec3                       viewPosition_world; // TODO: move this out to a new ViewBlock
-        f32                        contrast;
-        SurfaceGLSLStruct          surface;
-        AtmosphereGLSLStruct       atmosphere;
-    };
-
-    static_assert(offsetof(EnvironmentBlock, fog) == 12112);
-    static_assert(offsetof(EnvironmentBlock, viewPosition_world) == 12144);
-    static_assert(offsetof(EnvironmentBlock, contrast) == 12156);
-    static_assert(offsetof(EnvironmentBlock, surface) == 12160);
-    static_assert(offsetof(EnvironmentBlock, atmosphere) == 12192);
-    static_assert(sizeof(EnvironmentBlock) == 12272);
-
     // [Private Non-Member Prototypes]
 
     void LogGLInfo();
 
     void UploadMVP(GLSLProgram& program, const mat4& model, const mat4& view, const mat4& proj);
     void UploadDrawUniforms(const PassAssembly::Item& item, GLSLProgram& program);
-
-    void UploadEnvironmentUniforms(GLuint                           glEnvironmentUBO,
-                                   const PassAssembly::Environment& environment,
-                                   const math::mat4&                view,
-                                   float                            contrast);
 
     void ApplyBlendFunction(Material::BlendFunction func);
 
@@ -494,20 +341,21 @@ bool OGLRenderer::initialize(const RenderContext& context) {
         throw runtime_error("Couldn't create fullscreen vertex array.");
     }
 
-    GLint maxSize = 0;
+    constexpr auto environmentSize = sizeof(OGLDrawPacket::Environment);
+    GLint          maxSize = 0;
     glGetIntegerv(GL_MAX_UNIFORM_BLOCK_SIZE, &maxSize);
-    A3D_ASSERT(sizeof(EnvironmentBlock) <= (size_t) maxSize);
+    A3D_ASSERT(environmentSize <= (size_t) maxSize);
 
     glGenBuffers(1, &_glEnvironmentUBO);
     glBindBuffer(GL_UNIFORM_BUFFER, _glEnvironmentUBO);
-    glBufferData(GL_UNIFORM_BUFFER, sizeof(EnvironmentBlock), nullptr, GL_DYNAMIC_DRAW);
+    glBufferData(GL_UNIFORM_BUFFER, environmentSize, nullptr, GL_DYNAMIC_DRAW);
 
     _memoryTracker.setAllocation(
         {
             OGLMemoryTracker::ObjectNamespace::Buffer,
             _glEnvironmentUBO,
         },
-        OGLMemoryTracker::Source::A3D, OGLMemoryTracker::Category::UniformBuffer, sizeof(EnvironmentBlock));
+        OGLMemoryTracker::Source::A3D, OGLMemoryTracker::Category::UniformBuffer, environmentSize);
 
     glBindBufferBase(GL_UNIFORM_BUFFER, ENV_BINDING_POINT, _glEnvironmentUBO);
 
@@ -672,11 +520,11 @@ void OGLRenderer::clear(const ClearCommand& cmd, const RenderContext& context) {
 void OGLRenderer::render(const PassAssembly& assembly, const FrameParams& frame) {
 
     const auto drawPacket = prof::profile(frame.profiler, Profiler::Tag::RenderPrep, [&] {
-        return _resolver->resolve(assembly);
+        return _resolver->resolve(assembly, frame);
     });
 
     prof::profile(frame.profiler, Profiler::Tag::RenderSubmit, [&] {
-        UploadEnvironmentUniforms(_glEnvironmentUBO, assembly.environment, frame.view, frame.contrast);
+        uploadEnvironment(drawPacket.environment);
         draw(drawPacket, frame);
     });
 }
@@ -712,6 +560,21 @@ Image OGLRenderer::snapshot(const RenderContext& context) const {
 }
 
 // [Private Member Functions]
+
+void OGLRenderer::uploadEnvironment(const OGLDrawPacket::Environment& environment) {
+    glBindBuffer(GL_UNIFORM_BUFFER, _glEnvironmentUBO);
+
+#ifdef A3D_GL_WEB
+    glBufferSubData(GL_UNIFORM_BUFFER, 0, sizeof(environment), &environment);
+#else
+    void* dst = glMapBufferRange(GL_UNIFORM_BUFFER, 0, sizeof(environment),
+                                 GL_MAP_WRITE_BIT | GL_MAP_INVALIDATE_BUFFER_BIT);
+    if (dst) {
+        memcpy(dst, &environment, sizeof(environment));
+        glUnmapBuffer(GL_UNIFORM_BUFFER);
+    }
+#endif
+}
 
 void OGLRenderer::draw(const OGLDrawPacket& packet, const FrameParams& frame) {
     clear(Renderer::ClearCommand {}, frame.context);
@@ -1021,206 +884,6 @@ namespace {
     void UploadDrawUniforms(const PassAssembly::Item& item, GLSLProgram& program) {
 
         program.setUniform("tint", item.tint);
-    }
-
-    void UploadEnvironmentUniforms(GLuint                           glEnvironmentUBO,
-                                   const PassAssembly::Environment& environment,
-                                   const mat4&                      view,
-                                   float                            contrast) {
-        // block
-
-        EnvironmentBlock environmentStruct {};
-
-        environmentStruct.viewPosition_world = translation(inverse(view));
-        environmentStruct.contrast = contrast;
-
-        // surface
-
-        SurfaceGLSLStruct surfaceStruct {};
-
-        if (const auto& surface = environment.surface) {
-
-            if (const auto* plane = get_if<PlaneSurface>(&*surface)) {
-
-                surfaceStruct.type = static_cast<uint32_t>(SurfaceType::Plane);
-                surfaceStruct.planeHeight = plane->height;
-            }
-            else if (const auto* sphere = get_if<SphereSurface>(&*surface)) {
-
-                surfaceStruct.type = static_cast<uint32_t>(SurfaceType::Sphere);
-                surfaceStruct.sphereCenter = sphere->center;
-                surfaceStruct.sphereRadius = sphere->radius;
-            }
-        }
-
-        memcpy(&environmentStruct.surface, &surfaceStruct, sizeof(surfaceStruct));
-
-        // lights
-
-        const mat3 viewRotation = mat3(view);
-
-        if (environment.defaultLightingEnabled) {
-            environmentStruct.defaultLightingEnabled = 1u;
-        }
-        else {
-            environmentStruct.defaultLightingEnabled = 0u;
-
-            vector<AmbientLightGLSLStruct>     ambientStructs;
-            vector<DirectionalLightGLSLStruct> directionalStructs;
-            vector<PointLightGLSLStruct>       pointStructs;
-            vector<SpotLightGLSLStruct>        spotStructs;
-
-            ambientStructs.reserve(MAX_AMBIENT_LIGHTS);
-            directionalStructs.reserve(MAX_DIRECTIONAL_LIGHTS);
-            pointStructs.reserve(MAX_POINT_LIGHTS);
-            spotStructs.reserve(MAX_SPOT_LIGHTS);
-
-            for (const auto* node : environment.lightNodes) {
-                auto light = node->light().get();
-                auto color = light->color();
-
-                // light_cutoff:
-                // if an attenuated light, first make sure it's not past its cutoff distance.
-                // this is either a hard-coded distance or calcualted based on a minimum attenuation.
-                //
-                // for min attenuation:
-                // https://gamedev.stackexchange.com/a/56934
-                // cuts light off at distance 'd'
-                // when attenuation drops below 'a'.
-                // d = sqrt(1.0 / (Kq * a))
-                //
-                // UPDATE: distance from what? the camera?  that doesn't make sense.
-                // the fragment?  sure, but probably slow.
-                // the vertex?  sure, but maybe messy?
-
-                if (auto ambientLight = dynamic_cast<AmbientLight*>(light)) {
-                    if (ambientStructs.size() < MAX_AMBIENT_LIGHTS) {
-                        AmbientLightGLSLStruct lightStruct {};
-                        lightStruct.color = ambientLight->color().rgba();
-                        ambientStructs.push_back(lightStruct);
-                    }
-                }
-                else if (auto directionalLight = dynamic_cast<DirectionalLight*>(light)) {
-                    if (directionalStructs.size() < MAX_DIRECTIONAL_LIGHTS) {
-                        DirectionalLightGLSLStruct lightStruct {};
-                        lightStruct.color = directionalLight->color().rgba();
-                        lightStruct.intensity = directionalLight->intensity();
-                        lightStruct.direction_eye = normalize(viewRotation * node->worldForward());
-                        directionalStructs.push_back(lightStruct);
-                    }
-                }
-                else if (auto pointLight = dynamic_cast<PointLight*>(light)) {
-                    if (pointStructs.size() < MAX_POINT_LIGHTS) {
-                        PointLightGLSLStruct lightStruct {};
-                        lightStruct.color = pointLight->color().rgba();
-                        lightStruct.intensity = pointLight->intensity();
-                        lightStruct.position_eye = vec3(view * vec4 {node->worldPosition(), 1.0f});
-                        lightStruct.constantAttenuation = pointLight->attenuation().constant;
-                        lightStruct.linearAttenuation = pointLight->attenuation().linear;
-                        lightStruct.quadraticAttenuation = pointLight->attenuation().quadratic;
-                        pointStructs.push_back(lightStruct);
-                    }
-                }
-                else if (auto spotLight = dynamic_cast<SpotLight*>(light)) {
-                    if (spotStructs.size() < MAX_SPOT_LIGHTS) {
-                        SpotLightGLSLStruct lightStruct {};
-                        lightStruct.color = spotLight->color().rgba();
-                        lightStruct.intensity = spotLight->intensity();
-                        lightStruct.position_eye = vec3(view * vec4 {node->worldPosition(), 1.0f});
-                        lightStruct.direction_eye = normalize(viewRotation * node->worldForward());
-                        lightStruct.innerAngleCos = spotLight->innerAngleCos();
-                        lightStruct.outerAngleCos = spotLight->outerAngleCos();
-                        lightStruct.featheringMode = util::enums::to_underlying(spotLight->featheringMode());
-                        lightStruct.constantAttenuation = spotLight->attenuation().constant;
-                        lightStruct.linearAttenuation = spotLight->attenuation().linear;
-                        lightStruct.quadraticAttenuation = spotLight->attenuation().quadratic;
-                        spotStructs.push_back(lightStruct);
-                    }
-                }
-            }
-
-            environmentStruct.numAmbientLights = ambientStructs.size();
-            memcpy(&environmentStruct.ambientLights, ambientStructs.data(),
-                   sizeof(AmbientLightGLSLStruct) * ambientStructs.size());
-
-            environmentStruct.numDirectionalLights = directionalStructs.size();
-            memcpy(&environmentStruct.directionalLights, directionalStructs.data(),
-                   sizeof(DirectionalLightGLSLStruct) * directionalStructs.size());
-
-            environmentStruct.numPointLights = pointStructs.size();
-            memcpy(&environmentStruct.pointLights, pointStructs.data(),
-                   sizeof(PointLightGLSLStruct) * pointStructs.size());
-
-            environmentStruct.numSpotLights = spotStructs.size();
-            memcpy(&environmentStruct.spotLights, spotStructs.data(),
-                   sizeof(SpotLightGLSLStruct) * spotStructs.size());
-        }
-
-        // fog
-
-        FogGLSLStruct fogStruct {};
-
-        if (const auto& fog = environment.fog) {
-            fogStruct.color = fog->color.rgba();
-            fogStruct.startDistance = fog->startDistance;
-            fogStruct.endDistance = fog->endDistance;
-            fogStruct.transitionExponent = fog->transitionExponent;
-            fogStruct.enabled = 1u;
-        }
-
-        memcpy(&environmentStruct.fog, &fogStruct, sizeof(fogStruct));
-
-        // atmosphere
-
-        AtmosphereGLSLStruct atmosphereStruct {};
-
-        if (const auto& atmosphere = environment.atmosphere) {
-
-            atmosphereStruct.enabled = 1u;
-            atmosphereStruct.scaleHeight = atmosphere->scaleHeight;
-
-            if (atmosphere->haze) {
-
-                atmosphereStruct.haze.color = atmosphere->haze->color.rgba();
-                atmosphereStruct.haze.density = atmosphere->haze->density;
-                atmosphereStruct.haze.enabled = 1u;
-            }
-
-            if (atmosphere->limbGlow) {
-
-                atmosphereStruct.limbGlow.color = atmosphere->limbGlow->color.rgba();
-                atmosphereStruct.limbGlow.intensity = atmosphere->limbGlow->intensity;
-                atmosphereStruct.limbGlow.enabled = 1u;
-            }
-        }
-
-        memcpy(&environmentStruct.atmosphere, &atmosphereStruct, sizeof(atmosphereStruct));
-
-        // send 'em
-
-        //	glBindBuffer(GL_UNIFORM_BUFFER, glEnvironmentUBO);
-        //	glBufferData(GL_UNIFORM_BUFFER, sizeof(EnvironmentBlock), nullptr, GL_DYNAMIC_DRAW); // orphan
-        //	glBufferSubData(GL_UNIFORM_BUFFER, 0, sizeof(EnvironmentBlock), &environmentStruct);
-
-        //	glBindBuffer(GL_UNIFORM_BUFFER, glEnvironmentUBO);
-        //	void* dst = glMapBufferRange(GL_UNIFORM_BUFFER, 0, sizeof(EnvironmentBlock),
-        //								 GL_MAP_WRITE_BIT | GL_MAP_INVALIDATE_BUFFER_BIT);
-        //	memcpy(dst, &environmentStruct, sizeof(EnvironmentBlock));
-        //	glUnmapBuffer(GL_UNIFORM_BUFFER);
-
-        glBindBuffer(GL_UNIFORM_BUFFER, glEnvironmentUBO);
-
-#ifdef A3D_GL_WEB
-        glBufferSubData(GL_UNIFORM_BUFFER, 0, sizeof(EnvironmentBlock), &environmentStruct);
-#else
-        void* dst = glMapBufferRange(GL_UNIFORM_BUFFER, 0, sizeof(EnvironmentBlock),
-                                     GL_MAP_WRITE_BIT | GL_MAP_INVALIDATE_BUFFER_BIT);
-
-        if (dst) {
-            memcpy(dst, &environmentStruct, sizeof(EnvironmentBlock));
-            glUnmapBuffer(GL_UNIFORM_BUFFER);
-        }
-#endif
     }
 
     void ApplyBlendFunction(Material::BlendFunction func) {

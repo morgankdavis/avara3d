@@ -11,6 +11,8 @@
 #include <optional>
 
 #include "a3d/mesh/primitive/Box.h"
+#include "a3d/render/PassAssembly.h"
+#include "a3d/render/Renderer.h"
 #include "a3d/render/backend/opengl/GLSLProgram.h"
 #include "a3d/render/backend/opengl/OGLDrawPacket.h"
 
@@ -30,9 +32,10 @@ public:
 
     // [Internal Member Functions]
 
-    OGLDrawPacket resolve(const PassAssembly& assembly);
+    OGLDrawPacket resolve(const PassAssembly& assembly, const Renderer::FrameParams& frame);
 
 private:
+
     // [Private Member Functions]
 
     const OGLPipeline&         resolvePipeline(const PipelineDesc& desc);

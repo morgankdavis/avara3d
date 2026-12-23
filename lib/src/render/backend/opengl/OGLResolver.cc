@@ -7,6 +7,8 @@
 
 #include "a3d/render/backend/opengl/OGLResolver.h"
 
+#include <cstddef>
+#include <cstdint>
 #include <format>
 #include <memory>
 #include <stdexcept>
@@ -15,13 +17,31 @@
 
 #include "a3d/CubeImage.h"
 #include "a3d/log/Log.h"
+#include "a3d/mesh/MeshElement.h"
 #include "a3d/render/backend/opengl/gl.h"
 #include "a3d/render/backend/opengl/OGLLines.h"
+#include "a3d/scene/Node.h"
+#include "a3d/util/Enum.h"
+#include "a3d/visual/Surface.h"
+#include "a3d/visual/light/AmbientLight.h"
+#include "a3d/visual/light/DirectionalLight.h"
+#include "a3d/visual/light/PointLight.h"
+#include "a3d/visual/light/SpotLight.h"
 
 using namespace a3d::math;
 using namespace std;
 
 namespace a3d {
+
+namespace {
+
+    // [Private Non-Member Prototypes]
+
+    void ResolveEnvironment(OGLDrawPacket::Environment&      out,
+                            const PassAssembly::Environment& environment,
+                            const Renderer::FrameParams&     frame);
+
+} // namespace
 
 // [Internal Lifecycle Functions]
 
@@ -52,8 +72,11 @@ OGLResolver::OGLResolver(OGLResourceCache& cache,
 
 // [Internal Member Functions]
 
-OGLDrawPacket OGLResolver::resolve(const PassAssembly& assembly) {
+OGLDrawPacket OGLResolver::resolve(const PassAssembly& assembly, const Renderer::FrameParams& frame) {
+
     OGLDrawPacket packet;
+
+    ResolveEnvironment(packet.environment, assembly.environment, frame);
 
     const auto& background = assembly.backgroundPass;
     const auto  resolveBackground = [&](const vec4& color, OGLTextureBinding cubemap) {
@@ -183,4 +206,104 @@ GLSLProgram& OGLResolver::programForShaderKind(PipelineDesc::ShaderKind kind) {
     throw logic_error("Unsupported shader kind.");
 }
 
+namespace {
+
+    // [Private Static Member Functions]
+
+    void ResolveEnvironment(OGLDrawPacket::Environment&      out,
+                            const PassAssembly::Environment& environment,
+                            const Renderer::FrameParams&     frame) {
+        using Environment = OGLDrawPacket::Environment;
+
+        out.viewPosition_world = translation(inverse(frame.view));
+        out.contrast = frame.contrast;
+
+        if (const auto& surface = environment.surface) {
+            if (const auto* plane = get_if<PlaneSurface>(&*surface)) {
+                out.surface.type = Environment::SurfaceType::Plane;
+                out.surface.planeHeight = plane->height;
+            }
+            else if (const auto* sphere = get_if<SphereSurface>(&*surface)) {
+                out.surface.type = Environment::SurfaceType::Sphere;
+                out.surface.sphereCenter = sphere->center;
+                out.surface.sphereRadius = sphere->radius;
+            }
+        }
+
+        if (const auto& fog = environment.fog) {
+            out.fog.color = fog->color.rgba();
+            out.fog.startDistance = fog->startDistance;
+            out.fog.endDistance = fog->endDistance;
+            out.fog.transitionExponent = fog->transitionExponent;
+            out.fog.enabled = 1u;
+        }
+
+        if (const auto& atmosphere = environment.atmosphere) {
+            out.atmosphere.enabled = 1u;
+            out.atmosphere.scaleHeight = atmosphere->scaleHeight;
+
+            if (const auto& haze = atmosphere->haze) {
+                out.atmosphere.haze.color = haze->color.rgba();
+                out.atmosphere.haze.density = haze->density;
+                out.atmosphere.haze.enabled = 1u;
+            }
+
+            if (const auto& glow = atmosphere->limbGlow) {
+                out.atmosphere.limbGlow.color = glow->color.rgba();
+                out.atmosphere.limbGlow.intensity = glow->intensity;
+                out.atmosphere.limbGlow.enabled = 1u;
+            }
+        }
+
+        if (environment.defaultLightingEnabled) {
+            out.defaultLightingEnabled = 1u;
+            return;
+        }
+
+        const mat3 viewRotation {frame.view};
+        for (const auto* node : environment.lightNodes) {
+            const auto* light = node->light().get();
+            if (const auto* ambient = dynamic_cast<const AmbientLight*>(light)) {
+                if (out.numAmbientLights < Environment::MAX_AMBIENT_LIGHTS) {
+                    out.ambientLights[out.numAmbientLights++].color = ambient->color().rgba();
+                }
+            }
+            else if (const auto* directional = dynamic_cast<const DirectionalLight*>(light)) {
+                if (out.numDirectionalLights < Environment::MAX_DIRECTIONAL_LIGHTS) {
+                    auto& dst = out.directionalLights[out.numDirectionalLights++];
+                    dst.color = directional->color().rgba();
+                    dst.intensity = directional->intensity();
+                    dst.direction_eye = normalize(viewRotation * node->worldForward());
+                }
+            }
+            else if (const auto* point = dynamic_cast<const PointLight*>(light)) {
+                if (out.numPointLights < Environment::MAX_POINT_LIGHTS) {
+                    auto& dst = out.pointLights[out.numPointLights++];
+                    dst.color = point->color().rgba();
+                    dst.intensity = point->intensity();
+                    dst.position_eye = vec3(frame.view * vec4 {node->worldPosition(), 1.0f});
+                    dst.constantAttenuation = point->attenuation().constant;
+                    dst.linearAttenuation = point->attenuation().linear;
+                    dst.quadraticAttenuation = point->attenuation().quadratic;
+                }
+            }
+            else if (const auto* spot = dynamic_cast<const SpotLight*>(light)) {
+                if (out.numSpotLights < Environment::MAX_SPOT_LIGHTS) {
+                    auto& dst = out.spotLights[out.numSpotLights++];
+                    dst.color = spot->color().rgba();
+                    dst.intensity = spot->intensity();
+                    dst.position_eye = vec3(frame.view * vec4 {node->worldPosition(), 1.0f});
+                    dst.direction_eye = normalize(viewRotation * node->worldForward());
+                    dst.innerAngleCos = spot->innerAngleCos();
+                    dst.outerAngleCos = spot->outerAngleCos();
+                    dst.featheringMode = util::enums::to_underlying(spot->featheringMode());
+                    dst.constantAttenuation = spot->attenuation().constant;
+                    dst.linearAttenuation = spot->attenuation().linear;
+                    dst.quadraticAttenuation = spot->attenuation().quadratic;
+                }
+            }
+        }
+    }
+
+} // namespace
 } // namespace a3d
