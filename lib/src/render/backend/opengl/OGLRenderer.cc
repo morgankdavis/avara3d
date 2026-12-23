@@ -569,9 +569,15 @@ void OGLRenderer::uploadEnvironment(const OGLDrawPacket::Environment& environmen
 #else
     void* dst = glMapBufferRange(GL_UNIFORM_BUFFER, 0, sizeof(environment),
                                  GL_MAP_WRITE_BIT | GL_MAP_INVALIDATE_BUFFER_BIT);
-    if (dst) {
-        memcpy(dst, &environment, sizeof(environment));
-        glUnmapBuffer(GL_UNIFORM_BUFFER);
+
+    if (!dst) {
+        throw runtime_error("Couldn't map environment uniform buffer.");
+    }
+
+    memcpy(dst, &environment, sizeof(environment));
+
+    if (glUnmapBuffer(GL_UNIFORM_BUFFER) == GL_FALSE) {
+        throw runtime_error("Environment uniform buffer contents became invalid.");
     }
 #endif
 }

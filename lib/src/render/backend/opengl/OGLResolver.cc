@@ -208,8 +208,7 @@ GLSLProgram& OGLResolver::programForShaderKind(PipelineDesc::ShaderKind kind) {
 
 namespace {
 
-    // [Private Static Member Functions]
-
+    // [Private Non-Member Functions]
     void ResolveEnvironment(OGLDrawPacket::Environment&      out,
                             const PassAssembly::Environment& environment,
                             const Renderer::FrameParams&     frame) {
