@@ -12,6 +12,8 @@
 #include <cmath>
 #include <format>
 #include <stdexcept>
+#include <tuple>
+#include <utility>
 #include <variant>
 
 #include "a3d/Assert.h"
@@ -624,8 +626,7 @@ bool VisualWorld::draw(const Scene&             scene,
             return std::tuple {v, p, std::move(a)};
         });
 
-        Renderer::FrameParams params = {*_renderContext,   view, proj, debugOptions, &stats, &profiler,
-                                        camera->contrast()};
+        Renderer::FrameParams params = {*_renderContext, profiler, view, proj, camera->contrast()};
         renderer->render(assembly, params);
     }
     else {

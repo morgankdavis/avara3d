@@ -92,6 +92,9 @@ OGLPipeline::OGLPipeline(const PipelineDesc& desc, GLSLProgram& program, bool po
     if (desc.shaderKind != ShaderKind::Ground && !has(VertexSemantic::Position)) {
         throw logic_error("Vertex layout lacks positions.");
     }
+    if (desc.shaderKind == ShaderKind::Default && !has(VertexSemantic::Normal)) {
+        throw logic_error("Default shader requires vertex normals.");
+    }
     if (desc.shaderKind == ShaderKind::Lines && !has(VertexSemantic::Color0)) {
         throw logic_error("Lines require vertex colors.");
     }

@@ -8,7 +8,9 @@
 
 #include "a3d/render/PassAssembler.h"
 
+#include <cstdint>
 #include <utility>
+#include <vector>
 
 #include "a3d/render/PassAssembly.h"
 #include "a3d/render/PipelineDescBuilder.h"
@@ -41,6 +43,7 @@ PassAssembly PassAssembler::Assemble(ScenePacket& scenePacket) {
     }
 
     // most scenes are predominantly opaque. Let the other lists grow on demand.
+    assembly.opaquePassItems.reserve(scenePacket.items.size());
 
     for (const auto& source : scenePacket.items) {
         const auto emitItem = [&](vector<PassAssembly::Item>& items, const PipelineDesc& desc) {

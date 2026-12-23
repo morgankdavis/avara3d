@@ -671,11 +671,11 @@ void OGLRenderer::clear(const ClearCommand& cmd, const RenderContext& context) {
 
 void OGLRenderer::render(const PassAssembly& assembly, const FrameParams& frame) {
 
-    const auto drawPacket = prof::profile(*frame.profiler, Profiler::Tag::RenderPrep, [&] {
+    const auto drawPacket = prof::profile(frame.profiler, Profiler::Tag::RenderPrep, [&] {
         return _resolver->resolve(assembly);
     });
 
-    prof::profile(*frame.profiler, Profiler::Tag::RenderSubmit, [&] {
+    prof::profile(frame.profiler, Profiler::Tag::RenderSubmit, [&] {
         UploadEnvironmentUniforms(_glEnvironmentUBO, assembly.environment, frame.view, frame.contrast);
         draw(drawPacket, frame);
     });

@@ -13,6 +13,7 @@
 #include <optional>
 
 #include "a3d/Image.h"
+#include "a3d/Math.h"
 #include "a3d/scene/Scene.h"
 
 namespace a3d {
@@ -23,6 +24,7 @@ struct PassAssembly;
 
 class FrameStatsHistory;
 class Profiler;
+class RenderContext;
 class Scene;
 
 class Renderer {
@@ -58,11 +60,9 @@ public:
 
     struct FrameParams {
         const RenderContext& context;
+        Profiler&            profiler;
         math::mat4           view     = math::mat4(1.0f);
         math::mat4           proj     = math::mat4(1.0f);
-        Scene::DebugOptions  debug    = Scene::DebugOptions::None;
-        FrameStats*          stats    = nullptr;
-        Profiler*            profiler = nullptr;
         float                contrast = 0.0f;
     };
 
