@@ -25,11 +25,11 @@ namespace a3d {
 
 // [Pubic Static Members]
 
-shared_ptr<Mesh> TorusKnot::Mesh(unsigned                   p,
-                                 unsigned                   q,
-                                 unsigned                   slices,
-                                 unsigned                   segments,
-                                 optional<Material>         material) {
+shared_ptr<Mesh> TorusKnot::Mesh(unsigned           p,
+                                 unsigned           q,
+                                 unsigned           slices,
+                                 unsigned           segments,
+                                 optional<Material> material) {
 
     return make_shared<a3d::Mesh>("TorusKnot", make_unique<TorusKnot>(p, q, slices, segments),
                                   std::move(material));

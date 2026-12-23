@@ -33,7 +33,7 @@ public:
     const Color&      color() const;
     void              color(const Color& color);
 
-// [Private Member Variables]
+    // [Private Member Variables]
 
 private:
     math::vec3 _location;

@@ -14,9 +14,9 @@
 #include "a3d/render/Renderer.h"
 #include "a3d/render/backend/opengl/GLTypes.h"
 #include "a3d/render/backend/opengl/ImguiContext.h"
-#include "a3d/render/backend/opengl/OGLDebugLines.h"
 #include "a3d/render/backend/opengl/OGLDrawPacket.h"
 #include "a3d/render/backend/opengl/OGLDrawTimer.h"
+#include "a3d/render/backend/opengl/OGLLines.h"
 #include "a3d/render/backend/opengl/OGLMemoryTracker.h"
 #include "a3d/render/backend/opengl/OGLResourceCache.h"
 #include "a3d/render/backend/opengl/StatsOverlay.h"
@@ -107,7 +107,7 @@ private:
     OGLResourceCache   _resourceCache;
     const OGLPipeline* _boundPipeline;
     gl::uint_t         _fullscreenTriangleVao;
-    OGLDebugLines      _debugLines;
+    OGLLines           _lines;
     ImguiContext       _imguiContext;
     StatsOverlay       _statsOverlay;
     OGLDrawTimer       _drawTimer;

@@ -25,12 +25,12 @@ namespace a3d {
 
 // [Pubic Static Members]
 
-shared_ptr<Mesh> Spring::Mesh(float                      minorRadius,
-                              float                      majorRadius,
-                              float                      length,
-                              unsigned                   slices,
-                              unsigned                   segments,
-                              optional<Material>         material) {
+shared_ptr<Mesh> Spring::Mesh(float              minorRadius,
+                              float              majorRadius,
+                              float              length,
+                              unsigned           slices,
+                              unsigned           segments,
+                              optional<Material> material) {
 
     return make_shared<a3d::Mesh>("Spring",
                                   make_unique<Spring>(minorRadius, majorRadius, length, slices, segments),

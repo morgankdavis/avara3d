@@ -141,8 +141,8 @@ Color::Color(float white):
     _rgba {math::clamp_01(white), math::clamp_01(white), math::clamp_01(white), 1.0f} {}
 
 Color::Color(uint32_t color):
-    Color(u8vec4 {static_cast<u8>(color >> 24), static_cast<u8>(color >> 16),
-                  static_cast<u8>(color >> 8), static_cast<u8>(color)}) {}
+    Color(u8vec4 {static_cast<u8>(color >> 24), static_cast<u8>(color >> 16), static_cast<u8>(color >> 8),
+                  static_cast<u8>(color)}) {}
 
 Color::Color(const string& hexString):
     Color(ParseHexColor(hexString)) {}

@@ -885,8 +885,8 @@ namespace {
 
                     //auto node = Node::MeshNode(mesh);
 
-                    auto mesh = Box::Mesh(boxSize.x, boxSize.y, boxSize.z);
-                    auto color = Color::Random();
+                    auto     mesh = Box::Mesh(boxSize.x, boxSize.y, boxSize.z);
+                    auto     color = Color::Random();
                     Material material {color, color, color};
                     // auto material = Material::EmissionMaterial(color);
                     mesh->addMaterial(material);

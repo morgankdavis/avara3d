@@ -71,7 +71,7 @@ struct ScenePacket {
     std::optional<Atmosphere> atmosphere             = {};
     std::vector<Node*>        lightNodes             = {};
     bool                      defaultLightingEnabled = false;
-    std::vector<Line>         debugLines             = {};
+    std::vector<Line>         lines                  = {};
 };
 
 } // namespace a3d

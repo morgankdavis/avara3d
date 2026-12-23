@@ -25,13 +25,13 @@ namespace a3d {
 
 // [Pubic Static Members]
 
-shared_ptr<Mesh> Box::Mesh(float                      width,
-                           float                      height,
-                           float                      length,
-                           unsigned                   widthSegments,
-                           unsigned                   heightSegments,
-                           unsigned                   lengthSegments,
-                           optional<Material>         material) {
+shared_ptr<Mesh> Box::Mesh(float              width,
+                           float              height,
+                           float              length,
+                           unsigned           widthSegments,
+                           unsigned           heightSegments,
+                           unsigned           lengthSegments,
+                           optional<Material> material) {
 
     return make_shared<a3d::Mesh>("Box",
                                   make_unique<Box>(width, height, length, widthSegments, heightSegments,
@@ -60,8 +60,8 @@ Box::Box(float    width,
     /// @param size Half of the side length in x (0), y (1) and z (2) direction.
     /// @param segments The number of segments in x (0), y (1) and z (2)
 
-//	auto box = BoxMesh{ { width/2.0, length/2.0, height/2.0 },
-//						{ widthSegments, lengthSegments, heightSegments } };
+    //	auto box = BoxMesh{ { width/2.0, length/2.0, height/2.0 },
+    //						{ widthSegments, lengthSegments, heightSegments } };
 
     auto box =
         BoxMesh {{width / 2.0, height / 2.0, length / 2.0}, {widthSegments, lengthSegments, heightSegments}};

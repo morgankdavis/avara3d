@@ -25,12 +25,12 @@ namespace a3d {
 
 // [Pubic Static Members]
 
-shared_ptr<Mesh> Capsule::Mesh(float                      radius,
-                               float                      height,
-                               unsigned                   slices,
-                               unsigned                   segments,
-                               unsigned                   rings,
-                               optional<Material>         material) {
+shared_ptr<Mesh> Capsule::Mesh(float              radius,
+                               float              height,
+                               unsigned           slices,
+                               unsigned           segments,
+                               unsigned           rings,
+                               optional<Material> material) {
 
     return make_shared<a3d::Mesh>("Capsule", make_unique<Capsule>(radius, height, slices, segments, rings),
                                   std::move(material));

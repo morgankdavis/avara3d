@@ -25,13 +25,13 @@ namespace a3d {
 
 // [Pubic Static Members]
 
-shared_ptr<Mesh> Wedge::Mesh(float                      length,
-                             float                      width,
-                             float                      height,
-                             unsigned                   lengthSegments,
-                             unsigned                   widthSegments,
-                             unsigned                   heightSegments,
-                             optional<Material>         material) {
+shared_ptr<Mesh> Wedge::Mesh(float              length,
+                             float              width,
+                             float              height,
+                             unsigned           lengthSegments,
+                             unsigned           widthSegments,
+                             unsigned           heightSegments,
+                             optional<Material> material) {
 
     return make_shared<a3d::Mesh>("Wedge",
                                   make_unique<Wedge>(length, width, height, lengthSegments, widthSegments,

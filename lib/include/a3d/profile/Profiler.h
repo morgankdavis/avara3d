@@ -61,7 +61,7 @@ public:
 private:
     // [Private Constants]
 
-    static constexpr std::size_t TAG_COUNT = static_cast<std::size_t>(Tag::Count);
+    static constexpr std::size_t                    TAG_COUNT = static_cast<std::size_t>(Tag::Count);
 
     // [Private Member Variables]
 

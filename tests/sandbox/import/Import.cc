@@ -111,7 +111,7 @@ void Import::inputDidUpdate(Runner&       runner,
     }
 
     if (input.keyPressed(Key::C)) {
-        auto* world = scene.visualWorld();
+        auto*      world = scene.visualWorld();
         const auto current = world->pointOfView().lock();
 
         for (const auto& node : scene.rootNode()->children(true)) {

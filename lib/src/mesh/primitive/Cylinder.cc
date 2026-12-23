@@ -25,12 +25,12 @@ namespace a3d {
 
 // [Pubic Static Members]
 
-shared_ptr<Mesh> Cylinder::Mesh(float                      radius,
-                                float                      height,
-                                unsigned                   slices,
-                                unsigned                   segments,
-                                unsigned                   rings,
-                                optional<Material>         material) {
+shared_ptr<Mesh> Cylinder::Mesh(float              radius,
+                                float              height,
+                                unsigned           slices,
+                                unsigned           segments,
+                                unsigned           rings,
+                                optional<Material> material) {
 
     return make_shared<a3d::Mesh>("Cylinder", make_unique<Cylinder>(radius, height, slices, segments, rings),
                                   std::move(material));

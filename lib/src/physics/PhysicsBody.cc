@@ -635,7 +635,7 @@ void PhysicsBody::checkAutocreateShape(const shared_ptr<Node>& node) {
 
         if (auto mesh = node->mesh()) {
 
-                // make a shape based on the mesh
+            // make a shape based on the mesh
             checkAutocreateShape(mesh);
         }
         else {

@@ -16,7 +16,7 @@
 
 namespace a3d {
 
-struct OGLDebugLines;
+struct OGLLines;
 
 class OGLResolver {
 
@@ -24,7 +24,7 @@ public:
     // [Internal Lifecycle Functions]
 
     OGLResolver(OGLResourceCache& cache,
-                OGLDebugLines&    debugLines,
+                OGLLines&         lines,
                 bool              polygonModeSupported,
                 gl::uint_t        environmentBinding);
 
@@ -45,7 +45,7 @@ private:
     // [Private Member Variables]
 
     OGLResourceCache&          _cache;
-    OGLDebugLines&             _debugLines;
+    OGLLines&                  _lines;
     Box                        _skyboxElement {1.0f, 1.0f, 1.0f};
     GLSLProgram                _skyboxProgram {"skybox"};
     GLSLProgram                _groundProgram {"ground"};

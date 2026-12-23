@@ -80,7 +80,7 @@ PassAssembly PassAssembler::Assemble(ScenePacket& scenePacket) {
         }
     }
 
-    assembly.linesPass.lines = std::move(scenePacket.debugLines);
+    assembly.linesPass.lines = std::move(scenePacket.lines);
     if (!assembly.linesPass.lines.empty()) {
         assembly.linesPass.desc = PipelineDescBuilder::MakeLinesDesc();
     }

@@ -431,7 +431,7 @@ OGLRenderer::OGLRenderer():
     _resourceCache {_memoryTracker},
     _boundPipeline {nullptr},
     _fullscreenTriangleVao {},
-    _debugLines {_memoryTracker},
+    _lines {_memoryTracker},
     _imguiContext {},
     _statsOverlay {},
     _drawTimer {DRAW_TIMER_BUFFER_SIZE} {}
@@ -452,7 +452,7 @@ OGLRenderer::~OGLRenderer() {
         glDeleteBuffers(1, &_glEnvironmentUBO);
     }
 
-    _debugLines.destroy();
+    _lines.destroy();
 
     _imguiContext.shutdown();
     _memoryTracker.clearSource(OGLMemoryTracker::Source::ImGui);
@@ -487,7 +487,7 @@ bool OGLRenderer::initialize(const RenderContext& context) {
     _capabilities.wireframeRendering = _glCapabilities.polygonMode;
 
     _resolver =
-        make_unique<OGLResolver>(_resourceCache, _debugLines, _glCapabilities.polygonMode, ENV_BINDING_POINT);
+        make_unique<OGLResolver>(_resourceCache, _lines, _glCapabilities.polygonMode, ENV_BINDING_POINT);
 
     glGenVertexArrays(1, &_fullscreenTriangleVao);
     if (!_fullscreenTriangleVao) {

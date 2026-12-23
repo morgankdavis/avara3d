@@ -16,7 +16,7 @@
 #include "a3d/mesh/MeshElement.h"
 #include "a3d/physics/PhysicsWorld.h"
 #include "a3d/profile/FrameStats.h"
-#include "a3d/render/DebugLinesBuilder.h"
+#include "a3d/render/LinesBuilder.h"
 #include "a3d/render/ScenePacket.h"
 #include "a3d/scene/Node.h"
 #include "a3d/scene/Scene.h"
@@ -149,11 +149,11 @@ ScenePacket SceneGatherer::Gather(const Scene&               scene,
                 visibleMeshAABB |= meshAABB;
 
                 if (!showHighlightBox) {
-                    DebugLinesBuilder::AppendOBBFromLocalAABB(packet.debugLines, mesh->localAABB(), world,
-                                                              MESH_OBB_COLOR);
+                    LinesBuilder::AppendOBBFromLocalAABB(packet.lines, mesh->localAABB(), world,
+                                                         MESH_OBB_COLOR);
                 }
 
-                DebugLinesBuilder::AppendAABB(packet.debugLines, meshAABB, MESH_AABB_COLOR);
+                LinesBuilder::AppendAABB(packet.lines, meshAABB, MESH_AABB_COLOR);
             }
 
             if (showMeshFrames) {
@@ -168,12 +168,12 @@ ScenePacket SceneGatherer::Gather(const Scene&               scene,
                     math::max(0.0f, aabb.max.z) + margin.z,
                 };
 
-                DebugLinesBuilder::AppendFrame(packet.debugLines, world, frameSize);
+                LinesBuilder::AppendFrame(packet.lines, world, frameSize);
             }
 
             if (showHighlightBox) {
-                DebugLinesBuilder::AppendOBBFromLocalAABB(packet.debugLines, mesh->localAABB(), world,
-                                                          HIGHLIGHT_BOX_COLOR);
+                LinesBuilder::AppendOBBFromLocalAABB(packet.lines, mesh->localAABB(), world,
+                                                     HIGHLIGHT_BOX_COLOR);
             }
 
             ++stats.meshes;
@@ -190,12 +190,12 @@ ScenePacket SceneGatherer::Gather(const Scene&               scene,
     }
 
     if (physicsWorld) {
-        physicsWorld->appendDebugLines(packet.debugLines);
+        physicsWorld->appendDebugLines(packet.lines);
     }
 
     if (showMeshBounds && visibleMeshAABB.valid()) {
         // TODO: maybe give this its own debug option
-        DebugLinesBuilder::AppendAABB(packet.debugLines, visibleMeshAABB, SCENE_AABB_COLOR);
+        LinesBuilder::AppendAABB(packet.lines, visibleMeshAABB, SCENE_AABB_COLOR);
     }
 
     return packet;

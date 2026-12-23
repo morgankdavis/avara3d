@@ -19,15 +19,9 @@ namespace a3d::python {
 void BindWindow(py::module_& module) {
 
     py::class_<Window, RenderContext, py::smart_holder>(module, "Window")
-        .def(py::init<const math::uvec2&,
-                      bool,
-                      bool,
-                      RenderContext::Antialiasing>(),
-             py::arg("size"),
-             py::arg("full_screen"),
-             py::arg("enable_high_dpi") = true,
-             py::arg("antialiasing") =
-                     RenderContext::Antialiasing::None)
+        .def(py::init<const math::uvec2&, bool, bool, RenderContext::Antialiasing>(), py::arg("size"),
+             py::arg("full_screen"), py::arg("enable_high_dpi") = true,
+             py::arg("antialiasing") = RenderContext::Antialiasing::None)
         .def("open", &Window::open)
         .def("close", &Window::close)
         .def("is_open", &Window::isOpen)

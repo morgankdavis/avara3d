@@ -79,10 +79,10 @@ BulletBodyProxy::BulletBodyProxy(PhysicsBody& body, PhysicsBody::Type type):
     BulletBodyProxy::type(type);
 
     // just checking.
-//	if (_btBody->getActivationState() == DISABLE_DEACTIVATION
-//		|| _btBody->getActivationState() == DISABLE_SIMULATION) {
-//		log::e()("activationState={}", _btBody->getActivationState());
-//	}
+    //	if (_btBody->getActivationState() == DISABLE_DEACTIVATION
+    //		|| _btBody->getActivationState() == DISABLE_SIMULATION) {
+    //		log::e()("activationState={}", _btBody->getActivationState());
+    //	}
 
     _btBody->setUserPointer(static_cast<void*>(&body));
 }

@@ -25,12 +25,12 @@ namespace a3d {
 
 // [Pubic Static Members]
 
-shared_ptr<Mesh> Cone::Mesh(float                      radius,
-                            float                      height,
-                            unsigned                   slices,
-                            unsigned                   segments,
-                            unsigned                   rings,
-                            optional<Material>         material) {
+shared_ptr<Mesh> Cone::Mesh(float              radius,
+                            float              height,
+                            unsigned           slices,
+                            unsigned           segments,
+                            unsigned           rings,
+                            optional<Material> material) {
 
     return make_shared<a3d::Mesh>("Cone", make_unique<Cone>(radius, height, slices, segments, rings),
                                   std::move(material));

@@ -26,13 +26,13 @@ namespace a3d {
 
 // [Pubic Static Members]
 
-shared_ptr<Mesh> Tube::Mesh(float                      innerRadius,
-                            float                      outerRadius,
-                            float                      height,
-                            unsigned                   slices,
-                            unsigned                   segments,
-                            unsigned                   rings,
-                            optional<Material>         material) {
+shared_ptr<Mesh> Tube::Mesh(float              innerRadius,
+                            float              outerRadius,
+                            float              height,
+                            unsigned           slices,
+                            unsigned           segments,
+                            unsigned           rings,
+                            optional<Material> material) {
 
     return make_shared<a3d::Mesh>("Tube",
                                   make_unique<Tube>(innerRadius, outerRadius, height, slices, segments, rings),

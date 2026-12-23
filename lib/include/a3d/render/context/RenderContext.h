@@ -49,23 +49,23 @@ public:
     // [Public Member Functions]
 
     /** @brief Returns whether presentation synchronization is enabled for this context. */
-    virtual bool           vSyncEnabled() const = 0;
+    virtual bool         vSyncEnabled() const = 0;
 
     /** @brief Enables or disables presentation synchronization when supported by the concrete context. */
-    virtual void           vSyncEnabled(bool enabled) = 0;
+    virtual void         vSyncEnabled(bool enabled) = 0;
 
     /** @brief Returns the antialiasing mode selected when the rendering target was created. */
-    Antialiasing           antialiasing() const;
+    Antialiasing         antialiasing() const;
 
     /**
      * @brief Captures the current framebuffer into a new Image at framebuffer resolution.
      *
      * @return The captured Image, or std::nullopt if no renderer is available.
      */
-    std::optional<Image>   snapshot() const;
+    std::optional<Image> snapshot() const;
 
     /** @brief Returns the attached VisualWorld, or nullptr if none is attached. */
-    VisualWorld*           visualWorld() const;
+    VisualWorld*         visualWorld() const;
 
     // [Internal Lifecycle Functions]
 

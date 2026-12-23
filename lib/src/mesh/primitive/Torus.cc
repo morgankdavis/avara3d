@@ -25,11 +25,11 @@ namespace a3d {
 
 // [Pubic Static Members]
 
-shared_ptr<Mesh> Torus::Mesh(float                      minorRadius,
-                             float                      majorRadius,
-                             unsigned                   slices,
-                             unsigned                   segments,
-                             optional<Material>         material) {
+shared_ptr<Mesh> Torus::Mesh(float              minorRadius,
+                             float              majorRadius,
+                             unsigned           slices,
+                             unsigned           segments,
+                             optional<Material> material) {
 
     return make_shared<a3d::Mesh>("Torus", make_unique<Torus>(minorRadius, majorRadius, slices, segments),
                                   std::move(material));

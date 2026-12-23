@@ -16,7 +16,7 @@
 #include "a3d/CubeImage.h"
 #include "a3d/log/Log.h"
 #include "a3d/render/backend/opengl/gl.h"
-#include "a3d/render/backend/opengl/OGLDebugLines.h"
+#include "a3d/render/backend/opengl/OGLLines.h"
 
 using namespace a3d::math;
 using namespace std;
@@ -26,11 +26,11 @@ namespace a3d {
 // [Internal Lifecycle Functions]
 
 OGLResolver::OGLResolver(OGLResourceCache& cache,
-                         OGLDebugLines&    debugLines,
+                         OGLLines&         lines,
                          bool              polygonModeSupported,
                          gl::uint_t        environmentBinding):
     _cache {cache},
-    _debugLines {debugLines} {
+    _lines {lines} {
 
     if (polygonModeSupported) {
         _wireframeProgram.emplace("wireframe");
@@ -118,12 +118,12 @@ OGLDrawPacket OGLResolver::resolve(const PassAssembly& assembly) {
         resolveItems(assembly.wireframePassItems);
     }
 
-    const auto& lines = assembly.linesPass;
-    if (!lines.lines.empty()) {
-        const auto& pipeline = resolvePipeline(lines.desc);
-        _debugLines.upload(lines.lines);
-        packet.linesPass.emplace(OGLDrawPacket::LinesPass {pipeline, lines.model, _debugLines.vao,
-                                                           _debugLines.vertexCount});
+    const auto& linesPass = assembly.linesPass;
+    if (!linesPass.lines.empty()) {
+        const auto& pipeline = resolvePipeline(linesPass.desc);
+        _lines.upload(linesPass.lines);
+        packet.linesPass.emplace(OGLDrawPacket::LinesPass {pipeline, linesPass.model, _lines.vao,
+                                                           _lines.vertexCount});
     }
 
     return packet;

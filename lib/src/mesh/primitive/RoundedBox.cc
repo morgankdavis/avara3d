@@ -25,15 +25,15 @@ namespace a3d {
 
 // [Pubic Static Members]
 
-shared_ptr<Mesh> RoundedBox::Mesh(float                      radius,
-                                  float                      length,
-                                  float                      width,
-                                  float                      height,
-                                  unsigned                   slices,
-                                  unsigned                   lengthSegments,
-                                  unsigned                   widthSegments,
-                                  unsigned                   heightSegments,
-                                  optional<Material>         material) {
+shared_ptr<Mesh> RoundedBox::Mesh(float              radius,
+                                  float              length,
+                                  float              width,
+                                  float              height,
+                                  unsigned           slices,
+                                  unsigned           lengthSegments,
+                                  unsigned           widthSegments,
+                                  unsigned           heightSegments,
+                                  optional<Material> material) {
 
     return make_shared<a3d::Mesh>("RoundedBox",
                                   make_unique<RoundedBox>(radius, length, width, height, slices, lengthSegments,

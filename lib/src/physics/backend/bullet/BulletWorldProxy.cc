@@ -132,19 +132,19 @@ BulletWorldProxy::BulletWorldProxy(PhysicsWorld& world):
         return btSqrt(body0->getFriction() * body1->getFriction());
     };
 
-//	_btScheduler = btGetOpenMPTaskScheduler();
-//	if (!_btScheduler) _btScheduler = btGetTBBTaskScheduler();
-//	if (!_btScheduler) _btScheduler = btGetPPLTaskScheduler();
-//	if (!_btScheduler) {
-//		_ownedScheduler.reset(btCreateDefaultTaskScheduler());
-//		_btScheduler = _ownedScheduler.get();
-//	}
-//
-//	_prevScheduler = btGetTaskScheduler();
-//	btSetTaskScheduler(_btScheduler);
-//
-//	const int numThreads = PickNumBTThreads(_btScheduler);
-//	_btScheduler->setNumThreads(numThreads);
+    //	_btScheduler = btGetOpenMPTaskScheduler();
+    //	if (!_btScheduler) _btScheduler = btGetTBBTaskScheduler();
+    //	if (!_btScheduler) _btScheduler = btGetPPLTaskScheduler();
+    //	if (!_btScheduler) {
+    //		_ownedScheduler.reset(btCreateDefaultTaskScheduler());
+    //		_btScheduler = _ownedScheduler.get();
+    //	}
+    //
+    //	_prevScheduler = btGetTaskScheduler();
+    //	btSetTaskScheduler(_btScheduler);
+    //
+    //	const int numThreads = PickNumBTThreads(_btScheduler);
+    //	_btScheduler->setNumThreads(numThreads);
 
     _prevScheduler = btGetTaskScheduler();
 

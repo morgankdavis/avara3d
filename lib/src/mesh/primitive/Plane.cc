@@ -25,11 +25,11 @@ namespace a3d {
 
 // [Pubic Static Members]
 
-shared_ptr<Mesh> Plane::Mesh(float                      width,
-                             float                      height,
-                             unsigned                   widthSegements,
-                             unsigned                   heightSegments,
-                             optional<Material>         material) {
+shared_ptr<Mesh> Plane::Mesh(float              width,
+                             float              height,
+                             unsigned           widthSegements,
+                             unsigned           heightSegments,
+                             optional<Material> material) {
 
     return make_shared<a3d::Mesh>("Plane", make_unique<Plane>(width, height, widthSegements, heightSegments),
                                   std::move(material));

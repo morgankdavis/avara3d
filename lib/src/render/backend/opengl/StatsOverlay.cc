@@ -424,8 +424,8 @@ namespace {
                       static_cast<int>(renderPrepSamples.size()), 0, nullptr, nullptr, 0.0f, PLOT_Y_MIN,
                       PLOT_Y_MAX, 0, PLOT_OUTLINED, ++id, PLOT_HEIGHT_2 + PLOT_STR_Y_PAD, false);
 
-        ImguiDrawLabelValue(yPos, layout, "render sub", std::format("{:.2f}ms", renderSubmitMsFAvg),
-                            bodyFont, STATS_BODY_FONT_SIZE, PLOT_Y_PAD);
+        ImguiDrawLabelValue(yPos, layout, "render sub", std::format("{:.2f}ms", renderSubmitMsFAvg), bodyFont,
+                            STATS_BODY_FONT_SIZE, PLOT_Y_PAD);
         ImguiDrawPlot(X_POS, yPos, COLUMN_WIDTH, PLOT_HEIGHT_2, renderSubmitSamples.data(),
                       static_cast<int>(renderSubmitSamples.size()), 0, nullptr, nullptr, 0.0f, PLOT_Y_MIN,
                       PLOT_Y_MAX, 0, PLOT_OUTLINED, ++id, PLOT_HEIGHT_2 + PLOT_STR_Y_PAD, false);

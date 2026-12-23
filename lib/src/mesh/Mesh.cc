@@ -53,9 +53,7 @@ Mesh::Mesh(unique_ptr<MeshElement> element, optional<Material> material):
     genLocalAABB();
 }
 
-Mesh::Mesh(const string&                    name,
-           vector<unique_ptr<MeshElement>>& elements,
-           vector<Material>                 materials):
+Mesh::Mesh(const string& name, vector<unique_ptr<MeshElement>>& elements, vector<Material> materials):
     Mesh {elements, std::move(materials)} {
 
     _name = name;

@@ -52,28 +52,28 @@ btTransform BTTransformFromA3DMat4(const math::mat4& from) {
     bulletTransform.setFromOpenGLMatrix(value_ptr(from));
     return bulletTransform;
 
-//	// THIS VERSION STRIPS (hopefully!) scale & sheer
-//
-//	btTransform bulletTransform;
-//	bulletTransform.setIdentity();
-//
-//	vec3 scale;
-//	quat orientation;
-//	vec3 translation;
-//	vec3 skew;
-//	vec4 perspective;
-//
-//	decompose(from,
-//			  scale,
-//			  orientation,
-//			  translation,
-//			  skew,
-//			  perspective);
-//
-//	bulletTransform.setOrigin(BTVector3FromGLMVec3(translation));
-//	bulletTransform.setRotation(BTQuaternionFromGLMQuat(orientation));
-//
-//	return bulletTransform;
+    //	// THIS VERSION STRIPS (hopefully!) scale & sheer
+    //
+    //	btTransform bulletTransform;
+    //	bulletTransform.setIdentity();
+    //
+    //	vec3 scale;
+    //	quat orientation;
+    //	vec3 translation;
+    //	vec3 skew;
+    //	vec4 perspective;
+    //
+    //	decompose(from,
+    //			  scale,
+    //			  orientation,
+    //			  translation,
+    //			  skew,
+    //			  perspective);
+    //
+    //	bulletTransform.setOrigin(BTVector3FromGLMVec3(translation));
+    //	bulletTransform.setRotation(BTQuaternionFromGLMQuat(orientation));
+    //
+    //	return bulletTransform;
 }
 
 mat4 TransformByRemovingScale(const mat4& m, bool& scaled) {

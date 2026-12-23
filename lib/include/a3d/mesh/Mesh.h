@@ -133,21 +133,21 @@ public:
      *
      * @param index insertion position in the range [0,materials().size()].
      */
-    void insertMaterial(Material material, int index);
+    void                                             insertMaterial(Material material, int index);
 
     /**
      * @brief Removes the material at @p index.
      *
      * @param index valid zero-based material index.
      */
-    void removeMaterial(int index);
+    void                                             removeMaterial(int index);
 
     /**
      * @brief Replaces the material at @p index with @p replacement.
      *
      * @param index valid zero-based material index.
      */
-    void replaceMaterial(int index, Material replacement);
+    void                                             replaceMaterial(int index, Material replacement);
 
     // [Internal Types]
 

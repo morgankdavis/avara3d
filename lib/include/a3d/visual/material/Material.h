@@ -242,7 +242,7 @@ public:
 
     // [Internal Member Functions]
 
-    PropertyList properties() const;
+    PropertyList    properties() const;
 
 private:
     // [Private Member Variables]

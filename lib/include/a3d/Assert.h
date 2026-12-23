@@ -57,8 +57,8 @@ namespace a3d::detail {
             }                                                                                                  \
         } while (0)
 
-// Message is a plain string here (keep it simple + dependency-free).
-// If you want formatting, see note below.
+    // Message is a plain string here (keep it simple + dependency-free).
+    // If you want formatting, see note below.
     #define A3D_ASSERT_MSG(expr, msg)                                                                          \
         do {                                                                                                   \
             if (A3D_UNLIKELY(!(expr))) {                                                                       \

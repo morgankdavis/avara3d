@@ -228,7 +228,7 @@ Window::~Window() {
 
         close();
 
-            // TODO: must modify to support multiple windows
+        // TODO: must modify to support multiple windows
         unregisterGLFWCallbacks();
         ImGui_ImplGlfw_Shutdown();
         _renderer.reset();

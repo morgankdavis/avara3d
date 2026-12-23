@@ -19,7 +19,7 @@ class PassAssembler {
 public:
     // [Internal Static Member Functions]
 
-    // moves the background, ground, environment and debug lines into the assembly
+    // moves the background, ground, environment and lines into the assembly
     static PassAssembly Assemble(ScenePacket& scenePacket);
 };
 

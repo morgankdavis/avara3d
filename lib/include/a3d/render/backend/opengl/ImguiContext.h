@@ -51,9 +51,9 @@ public:
 private:
     // [Private Member Functions]
 
-    void                               makeCurrent() const;
-    void                               updateDisplayMetrics(const RenderContext& context);
-    void                               rebuildDeviceObjects();
+    void              makeCurrent() const;
+    void              updateDisplayMetrics(const RenderContext& context);
+    void              rebuildDeviceObjects();
 
     // [Private Member Variables]
 

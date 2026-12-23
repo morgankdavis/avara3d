@@ -72,21 +72,21 @@ public:
 private:
     // [Private Constants]
 
-    static constexpr unsigned      DEFAULT_MAX_FILES    = 5;
-    static constexpr unsigned      DEFAULT_MAX_FILESIZE = 1024 * 1024 * 1; // 1MB
+    static constexpr unsigned DEFAULT_MAX_FILES    = 5;
+    static constexpr unsigned DEFAULT_MAX_FILESIZE = 1024 * 1024 * 1; // 1MB
 
     // [Private Member Functions]
 
-    void                           openStream();
-    void                           checkRotate();
-    void                           rotate();
+    void                      openStream();
+    void                      checkRotate();
+    void                      rotate();
 
     // [Private Member Variables]
 
-    std::filesystem::path _filepath;
-    int                   _maxFiles;
-    int                   _maxFilesize;
-    std::ofstream         _fileStream;
+    std::filesystem::path     _filepath;
+    int                       _maxFiles;
+    int                       _maxFilesize;
+    std::ofstream             _fileStream;
 };
 
 } // namespace a3d::log

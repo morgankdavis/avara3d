@@ -93,7 +93,7 @@ OGLPipeline::OGLPipeline(const PipelineDesc& desc, GLSLProgram& program, bool po
         throw logic_error("Vertex layout lacks positions.");
     }
     if (desc.shaderKind == ShaderKind::Lines && !has(VertexSemantic::Color0)) {
-        throw logic_error("Debug lines require vertex colors.");
+        throw logic_error("Lines require vertex colors.");
     }
     hasUV0 = has(VertexSemantic::TexCoord0);
     hasUV1 = has(VertexSemantic::TexCoord1);

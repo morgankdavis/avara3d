@@ -80,7 +80,7 @@ public:
         ShowPhysicsConstraints = 1 << 12, ///< Displays physics constraints. Not currently implemented.
 
         ShowPhysicsConstraintLimits = 1
-                                      << 13, ///< Displays physics constraint limits. Not currently implemented.
+            << 13, ///< Displays physics constraint limits. Not currently implemented.
     };
 
     /** @brief Timing information for one simulation step. */

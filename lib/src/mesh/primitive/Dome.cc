@@ -25,14 +25,14 @@ namespace a3d {
 
 // [Pubic Static Members]
 
-shared_ptr<Mesh> Dome::Mesh(float                      radius,
-                            float                      azimuthStart,
-                            float                      azimuthSweep,
-                            float                      elevationStart,
-                            float                      elevationSweep,
-                            unsigned                   slices,
-                            unsigned                   segments,
-                            optional<Material>         material) {
+shared_ptr<Mesh> Dome::Mesh(float              radius,
+                            float              azimuthStart,
+                            float              azimuthSweep,
+                            float              elevationStart,
+                            float              elevationSweep,
+                            unsigned           slices,
+                            unsigned           segments,
+                            optional<Material> material) {
 
     return make_shared<a3d::Mesh>("Dome",
                                   make_unique<Dome>(radius, azimuthStart, azimuthSweep, elevationStart,
@@ -90,7 +90,7 @@ Dome::Dome(float    radius,
         tris.push_back({(uint32_t) t.vertices[0], (uint32_t) t.vertices[1], (uint32_t) t.vertices[2]});
     }
 
-//	std::reverse(tris.begin(), tris.end());
+    //	std::reverse(tris.begin(), tris.end());
 
     for (const auto& tri : tris) {
         appendTriangle(tri[0], tri[1], tri[2]);

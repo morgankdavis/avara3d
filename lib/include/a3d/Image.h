@@ -93,16 +93,16 @@ public:
     // [Public Member Functions]
 
     /** @brief Returns the image width in pixels. */
-    unsigned               width() const;
+    unsigned      width() const;
 
     /** @brief Returns the image height in pixels. */
-    unsigned               height() const;
+    unsigned      height() const;
 
     /** @brief Returns the number of bytes stored for each pixel. */
-    unsigned               bytesPerPixel() const;
+    unsigned      bytesPerPixel() const;
 
     /** @brief Returns the encoding of the stored RGB values. */
-    Encoding               encoding() const;
+    Encoding      encoding() const;
 
     /**
      * @brief Returns an inverted Image with its own pixel buffer.
@@ -110,17 +110,17 @@ public:
      * For four-byte pixels, RGB is inverted while alpha is preserved. For
      * other pixel sizes, every stored byte is inverted.
      */
-    Image                  inverted() const;
+    Image         inverted() const;
 
     /** @brief Returns read-only access to the image's pixel buffer. */
-    const Buffer&          buffer() const;
+    const Buffer& buffer() const;
 
     /**
      * @brief Writes the image pixels to a PNG file at @p path.
      *
      * @return true on success; false if the PNG could not be written.
      */
-    bool                   writePNG(const std::filesystem::path& path) const;
+    bool          writePNG(const std::filesystem::path& path) const;
 
 private:
     // [Private Member Functions]

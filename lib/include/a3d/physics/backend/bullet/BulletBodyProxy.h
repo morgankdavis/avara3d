@@ -125,21 +125,21 @@ public:
 private:
     // [Private Member Functions]
 
-    void                               calculateCenterOfMass();
-    void                               rebuildCenterOfMassOffsetShape();
-    void                               calculateMomentOfInertia();
-    void                               syncCcdSettings();
-    void                               syncRollingFrictionAnisotropy();
+    void                             calculateCenterOfMass();
+    void                             rebuildCenterOfMassOffsetShape();
+    void                             calculateMomentOfInertia();
+    void                             syncCcdSettings();
+    void                             syncRollingFrictionAnisotropy();
 
     // [Private Member Variables]
 
     // _btBody borrows the motion state and must be destroyed first.
-    BulletMotionState                  _motionState;
-    std::unique_ptr<btCompoundShape>   _centerOfMassOffsetShape;
-    std::unique_ptr<btRigidBody>       _btBody;
-    bool                               _ccdEnabled;
-    float                              _ccdMotionThreshold;
-    float                              _ccdSweptSphereRadius;
+    BulletMotionState                _motionState;
+    std::unique_ptr<btCompoundShape> _centerOfMassOffsetShape;
+    std::unique_ptr<btRigidBody>     _btBody;
+    bool                             _ccdEnabled;
+    float                            _ccdMotionThreshold;
+    float                            _ccdSweptSphereRadius;
 };
 
 } // namespace a3d
