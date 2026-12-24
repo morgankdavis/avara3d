@@ -1,0 +1,64 @@
+//  App.h
+//  city
+
+#ifndef AVARA3D_TEST_SANDBOX_CITY_APP_H
+#define AVARA3D_TEST_SANDBOX_CITY_APP_H
+
+#include <cstdint>
+#include <memory>
+
+#include "a3d/Application.h"
+#include "a3d/extension/camera/TurntableCameraController.h"
+#include "City.h"
+
+namespace a3d {
+
+class Window;
+
+} // namespace a3d
+
+namespace sandbox::city {
+
+class App : public a3d::Application {
+public:
+    // [Public Lifecycle Functions]
+
+    App(int argc, char* argv[]);
+    ~App() override;
+
+protected:
+    // [Application Protected Member Functions]
+
+    std::unique_ptr<a3d::Scene> init() override;
+    bool                        shouldContinue(const a3d::Scene& scene) override;
+    void                        inputDidUpdate(a3d::Runner&                         runner,
+                                               a3d::Scene&                          scene,
+                                               a3d::InputContext&                   inputContext,
+                                               const a3d::InputContext::UpdateInfo& info) override;
+    void                        frameDidBegin(a3d::Runner&                        runner,
+                                              a3d::Scene&                         scene,
+                                              a3d::VisualWorld&                   visualWorld,
+                                              const a3d::VisualWorld::RenderInfo& info) override;
+
+private:
+    // [Private Member Functions]
+
+    void resetView();
+    void frameCity();
+    void drawPanel(a3d::Scene& scene);
+
+    // [Private Member Variables]
+
+    std::unique_ptr<a3d::Window>        _window;
+    std::unique_ptr<City>               _city;
+    std::shared_ptr<a3d::Node>          _camera;
+    a3d::ext::TurntableCameraController _controller;
+    std::uint32_t                       _seed {42};
+    bool                                _autoOrbit {false};
+    bool                                _fog {true};
+    double                              _lastTime {0.0};
+};
+
+} // namespace sandbox::city
+
+#endif // AVARA3D_TEST_SANDBOX_CITY_APP_H
