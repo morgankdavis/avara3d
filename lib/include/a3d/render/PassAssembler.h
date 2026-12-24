@@ -12,7 +12,7 @@
 namespace a3d {
 
 struct PassAssembly;
-struct ScenePacket;
+struct SceneGlob;
 
 class PassAssembler {
 
@@ -20,7 +20,7 @@ public:
     // [Internal Static Member Functions]
 
     // moves the background, ground, environment and lines into the assembly
-    static PassAssembly Assemble(ScenePacket& scenePacket);
+    static PassAssembly Assemble(SceneGlob& sceneGlob);
 };
 
 } // namespace a3d

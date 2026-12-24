@@ -1,12 +1,12 @@
 //
-//  SceneGatherer.cc
+//  SceneGlobber.cc
 //  avara3d
 //
 //  Created by Morgan Davis on 12/24/25.
 //  Copyright © 2026 Morgan K Davis. All rights reserved.
 //
 
-#include "a3d/render/SceneGatherer.h"
+#include "a3d/render/SceneGlobber.h"
 
 #include <variant>
 
@@ -17,7 +17,7 @@
 #include "a3d/physics/PhysicsWorld.h"
 #include "a3d/profile/FrameStats.h"
 #include "a3d/render/LinesBuilder.h"
-#include "a3d/render/ScenePacket.h"
+#include "a3d/render/SceneGlob.h"
 #include "a3d/scene/Node.h"
 #include "a3d/scene/Scene.h"
 #include "a3d/util/Bitmask.h"
@@ -43,24 +43,24 @@ namespace {
 
 // [Internal Static Member Functions]
 
-ScenePacket SceneGatherer::Gather(const Scene&               scene,
-                                  const math::mat4&          view,
-                                  const PhysicsWorld*        physicsWorld,
-                                  const Scene::DebugOptions& debugOptions,
-                                  FrameStats&                stats) {
+SceneGlob SceneGlobber::Glob(const Scene&               scene,
+                             const math::mat4&          view,
+                             const PhysicsWorld*        physicsWorld,
+                             const Scene::DebugOptions& debugOptions,
+                             FrameStats&                stats) {
 
     static const Material defaultMaterial = Material::DefaultMaterial();
 
-    ScenePacket packet {};
-    packet.items.reserve(1024);
-    packet.lightNodes.reserve(64);
+    SceneGlob sceneGlob {};
+    sceneGlob.items.reserve(1024);
+    sceneGlob.lightNodes.reserve(64);
 
-    struct GatherEntry {
+    struct GlobEntry {
         Node*      node;
         math::mat4 parentWorld;
     };
 
-    vector<GatherEntry> stack;
+    vector<GlobEntry> stack;
     stack.reserve(256);
     stack.push_back({scene.rootNode().get(), mat4(1.0)});
 
@@ -70,19 +70,19 @@ ScenePacket SceneGatherer::Gather(const Scene&               scene,
     auto       visibleMeshAABB = AABB::Invalid();
 
     const auto& visualWorld = *scene.visualWorld();
-    packet.background.contents = visualWorld.backgroundContents();
+    sceneGlob.background.contents = visualWorld.backgroundContents();
 
     if (const auto& background = visualWorld.background()) {
         if (const auto* skybox = std::get_if<VisualWorld::Skybox>(&*background)) {
-            packet.background.orientation = skybox->orientation;
+            sceneGlob.background.orientation = skybox->orientation;
         }
     }
 
-    packet.surface = visualWorld.surface();
-    packet.ground = visualWorld.ground();
-    packet.fog = visualWorld.fog();
-    packet.atmosphere = visualWorld.atmosphere();
-    packet.defaultLightingEnabled = visualWorld.defaultLightingEnabled();
+    sceneGlob.surface = visualWorld.surface();
+    sceneGlob.ground = visualWorld.ground();
+    sceneGlob.fog = visualWorld.fog();
+    sceneGlob.atmosphere = visualWorld.atmosphere();
+    sceneGlob.defaultLightingEnabled = visualWorld.defaultLightingEnabled();
 
     while (!stack.empty()) {
         auto [n, parentWorld] = stack.back();
@@ -111,7 +111,7 @@ ScenePacket SceneGatherer::Gather(const Scene&               scene,
                 const Material& material =
                     materials.empty() ? defaultMaterial : materials[e % materials.size()];
 
-                ScenePacket::Item item;
+                SceneGlob::Item item;
                 item.mesh = mesh;
                 item.layout = element->vertexLayout();
                 item.elementIndex = e;
@@ -125,14 +125,14 @@ ScenePacket SceneGatherer::Gather(const Scene&               scene,
                     item.tint = HIGHLIGHT_TINT_COLOR;
                 }
 
-                item.style = wireframe ? ScenePacket::Style::Wireframe : ScenePacket::Style::Normal;
+                item.style = wireframe ? SceneGlob::Style::Wireframe : SceneGlob::Style::Normal;
 
                 // depth: view-space Z of bounds center
                 const vec3 center = (item.aabb.min + item.aabb.max) / 2.0f;
                 const vec4 vpos = view * vec4(center, 1.0f);
                 item.depth = vpos.z;
 
-                packet.items.push_back(item);
+                sceneGlob.items.push_back(item);
 
                 ++stats.elements;
                 if (element->indexCount() > 0) {
@@ -149,11 +149,11 @@ ScenePacket SceneGatherer::Gather(const Scene&               scene,
                 visibleMeshAABB |= meshAABB;
 
                 if (!showHighlightBox) {
-                    LinesBuilder::AppendOBBFromLocalAABB(packet.lines, mesh->localAABB(), world,
+                    LinesBuilder::AppendOBBFromLocalAABB(sceneGlob.lines, mesh->localAABB(), world,
                                                          MESH_OBB_COLOR);
                 }
 
-                LinesBuilder::AppendAABB(packet.lines, meshAABB, MESH_AABB_COLOR);
+                LinesBuilder::AppendAABB(sceneGlob.lines, meshAABB, MESH_AABB_COLOR);
             }
 
             if (showMeshFrames) {
@@ -168,11 +168,11 @@ ScenePacket SceneGatherer::Gather(const Scene&               scene,
                     math::max(0.0f, aabb.max.z) + margin.z,
                 };
 
-                LinesBuilder::AppendFrame(packet.lines, world, frameSize);
+                LinesBuilder::AppendFrame(sceneGlob.lines, world, frameSize);
             }
 
             if (showHighlightBox) {
-                LinesBuilder::AppendOBBFromLocalAABB(packet.lines, mesh->localAABB(), world,
+                LinesBuilder::AppendOBBFromLocalAABB(sceneGlob.lines, mesh->localAABB(), world,
                                                      HIGHLIGHT_BOX_COLOR);
             }
 
@@ -180,7 +180,7 @@ ScenePacket SceneGatherer::Gather(const Scene&               scene,
         }
 
         if (n->light()) {
-            packet.lightNodes.push_back(n);
+            sceneGlob.lightNodes.push_back(n);
             ++stats.lights;
         }
 
@@ -190,15 +190,15 @@ ScenePacket SceneGatherer::Gather(const Scene&               scene,
     }
 
     if (physicsWorld) {
-        physicsWorld->appendDebugLines(packet.lines);
+        physicsWorld->appendDebugLines(sceneGlob.lines);
     }
 
     if (showMeshBounds && visibleMeshAABB.valid()) {
         // TODO: maybe give this its own debug option
-        LinesBuilder::AppendAABB(packet.lines, visibleMeshAABB, SCENE_AABB_COLOR);
+        LinesBuilder::AppendAABB(sceneGlob.lines, visibleMeshAABB, SCENE_AABB_COLOR);
     }
 
-    return packet;
+    return sceneGlob;
 }
 
 } // namespace a3d

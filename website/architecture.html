@@ -384,7 +384,7 @@
                 <h2 id="rendering-heading">Turning a scene into a frame.</h2>
 
                 <p class="rendering-summary"><a class="arch-api-link" href="api/classa3d_1_1VisualWorld.html"><code>VisualWorld</code></a> coordinates rendering for the active scene.
-                    Each frame, SceneGatherer collects visible mesh elements, transforms, materials, lights, and
+                    Each frame, SceneGlobber collects visible mesh elements, transforms, materials, lights, and
                     environment settings. PassAssembler assigns items to passes. PassSorter orders items within each pass
                     to reduce state changes while preserving render order and sorting transparent items back to front.
                     The OpenGL backend resolves pipelines, geometry, and materials into a draw packet.
@@ -404,8 +404,8 @@
                 <span>→</span>
 
                 <div>
-                    <small>SceneGatherer</small>
-                    <strong>ScenePacket</strong>
+                    <small>SceneGlobber</small>
+                    <strong>SceneGlob</strong>
                 </div>
 
                 <span>→</span>

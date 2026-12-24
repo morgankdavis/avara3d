@@ -32,8 +32,8 @@
 #include "a3d/render/PassAssembly.h"
 #include "a3d/render/PassSorter.h"
 #include "a3d/render/Renderer.h"
-#include "a3d/render/SceneGatherer.h"
-#include "a3d/render/ScenePacket.h"
+#include "a3d/render/SceneGlobber.h"
+#include "a3d/render/SceneGlob.h"
 #include "a3d/render/context/RenderContext.h"
 #include "a3d/scene/Node.h"
 #include "a3d/scene/Scene.h"
@@ -620,8 +620,8 @@ bool VisualWorld::draw(const Scene&             scene,
         auto [view, proj, assembly] = prof::profile(profiler, Profiler::Tag::RenderPrep, [&] {
             auto v = inverse(pov->worldTransform());
             auto p = camera->projection(_renderContext->framebufferSize());
-            auto scenePacket = SceneGatherer::Gather(scene, v, physicsWorld, debugOptions, stats);
-            auto a = PassAssembler::Assemble(scenePacket);
+            auto sceneGlob = SceneGlobber::Glob(scene, v, physicsWorld, debugOptions, stats);
+            auto a = PassAssembler::Assemble(sceneGlob);
             PassSorter::SortItems(a);
             return std::tuple {v, p, std::move(a)};
         });

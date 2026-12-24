@@ -1,13 +1,13 @@
 //
-//  ScenePacket.h
+//  SceneGlob.h
 //  avara3d
 //
 //  Created by Morgan Davis on 1/3/26.
 //  Copyright © 2026 Morgan K Davis. All rights reserved.
 //
 
-#ifndef AVARA3D_RENDER_SCENEPACKET_H
-#define AVARA3D_RENDER_SCENEPACKET_H
+#ifndef AVARA3D_RENDER_SCENEGLOB_H
+#define AVARA3D_RENDER_SCENEGLOB_H
 
 #include <cstdint>
 #include <optional>
@@ -31,8 +31,8 @@ class Node;
 
 // [Internal Types]
 
-// Mesh, material and light pointers borrow scene objects for this frame.
-struct ScenePacket {
+// mesh, material and light pointers borrow scene objects for this frame
+struct SceneGlob {
 
     // [Internal Types]
 
@@ -76,4 +76,4 @@ struct ScenePacket {
 
 } // namespace a3d
 
-#endif // AVARA3D_RENDER_SCENEPACKET_H
+#endif // AVARA3D_RENDER_SCENEGLOB_H
