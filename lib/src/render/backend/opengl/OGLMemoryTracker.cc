@@ -5,6 +5,7 @@
 
 #include "a3d/render/backend/opengl/OGLMemoryTracker.h"
 
+#include <algorithm>
 #include <functional>
 #include <utility>
 
@@ -25,28 +26,30 @@ void OGLMemoryTracker::setAllocation(AllocationKey key,
         return;
     }
 
-    _allocations.insert_or_assign(key, Entry {
-                                           .source = source,
-                                           .category = category,
-                                           .bytes = bytes,
-                                           .label = std::move(label),
-                                       });
-
-    const uint64_t currentBytes = currentTotalBytes();
-
-    if (currentBytes > _peakTotalBytes) {
-        _peakTotalBytes = currentBytes;
+    // a reused key may change both source and category.
+    auto [it, inserted] = _allocations.try_emplace(key);
+    auto& entry = it->second;
+    if (!inserted) {
+        usageBytes(entry) -= entry.bytes;
     }
+
+    entry = {source, category, bytes, std::move(label)};
+    usageBytes(entry) += bytes;
+    _stats.peakTotalBytes = std::max(_stats.peakTotalBytes, _stats.totalBytes());
 }
 
 void OGLMemoryTracker::removeAllocation(AllocationKey key) {
-    _allocations.erase(key);
+    if (const auto it = _allocations.find(key); it != _allocations.end()) {
+        usageBytes(it->second) -= it->second.bytes;
+        _allocations.erase(it);
+    }
 }
 
 void OGLMemoryTracker::clearSource(Source source) {
 
     for (auto it = _allocations.begin(); it != _allocations.end();) {
         if (it->second.source == source) {
+            usageBytes(it->second) -= it->second.bytes;
             it = _allocations.erase(it);
         }
         else {
@@ -56,52 +59,28 @@ void OGLMemoryTracker::clearSource(Source source) {
 }
 
 RenderMemoryStats OGLMemoryTracker::stats() const {
-
-    RenderMemoryStats result {};
-
-    auto addUsage = [](RenderMemoryStats::Usage& usage, Category category, uint64_t bytes) {
-        switch (category) {
-            case Category::Texture:
-                usage.textureBytes += bytes;
-                break;
-            case Category::VertexBuffer:
-                usage.vertexBufferBytes += bytes;
-                break;
-            case Category::IndexBuffer:
-                usage.indexBufferBytes += bytes;
-                break;
-            case Category::UniformBuffer:
-                usage.uniformBufferBytes += bytes;
-                break;
-            case Category::RenderTarget:
-                usage.renderTargetBytes += bytes;
-                break;
-            case Category::Other:
-                usage.otherBytes += bytes;
-                break;
-        }
-    };
-
-    for (const auto& [key, entry] : _allocations) {
-
-        auto& usage = entry.source == Source::A3D ? result.a3d : result.imgui;
-        addUsage(usage, entry.category, entry.bytes);
-    }
-
-    result.peakTotalBytes = _peakTotalBytes;
-
-    return result;
+    return _stats;
 }
 
 // [Private Member Functions]
 
-uint64_t OGLMemoryTracker::currentTotalBytes() const {
-
-    uint64_t total = 0;
-    for (const auto& [key, entry] : _allocations) {
-        total += entry.bytes;
+uint64_t& OGLMemoryTracker::usageBytes(const Entry& entry) {
+    auto& usage = entry.source == Source::A3D ? _stats.a3d : _stats.imgui;
+    switch (entry.category) {
+        case Category::Texture:
+            return usage.textureBytes;
+        case Category::VertexBuffer:
+            return usage.vertexBufferBytes;
+        case Category::IndexBuffer:
+            return usage.indexBufferBytes;
+        case Category::UniformBuffer:
+            return usage.uniformBufferBytes;
+        case Category::RenderTarget:
+            return usage.renderTargetBytes;
+        case Category::Other:
+            return usage.otherBytes;
     }
-    return total;
+    return usage.otherBytes;
 }
 
 size_t OGLMemoryTracker::AllocationKeyHash::operator()(const AllocationKey& key) const noexcept {

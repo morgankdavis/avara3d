@@ -77,12 +77,12 @@ private:
 
     // [Private Member Functions]
 
-    std::uint64_t                                               currentTotalBytes() const;
+    std::uint64_t& usageBytes(const Entry& entry);
 
     // [Private Member Variables]
 
     std::unordered_map<AllocationKey, Entry, AllocationKeyHash> _allocations;
-    std::uint64_t                                               _peakTotalBytes {0};
+    RenderMemoryStats                                           _stats {};
 };
 
 } // namespace a3d
