@@ -43,7 +43,7 @@ struct PipelineDesc {
     };
 
     enum class PassKind : uint8_t {
-        // The renderer submits passes in an explicit order.
+        // the renderer submits passes in an explicit order.
         Background,
         Ground,
         Opaque,
@@ -55,7 +55,7 @@ struct PipelineDesc {
 
     // [Internal Member Variables]
 
-    // keep PipelineDescHash() and PassSorter.cc's PackPipelineState() in sync with these fields.
+    // keep PipelineDescHash() and PassSorter.cc's PackPipelineState() in sync with these fields
     PassKind                passKind        = PassKind::Opaque;
     ShaderKind              shaderKind      = ShaderKind::Default;
     VertexLayout            vertexLayoutKey = VertexLayout::None;

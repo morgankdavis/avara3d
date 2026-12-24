@@ -17,18 +17,6 @@ using namespace a3d::math;
 using namespace std;
 
 namespace demo::janus {
-namespace {
-
-    // [Private Constants]
-
-    const vec3  ROCK_FIT_SIZE {0.35f, 0.35f, 0.35f};
-    const float COIN_MAX_DIM {0.35f};
-    const float BEACHBALL_MAX_DIM {0.45f};
-    const float HAMMER_LENGTH {1.0f};
-    const float HULA_DIAMETER {1.1f};
-    const float DUCK_HEIGHT {0.5f};
-
-} // namespace
 
 // [Public Member Functions]
 
@@ -82,8 +70,6 @@ void TransientsCache::initRocks(const Node& rocksRoot) {
             continue;
         }
 
-        mesh->burnTransform(util::geom::fit_inside(mesh->localAABB(), ROCK_FIT_SIZE), true);
-
         auto physicsShape = PhysicsShape::ConvexHullShape(mesh);
 
         { // force shape backend creation now
@@ -98,17 +84,7 @@ void TransientsCache::initCoin(const Node& node) {
 
     auto mesh = node.mesh();
 
-    const float scaleFactor = COIN_MAX_DIM / math::max(mesh->localExtent());
-
-    auto transform = math::rotate(mat4(1.0f), radians(90.0f), vec3 {1.0f, 0.0f, 0.0f});
-    transform = math::scale(transform, vec3(scaleFactor));
-
-    mesh->burnTransform(transform, true);
-
-    // after rotation:
-    // X = diameter
-    // Y = thickness
-    // Z = diameter
+    // the baked coin lies in the XZ plane. Y is its thickness
     const auto  extent = mesh->localExtent();
     const float radius = math::max(extent.x, extent.z) * 0.5f;
     const float height = extent.y;
@@ -128,11 +104,8 @@ void TransientsCache::initBall(const Node& node) {
 
     auto mesh = node.mesh();
 
-    const float scaleFactor = BEACHBALL_MAX_DIM / math::max(mesh->localExtent());
-    const auto  transform = math::scale(mat4(1.0f), vec3(scaleFactor));
-    mesh->burnTransform(transform, true);
-
-    auto physicsShape = make_shared<SpherePhysicsShape>(BEACHBALL_MAX_DIM / 2.0f);
+    const float radius = math::max(mesh->localExtent()) * 0.5f;
+    auto        physicsShape = make_shared<SpherePhysicsShape>(radius);
 
     { // force shape backend creation now
         auto body = PhysicsBody::DynamicBody(physicsShape);
@@ -141,17 +114,14 @@ void TransientsCache::initBall(const Node& node) {
     mesh->firstMaterial()->specular(Color::LightGray());
     mesh->firstMaterial()->specularExponent(16.0f);
 
+    mesh->firstMaterial()->alphaMode(Material::AlphaMode::Opaque);
+
     _ball = Entry {.mesh = std::move(mesh), .physicsShape = std::move(physicsShape)};
 }
 
 void TransientsCache::initHammer(const Node& node) {
 
     auto mesh = node.mesh();
-
-    const float scaleFactor = HAMMER_LENGTH / math::max(mesh->localExtent());
-    auto        transform = math::rotate(mat4(1.0f), radians(90.0f), vec3 {1.0f, 0.0f, 0.0f});
-    transform = math::scale(transform, scaleFactor);
-    mesh->burnTransform(transform, true);
 
     auto physicsShape = PhysicsShape::ConvexHullShape(mesh);
 
@@ -166,9 +136,6 @@ void TransientsCache::initHula(const Node& node) {
 
     auto mesh = node.mesh();
 
-    const float scaleFactor = HULA_DIAMETER / mesh->localExtent().y;
-    mesh->burnTransform(math::scale(mat4(1.0f), vec3(scaleFactor)), true);
-
     auto physicsShape = PhysicsShape::ConcavePolyhedronShape(mesh);
 
     { // force shape backend creation now
@@ -181,9 +148,6 @@ void TransientsCache::initHula(const Node& node) {
 void TransientsCache::initDuck(const Node& node) {
 
     auto mesh = node.mesh();
-
-    const float scaleFactor = DUCK_HEIGHT / mesh->localExtent().y;
-    mesh->burnTransform(math::scale(mat4(1.0f), vec3(scaleFactor)), true);
 
     auto physicsShape = PhysicsShape::ConvexHullShape(mesh);
 
