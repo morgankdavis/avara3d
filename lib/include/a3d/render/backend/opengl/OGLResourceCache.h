@@ -14,6 +14,7 @@
 #include <cstdint>
 #include <memory>
 #include <unordered_map>
+#include <vector>
 
 #include "a3d/Math.h"
 #include "a3d/render/PipelineDesc.h"
@@ -25,6 +26,7 @@
 namespace a3d {
 
 class GLSLProgram;
+class Mesh;
 class MeshElement;
 class OGLMemoryTracker;
 class OGLResourceCache;
@@ -40,6 +42,11 @@ struct OGLMeshElement {
     uint32_t     indexCount      = 0;
     uint32_t     vertexCount     = 0;
     VertexLayout vertexLayoutKey = VertexLayout::None;
+};
+
+struct OGLMesh {
+    // matches Mesh::elements() in order and stays fixed after upload
+    std::vector<OGLMeshElement> elements;
 };
 
 struct OGLTexture {
@@ -118,7 +125,7 @@ public:
     const OGLPipeline&    ensurePipeline(const PipelineDesc& desc,
                                          GLSLProgram&        program,
                                          bool                polygonModeSupported);
-    const OGLMeshElement& ensureMeshElement(MeshElement& element);
+    const OGLMesh&        ensureMesh(const std::shared_ptr<Mesh>& mesh);
     OGLTextureBinding     resolveTextureBinding(const TextureBinding& binding);
     OGLTexture            ensureTexture(const Texture& texture, bool mipmapsRequired = false);
     void                  releaseExpiredTextures();
@@ -127,6 +134,11 @@ public:
 private:
     // [Private Types]
 
+    struct CachedMesh {
+        std::weak_ptr<Mesh> owner;
+        OGLMesh             resource;
+    };
+
     struct CachedTexture {
         std::weak_ptr<const void> image;
         OGLTexture                resource;
@@ -134,13 +146,15 @@ private:
 
     // [Private Member Functions]
 
-    void                                                            releaseTexture(OGLTexture& resource);
+    void uploadMeshElement(const MeshElement& element, OGLMeshElement& resource);
+    void releaseMesh(OGLMesh& resource);
+    void releaseTexture(OGLTexture& resource);
 
     // [Private Member Variables]
 
     OGLMemoryTracker&                                               _memoryTracker;
     std::unordered_map<PipelineDesc, OGLPipeline, PipelineDescHash> _pipelineMap;
-    std::unordered_map<MeshElement*, OGLMeshElement>                _meshElementMap;
+    std::unordered_map<const Mesh*, CachedMesh>                     _meshMap;
     std::unordered_map<const void*, CachedTexture>                  _textureMap;
     std::unordered_map<Sampler, OGLSampler, SamplerHash>            _samplerMap;
 };

@@ -8,9 +8,9 @@
 #ifndef AVARA3D_RENDER_BACKEND_OPENGL_OGLRESOLVER_H
 #define AVARA3D_RENDER_BACKEND_OPENGL_OGLRESOLVER_H
 
+#include <memory>
 #include <optional>
 
-#include "a3d/mesh/primitive/Box.h"
 #include "a3d/render/PassAssembly.h"
 #include "a3d/render/Renderer.h"
 #include "a3d/render/backend/opengl/GLSLProgram.h"
@@ -18,6 +18,7 @@
 
 namespace a3d {
 
+class Mesh;
 struct OGLLines;
 
 class OGLResolver {
@@ -39,7 +40,6 @@ private:
     // [Private Member Functions]
 
     const OGLPipeline&         resolvePipeline(const PipelineDesc& desc);
-    const OGLMeshElement&      resolveElement(MeshElement& element, const PipelineDesc& desc);
     const OGLMaterial&         resolveMaterial(OGLDrawPacket&     packet,
                                                const Material&    material,
                                                const OGLPipeline& pipeline);
@@ -49,7 +49,7 @@ private:
 
     OGLResourceCache&          _cache;
     OGLLines&                  _lines;
-    Box                        _skyboxElement {1.0f, 1.0f, 1.0f};
+    std::shared_ptr<Mesh>      _backgroundMesh;
     GLSLProgram                _skyboxProgram {"skybox"};
     GLSLProgram                _groundProgram {"ground"};
     GLSLProgram                _defaultProgram {"default"};

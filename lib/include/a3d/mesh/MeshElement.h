@@ -9,8 +9,8 @@
 #ifndef AVARA3D_MESH_MESHELEMENT_H
 #define AVARA3D_MESH_MESHELEMENT_H
 
-#include <climits>
 #include <cstddef>
+#include <cstdint>
 #include <memory>
 #include <span>
 #include <vector>
@@ -21,7 +21,6 @@
 #include "a3d/mesh/IndexFormats.h"
 #include "a3d/mesh/PrimitiveTopology.h"
 #include "a3d/mesh/VertexLayout.h"
-#include "a3d/util/Bitmask.h"
 
 namespace a3d {
 
@@ -99,19 +98,6 @@ public:
     MeshElement(MeshElement&&)            = delete;
     MeshElement& operator=(MeshElement&&) = delete;
 
-    // [Internal Types]
-
-    // TODO: Remove DirtyMask once OGLResourceCache caches whole meshes and checks
-    // for expired owners on lookup. Until then, a new element at a reused address
-    // needs these flags to force a fresh upload.
-    enum class DirtyMask : uint32_t {
-        None       = 0,
-        VertexData = 1 << 0,
-        IndexData  = 1 << 1,
-        // AABB?
-        All = UINT_MAX
-    };
-
     // [Internal Member Functions]
 
     PrimitiveTopology          topology() const;
@@ -129,9 +115,6 @@ public:
     AABB                       worldAABB(const math::mat4& worldMat, bool vertfit) const;
     math::vec3                 localExtent() const;
     math::vec3                 worldExtent(const math::mat4& worldTransform) const;
-
-    DirtyMask                  dirtyMask() const;
-    void                       dirtyMask(DirtyMask mask);
 
 protected:
     // [Protected Member Functions]
@@ -165,15 +148,8 @@ protected:
     std::vector<std::byte> _indexData;
     uint32_t               _indexCount;
     AABB                   _localAABB;
-    DirtyMask              _dirtyMask;
 };
 
-namespace util::bitmask {
-
-    template<>
-    struct enable_ops<MeshElement::DirtyMask> : std::true_type {};
-
-} // namespace util::bitmask
 } // namespace a3d
 
 #endif // AVARA3D_MESH_MESHELEMENT_H

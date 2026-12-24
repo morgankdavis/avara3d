@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <functional>
+#include <memory>
 #include <stdexcept>
 #include <utility>
 #include <variant>
@@ -20,6 +21,7 @@
 #include "a3d/CubeImage.h"
 #include "a3d/log/Log.h"
 #include "a3d/mesh/IndexAccess.h"
+#include "a3d/mesh/Mesh.h"
 #include "a3d/mesh/MeshElement.h"
 #include "a3d/mesh/VertexAccess.h"
 #include "a3d/mesh/VertexLayout.h"
@@ -171,31 +173,8 @@ OGLResourceCache::OGLResourceCache(OGLMemoryTracker& memoryTracker):
 OGLResourceCache::~OGLResourceCache() {
     log::d()("Destroying OGLResourceCache {:p}", static_cast<void*>(this));
 
-    for (const auto& [element, resource] : _meshElementMap) {
-        if (resource.ebo != 0) {
-            _memoryTracker.removeAllocation({
-                OGLMemoryTracker::ObjectNamespace::Buffer,
-                resource.ebo,
-            });
-
-            const GLuint ebo = resource.ebo;
-            glDeleteBuffers(1, &ebo);
-        }
-
-        if (resource.vbo != 0) {
-            _memoryTracker.removeAllocation({
-                OGLMemoryTracker::ObjectNamespace::Buffer,
-                resource.vbo,
-            });
-
-            const GLuint vbo = resource.vbo;
-            glDeleteBuffers(1, &vbo);
-        }
-
-        if (resource.vao != 0) {
-            const GLuint vao = resource.vao;
-            glDeleteVertexArrays(1, &vao);
-        }
+    for (auto& entry : _meshMap) {
+        releaseMesh(entry.second.resource);
     }
 
     for (auto& entry : _textureMap) {
@@ -224,150 +203,38 @@ const OGLPipeline& OGLResourceCache::ensurePipeline(const PipelineDesc& desc,
     return _pipelineMap.try_emplace(desc, desc, program, polygonModeSupported).first->second;
 }
 
-const OGLMeshElement& OGLResourceCache::ensureMeshElement(MeshElement& element) {
-
-    // find/create cache entry
-    auto [it, inserted] = _meshElementMap.try_emplace(&element, OGLMeshElement {});
-    auto& res = it->second;
-
-    const VertexLayout layout = element.vertexLayout();
-
-    const bool vDirty = util::bitmask::contains(element.dirtyMask(), MeshElement::DirtyMask::VertexData);
-    const bool iDirty = util::bitmask::contains(element.dirtyMask(), MeshElement::DirtyMask::IndexData);
-
-    const bool missing = (res.vao == 0);
-    const bool layoutChanged = (!missing && res.vertexLayoutKey != layout);
-
-    if (!vDirty && !iDirty && !missing && !layoutChanged) {
-        return res;
+const OGLMesh& OGLResourceCache::ensureMesh(const shared_ptr<Mesh>& mesh) {
+    if (!mesh) {
+        throw invalid_argument("Cannot upload a null mesh.");
     }
 
-    // if rebuilding, delete old GL objects
-    if (!missing) {
-        _memoryTracker.removeAllocation({
-            OGLMemoryTracker::ObjectNamespace::Buffer,
-            res.vbo,
-        });
-
-        _memoryTracker.removeAllocation({
-            OGLMemoryTracker::ObjectNamespace::Buffer,
-            res.ebo,
-        });
-
-        glDeleteBuffers(1, (GLuint*) &res.vbo);
-        glDeleteBuffers(1, (GLuint*) &res.ebo);
-        glDeleteVertexArrays(1, (GLuint*) &res.vao);
-        res = {};
+    auto [it, inserted] = _meshMap.try_emplace(mesh.get());
+    auto& entry = it->second;
+    if (!inserted) {
+        if (!entry.owner.expired()) {
+            return entry.resource;
+        }
+        // a new mesh can reuse a previous owner's address
+        releaseMesh(entry.resource);
     }
 
-    res.vertexLayoutKey = layout;
-
-    // create GL objects
-    glGenVertexArrays(1, &res.vao);
-    if (!res.vao) {
-        throw runtime_error("Couldn't create mesh vertex array.");
+    try {
+        const auto& elements = mesh->elements();
+        auto&       resources = entry.resource.elements;
+        resources.reserve(elements.size());
+        for (const auto& element : elements) {
+            uploadMeshElement(*element, resources.emplace_back());
+        }
+        entry.owner = mesh;
     }
-    glGenBuffers(1, &res.vbo);
-    glGenBuffers(1, &res.ebo);
-    if (!res.vbo || !res.ebo) {
-        glDeleteBuffers(1, &res.vbo);
-        glDeleteBuffers(1, &res.ebo);
-        glDeleteVertexArrays(1, &res.vao);
-        res = {};
-        throw runtime_error("Couldn't create mesh buffers.");
-    }
-
-    glBindVertexArray((GLuint) res.vao);
-
-    // vertex buffer
-
-    const VertexLayoutDesc& desc = GetVertexLayoutDesc(layout);
-
-    const auto     vb = element.vertexBytes();
-    const uint32_t vcount = element.vertexCount();
-    const uint16_t stride = element.vertexStride();
-
-    A3D_ASSERT(desc.stride == stride);
-    A3D_ASSERT(vb.size() == size_t(vcount) * size_t(stride));
-
-    glBindBuffer(GL_ARRAY_BUFFER, (GLuint) res.vbo);
-    glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr) vb.size(), (const void*) vb.data(), GL_STATIC_DRAW);
-
-    _memoryTracker.setAllocation(
-        {
-            OGLMemoryTracker::ObjectNamespace::Buffer,
-            res.vbo,
-        },
-        OGLMemoryTracker::Source::A3D, OGLMemoryTracker::Category::VertexBuffer, vb.size());
-
-    // setup vertex attributes from the descriptor
-    for (const auto& a : desc.attribs) {
-
-        GLint      comps = 0;
-        GLenum     type = 0;
-        const bool isIntegerAttrib = false;
-
-        GLAttribFor(a.format, comps, type);
-
-        glEnableVertexAttribArray(a.location);
-
-        glVertexAttribPointer(a.location, comps, type, a.normalized ? GL_TRUE : GL_FALSE, stride,
-                              (const void*) (uintptr_t) a.offset);
+    catch (...) {
+        // include the partially uploaded element and allow a clean retry
+        releaseMesh(entry.resource);
+        _meshMap.erase(it);
+        throw;
     }
 
-    // index buffer
-
-    res.vertexCount = vcount;
-
-    auto ivOpt = IndexAccess::GetIndexStreamView(element);
-    if (!ivOpt) {
-        // non-indexed mesh
-        res.indexCount = 0;
-        res.indexType = GL_UNSIGNED_INT;
-
-        glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, (GLuint) res.ebo);
-        glBufferData(GL_ELEMENT_ARRAY_BUFFER, 0, nullptr, GL_STATIC_DRAW);
-
-        _memoryTracker.setAllocation(
-            {
-                OGLMemoryTracker::ObjectNamespace::Buffer,
-                res.ebo,
-            },
-            OGLMemoryTracker::Source::A3D, OGLMemoryTracker::Category::IndexBuffer, 0);
-    }
-    else {
-        const IndexStreamView iv = *ivOpt;
-
-        A3D_ASSERT(iv.base != nullptr);
-        A3D_ASSERT(iv.count == element.indexCount());
-        A3D_ASSERT(iv.format == element.indexFormat());
-        A3D_ASSERT(IndexStride(iv.format) == 2u || IndexStride(iv.format) == 4u);
-
-        A3D_ASSERT(element.indexBytes().data() == iv.base);
-        A3D_ASSERT(element.indexBytes().size() == size_t(iv.count) * size_t(IndexStride(iv.format)));
-
-        res.indexCount = iv.count;
-        res.indexType = GLIndexTypeForIndexFormat(iv.format);
-
-        glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, (GLuint) res.ebo);
-
-        const size_t indexBufferSize = size_t(iv.count) * size_t(IndexStride(iv.format));
-
-        glBufferData(GL_ELEMENT_ARRAY_BUFFER, (GLsizeiptr) indexBufferSize, (const void*) iv.base,
-                     GL_STATIC_DRAW);
-
-        _memoryTracker.setAllocation(
-            {
-                OGLMemoryTracker::ObjectNamespace::Buffer,
-                res.ebo,
-            },
-            OGLMemoryTracker::Source::A3D, OGLMemoryTracker::Category::IndexBuffer, indexBufferSize);
-    }
-
-    element.dirtyMask(util::bitmask::remove(element.dirtyMask(), MeshElement::DirtyMask::VertexData));
-    element.dirtyMask(util::bitmask::remove(element.dirtyMask(), MeshElement::DirtyMask::IndexData));
-
-    return res;
+    return entry.resource;
 }
 
 OGLTextureBinding OGLResourceCache::resolveTextureBinding(const TextureBinding& binding) {
@@ -482,6 +349,84 @@ const OGLSampler& OGLResourceCache::ensureSampler(const Sampler& sampler) {
 }
 
 // [Private Member Functions]
+
+void OGLResourceCache::uploadMeshElement(const MeshElement& element, OGLMeshElement& resource) {
+
+    resource.vertexLayoutKey = element.vertexLayout();
+    resource.vertexCount = element.vertexCount();
+    const auto& desc = GetVertexLayoutDesc(resource.vertexLayoutKey);
+    const auto  vertices = element.vertexBytes();
+    const auto  stride = element.vertexStride();
+
+    A3D_ASSERT(desc.stride == stride);
+    A3D_ASSERT(vertices.size() == size_t(resource.vertexCount) * size_t(stride));
+
+    glGenVertexArrays(1, &resource.vao);
+    glGenBuffers(1, &resource.vbo);
+    if (!resource.vao || !resource.vbo) {
+        throw runtime_error("Couldn't create mesh vertex array or buffer.");
+    }
+
+    glBindVertexArray(resource.vao);
+    glBindBuffer(GL_ARRAY_BUFFER, resource.vbo);
+    glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(vertices.size()), vertices.data(), GL_STATIC_DRAW);
+
+    _memoryTracker.setAllocation({OGLMemoryTracker::ObjectNamespace::Buffer, resource.vbo},
+                                 OGLMemoryTracker::Source::A3D, OGLMemoryTracker::Category::VertexBuffer,
+                                 vertices.size());
+
+    for (const auto& a : desc.attribs) {
+        GLint  comps = 0;
+        GLenum type = 0;
+        GLAttribFor(a.format, comps, type);
+        glEnableVertexAttribArray(a.location);
+        glVertexAttribPointer(a.location, comps, type, a.normalized ? GL_TRUE : GL_FALSE, stride,
+                              reinterpret_cast<const void*>(static_cast<uintptr_t>(a.offset)));
+    }
+
+    const auto indices = IndexAccess::GetIndexStreamView(element);
+    if (!indices) {
+        return;
+    }
+
+    const auto indexBytes = element.indexBytes().size();
+    A3D_ASSERT(indices->base == element.indexBytes().data());
+    A3D_ASSERT(indices->count == element.indexCount());
+    A3D_ASSERT(indices->format == element.indexFormat());
+    A3D_ASSERT(IndexStride(indices->format) == 2u || IndexStride(indices->format) == 4u);
+    A3D_ASSERT(indexBytes == size_t(indices->count) * size_t(IndexStride(indices->format)));
+
+    resource.indexCount = indices->count;
+    resource.indexType = GLIndexTypeForIndexFormat(indices->format);
+    glGenBuffers(1, &resource.ebo);
+    if (!resource.ebo) {
+        throw runtime_error("Couldn't create mesh index buffer.");
+    }
+
+    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, resource.ebo);
+    glBufferData(GL_ELEMENT_ARRAY_BUFFER, static_cast<GLsizeiptr>(indexBytes), indices->base, GL_STATIC_DRAW);
+
+    _memoryTracker.setAllocation({OGLMemoryTracker::ObjectNamespace::Buffer, resource.ebo},
+                                 OGLMemoryTracker::Source::A3D, OGLMemoryTracker::Category::IndexBuffer,
+                                 indexBytes);
+}
+
+void OGLResourceCache::releaseMesh(OGLMesh& resource) {
+    for (const auto& element : resource.elements) {
+        if (element.vao) {
+            glDeleteVertexArrays(1, &element.vao);
+        }
+        if (element.vbo) {
+            _memoryTracker.removeAllocation({OGLMemoryTracker::ObjectNamespace::Buffer, element.vbo});
+            glDeleteBuffers(1, &element.vbo);
+        }
+        if (element.ebo) {
+            _memoryTracker.removeAllocation({OGLMemoryTracker::ObjectNamespace::Buffer, element.ebo});
+            glDeleteBuffers(1, &element.ebo);
+        }
+    }
+    resource.elements.clear();
+}
 
 void OGLResourceCache::releaseTexture(OGLTexture& resource) {
     if (resource.id) {

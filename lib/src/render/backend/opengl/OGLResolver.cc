@@ -18,7 +18,7 @@
 #include "a3d/CubeImage.h"
 #include "a3d/log/Log.h"
 #include "a3d/mesh/Mesh.h"
-#include "a3d/mesh/MeshElement.h"
+#include "a3d/mesh/primitive/Box.h"
 #include "a3d/render/backend/opengl/gl.h"
 #include "a3d/render/backend/opengl/OGLLines.h"
 #include "a3d/scene/Node.h"
@@ -38,9 +38,10 @@ namespace {
 
     // [Private Non-Member Prototypes]
 
-    void ResolveEnvironment(OGLDrawPacket::Environment&      out,
-                            const PassAssembly::Environment& environment,
-                            const Renderer::FrameParams&     frame);
+    const OGLMeshElement& ResolveElement(const OGLMesh& mesh, uint32_t elementIndex, const PipelineDesc& desc);
+    void                  ResolveEnvironment(OGLDrawPacket::Environment&      out,
+                                             const PassAssembly::Environment& environment,
+                                             const Renderer::FrameParams&     frame);
 
 } // namespace
 
@@ -51,7 +52,8 @@ OGLResolver::OGLResolver(OGLResourceCache& cache,
                          bool              polygonModeSupported,
                          gl::uint_t        environmentBinding):
     _cache {cache},
-    _lines {lines} {
+    _lines {lines},
+    _backgroundMesh {Box::Mesh(1.0f, 1.0f, 1.0f)} {
 
     if (polygonModeSupported) {
         _wireframeProgram.emplace("wireframe");
@@ -82,7 +84,7 @@ OGLDrawPacket OGLResolver::resolve(const PassAssembly& assembly, const Renderer:
     const auto& background = assembly.backgroundPass;
     const auto  resolveBackground = [&](const vec4& color, OGLTextureBinding cubemap) {
         const auto& pipeline = resolvePipeline(background.desc);
-        const auto& element = resolveElement(_skyboxElement, background.desc);
+        const auto& element = ResolveElement(_cache.ensureMesh(_backgroundMesh), 0, background.desc);
         const auto  rotation = mat3_cast(inverse(background.orientation));
         packet.backgroundPass.emplace(OGLDrawPacket::BackgroundPass {pipeline, element, rotation, color,
                                                                      cubemap});
@@ -117,16 +119,18 @@ OGLDrawPacket OGLResolver::resolve(const PassAssembly& assembly, const Renderer:
     // flatten the sorted lists in submission order. the assembly retains transforms and tint
     packet.items.reserve(assembly.opaquePassItems.size() + assembly.maskPassItems.size()
                          + assembly.transparentPassItems.size() + assembly.wireframePassItems.size());
-    const auto resolveItems = [&](const vector<PassAssembly::Item>& items) {
+
+    // one cache lookup per distinct mesh, shared by all passes
+    vector<const OGLMesh*> resolvedMeshes(assembly.meshes.size());
+    const auto             resolveItems = [&](const vector<PassAssembly::Item>& items) {
         for (const auto& item : items) {
-            const auto& mesh = assembly.meshes.at(item.meshIndex);
-            const auto& source = mesh->elements().at(item.elementIndex);
-            if (!source) {
-                continue;
+            auto& mesh = resolvedMeshes.at(item.meshIndex);
+            if (!mesh) {
+                mesh = &_cache.ensureMesh(assembly.meshes[item.meshIndex]);
             }
 
             const auto&        pipeline = resolvePipeline(item.desc);
-            const auto&        element = resolveElement(*source, item.desc);
+            const auto&        element = ResolveElement(*mesh, item.elementIndex, item.desc);
             const OGLMaterial* material = nullptr;
             if (item.desc.shaderKind == PipelineDesc::ShaderKind::Default) {
                 if (!item.material) {
@@ -159,15 +163,6 @@ OGLDrawPacket OGLResolver::resolve(const PassAssembly& assembly, const Renderer:
 
 const OGLPipeline& OGLResolver::resolvePipeline(const PipelineDesc& desc) {
     return _cache.ensurePipeline(desc, programForShaderKind(desc.shaderKind), _wireframeProgram.has_value());
-}
-
-const OGLMeshElement& OGLResolver::resolveElement(MeshElement& element, const PipelineDesc& desc) {
-    if (element.vertexLayout() != desc.vertexLayoutKey) {
-        throw logic_error(std::format("VertexLayout mismatch: element={}, pipeline={}",
-                                      static_cast<uint32_t>(element.vertexLayout()),
-                                      static_cast<uint32_t>(desc.vertexLayoutKey)));
-    }
-    return _cache.ensureMeshElement(element);
 }
 
 const OGLMaterial& OGLResolver::resolveMaterial(OGLDrawPacket&     packet,
@@ -212,6 +207,17 @@ GLSLProgram& OGLResolver::programForShaderKind(PipelineDesc::ShaderKind kind) {
 namespace {
 
     // [Private Non-Member Functions]
+
+    const OGLMeshElement& ResolveElement(const OGLMesh& mesh, uint32_t elementIndex, const PipelineDesc& desc) {
+        const auto& element = mesh.elements.at(elementIndex);
+        if (element.vertexLayoutKey != desc.vertexLayoutKey) {
+            throw logic_error(std::format("VertexLayout mismatch: element={}, pipeline={}",
+                                          static_cast<uint32_t>(element.vertexLayoutKey),
+                                          static_cast<uint32_t>(desc.vertexLayoutKey)));
+        }
+        return element;
+    }
+
     void ResolveEnvironment(OGLDrawPacket::Environment&      out,
                             const PassAssembly::Environment& environment,
                             const Renderer::FrameParams&     frame) {

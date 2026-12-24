@@ -16,7 +16,6 @@
 #include "a3d/Math.h"
 #include "a3d/mesh/PrimitiveTopology.h"
 #include "a3d/mesh/VertexAccess.h"
-#include "a3d/util/Bitmask.h"
 
 using namespace a3d::math;
 using namespace std;
@@ -39,8 +38,7 @@ MeshElement::MeshElement(VertexLayout               layout,
     _indexFormat {indexFormat},
     _indexData {},
     _indexCount {icount},
-    _localAABB {AABB::Invalid()},
-    _dirtyMask {DirtyMask::All} {
+    _localAABB {AABB::Invalid()} {
 
     if (vcount == 0) {
         return;
@@ -83,8 +81,7 @@ MeshElement::MeshElement(const MeshElement& source, const mat4& transform):
     _indexFormat {source._indexFormat},
     _indexData {source._indexData},
     _indexCount {source._indexCount},
-    _localAABB {AABB::Invalid()},
-    _dirtyMask {DirtyMask::All} {
+    _localAABB {AABB::Invalid()} {
 
     if (_vertexCount == 0) {
         return;
@@ -238,8 +235,6 @@ void MeshElement::beginBuild(VertexLayout      layout,
         _indexData.reserve(size_t(reserveIndices) * size_t(IndexStride(indexFormat)));
     }
 
-    _dirtyMask = util::bitmask::add(_dirtyMask, DirtyMask::VertexData);
-    _dirtyMask = util::bitmask::add(_dirtyMask, DirtyMask::IndexData);
     _localAABB = AABB::Invalid();
 }
 
@@ -322,17 +317,6 @@ void MeshElement::endBuild() {
     }
 
     genLocalAABB();
-
-    _dirtyMask = util::bitmask::add(_dirtyMask, DirtyMask::VertexData);
-    _dirtyMask = util::bitmask::add(_dirtyMask, DirtyMask::IndexData);
-}
-
-MeshElement::DirtyMask MeshElement::dirtyMask() const {
-    return _dirtyMask;
-}
-
-void MeshElement::dirtyMask(DirtyMask mask) {
-    _dirtyMask = mask;
 }
 
 // [Protected Member Functions]
@@ -366,7 +350,6 @@ MeshElement::MeshElement():
     _indexFormat {IndexFormat::None},
     _indexData {},
     _indexCount {0},
-    _localAABB {AABB::Invalid()},
-    _dirtyMask {DirtyMask::All} {}
+    _localAABB {AABB::Invalid()} {}
 
 } // namespace a3d
