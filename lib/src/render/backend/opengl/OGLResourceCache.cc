@@ -237,6 +237,19 @@ const OGLMesh& OGLResourceCache::ensureMesh(const shared_ptr<Mesh>& mesh) {
     return entry.resource;
 }
 
+void OGLResourceCache::releaseExpiredMeshes() {
+
+    for (auto it = _meshMap.begin(); it != _meshMap.end();) {
+        if (it->second.owner.expired()) {
+            releaseMesh(it->second.resource);
+            it = _meshMap.erase(it);
+        }
+        else {
+            ++it;
+        }
+    }
+}
+
 OGLTextureBinding OGLResourceCache::resolveTextureBinding(const TextureBinding& binding) {
 
     const bool  mipmapsRequired = UsesMipmaps(binding.sampler().minificationFilter());

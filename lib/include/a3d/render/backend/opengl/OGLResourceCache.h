@@ -126,6 +126,7 @@ public:
                                          GLSLProgram&        program,
                                          bool                polygonModeSupported);
     const OGLMesh&        ensureMesh(const std::shared_ptr<Mesh>& mesh);
+    void                  releaseExpiredMeshes();
     OGLTextureBinding     resolveTextureBinding(const TextureBinding& binding);
     OGLTexture            ensureTexture(const Texture& texture, bool mipmapsRequired = false);
     void                  releaseExpiredTextures();

@@ -384,6 +384,7 @@ void OGLRenderer::beginFrame(const Scene&               scene,
                              FrameStats&                stats,
                              Profiler&                  profiler) {
 
+    _resourceCache.releaseExpiredMeshes();
     _resourceCache.releaseExpiredTextures();
 
     if (_glCapabilities.drawTimer) {
