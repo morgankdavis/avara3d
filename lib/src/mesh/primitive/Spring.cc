@@ -74,7 +74,7 @@ Spring::Spring(float minorRadius, float majorRadius, float length, unsigned slic
         appendTriangle((uint32_t) t.vertices[0], (uint32_t) t.vertices[1], (uint32_t) t.vertices[2]);
     }
 
-    endBuild(true);
+    endBuild();
 }
 
 // [Public Member Functions]

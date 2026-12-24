@@ -18,7 +18,6 @@
 #include "a3d/mesh/VertexFormats.h"
 #include "a3d/visual/material/Material.h"
 
-using namespace a3d::math;
 using namespace std;
 
 namespace a3d {
@@ -55,7 +54,10 @@ Cone::Cone(float radius, float height, unsigned slices, unsigned segments, unsig
     /// @param start Counterclockwise angle around the z-axis relative to the x-axis.
     /// @param sweep Counterclockwise angle around the z-axis.
 
-    auto cone = CappedConeMesh {radius, height / 2.0, (int) slices, (int) segments, (int) rings};
+    // Generator uses Z up. A3D uses Y up.
+    auto cone = rotateMesh(
+        CappedConeMesh {radius, height / 2.0, (int) slices, (int) segments, (int) rings},
+        gml::radians(-90.0), generator::Axis::X);
 
     beginBuild(VertexLayout::PNT, (uint16_t) sizeof(VertexPNT), PrimitiveTopology::Triangles, IndexFormat::U32);
 
@@ -72,10 +74,7 @@ Cone::Cone(float radius, float height, unsigned slices, unsigned segments, unsig
         appendTriangle((uint32_t) t.vertices[0], (uint32_t) t.vertices[1], (uint32_t) t.vertices[2]);
     }
 
-    endBuild(false);
-
-    auto xRotation = rotate(mat4(1.0f), (float) radians(-90.0f), vec3(1.0f, 0.0f, 0.0f));
-    burnTransform(xRotation, true);
+    endBuild();
 }
 
 // [Public Member Functions]

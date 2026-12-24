@@ -96,7 +96,7 @@ Dome::Dome(float    radius,
         appendTriangle(tri[0], tri[1], tri[2]);
     }
 
-    endBuild(true);
+    endBuild();
 }
 
 // [Public Member Functions]

@@ -74,6 +74,46 @@ MeshElement::MeshElement(VertexLayout               layout,
     genLocalAABB();
 }
 
+MeshElement::MeshElement(const MeshElement& source, const mat4& transform):
+    _topology {source._topology},
+    _vertexLayout {source._vertexLayout},
+    _vertexData {source._vertexData},
+    _vertexCount {source._vertexCount},
+    _vertexStride {source._vertexStride},
+    _indexFormat {source._indexFormat},
+    _indexData {source._indexData},
+    _indexCount {source._indexCount},
+    _localAABB {AABB::Invalid()},
+    _dirtyMask {DirtyMask::All} {
+
+    if (_vertexCount == 0) {
+        return;
+    }
+
+    const auto* position = VertexAccess::GetPositionAttribF32x3(_vertexLayout);
+    const auto* normal = VertexAccess::FindAttrib(GetVertexLayoutDesc(_vertexLayout), VertexSemantic::Normal);
+    A3D_ASSERT(!normal || normal->format == VertexAttribFormat::F32x3);
+
+    const mat3 normalMatrix = normal ? transpose(inverse(mat3(transform))) : mat3(1.0f);
+
+    for (uint32_t i = 0; i < _vertexCount; ++i) {
+        std::byte* base = _vertexData.data() + size_t(i) * _vertexStride;
+
+        const vec3 p = VertexAccess::ReadVec3(base, position->offset);
+        const vec3 transformed = vec3(transform * vec4(p, 1.0f));
+        VertexAccess::WriteVec3(base, position->offset, transformed);
+        _localAABB |= transformed;
+
+        if (normal) {
+            const vec3 n = normalMatrix * VertexAccess::ReadVec3(base, normal->offset);
+            const float len = length(n);
+            if (len > 0.0f) {
+                VertexAccess::WriteVec3(base, normal->offset, n / len);
+            }
+        }
+    }
+}
+
 MeshElement::~MeshElement() {
     log::d()("Destroying MeshElement {:p}", static_cast<void*>(this));
 }
@@ -239,7 +279,7 @@ void MeshElement::appendTriangle(uint32_t a, uint32_t b, uint32_t c) {
     appendIndex(c);
 }
 
-void MeshElement::endBuild(bool recomputeAABB) {
+void MeshElement::endBuild() {
 
     const VertexLayoutDesc& vld = GetVertexLayoutDesc(_vertexLayout);
 
@@ -281,52 +321,10 @@ void MeshElement::endBuild(bool recomputeAABB) {
         }
     }
 
-    if (recomputeAABB) {
-        genLocalAABB();
-    }
+    genLocalAABB();
 
     _dirtyMask = util::bitmask::add(_dirtyMask, DirtyMask::VertexData);
     _dirtyMask = util::bitmask::add(_dirtyMask, DirtyMask::IndexData);
-}
-
-void MeshElement::burnTransform(const mat4& transform, bool normals) {
-    if (_vertexCount == 0) {
-        return;
-    }
-
-    const VertexLayoutDesc& desc = GetVertexLayoutDesc(_vertexLayout);
-
-    const VertexAttribDesc* posA = VertexAccess::FindAttrib(desc, VertexSemantic::Position);
-    A3D_ASSERT(posA && posA->format == VertexAttribFormat::F32x3);
-
-    const VertexAttribDesc* nrmA = nullptr;
-    mat3                    nmat(1.0f);
-    if (normals) {
-        nrmA = VertexAccess::FindAttrib(desc, VertexSemantic::Normal);
-        if (nrmA && nrmA->format == VertexAttribFormat::F32x3) {
-            nmat = transpose(inverse(mat3(transform)));
-        }
-        else {
-            nrmA = nullptr;
-        }
-    }
-
-    for (uint32_t i = 0; i < _vertexCount; ++i) {
-        std::byte* base = _vertexData.data() + size_t(i) * _vertexStride;
-
-        vec3 p = VertexAccess::ReadVec3(base, posA->offset);
-        p = vec3(transform * vec4(p, 1.0f));
-        VertexAccess::WriteVec3(base, posA->offset, p);
-
-        if (nrmA) {
-            vec3 n = VertexAccess::ReadVec3(base, nrmA->offset);
-            n = normalize(nmat * n);
-            VertexAccess::WriteVec3(base, nrmA->offset, n);
-        }
-    }
-
-    genLocalAABB();
-    _dirtyMask = util::bitmask::add(_dirtyMask, DirtyMask::VertexData);
 }
 
 MeshElement::DirtyMask MeshElement::dirtyMask() const {

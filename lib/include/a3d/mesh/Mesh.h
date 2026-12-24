@@ -9,7 +9,7 @@
 #ifndef AVARA3D_MESH_MESH_H
 #define AVARA3D_MESH_MESH_H
 
-#include <climits>
+#include <cstdint>
 #include <filesystem>
 #include <memory>
 #include <optional>
@@ -149,25 +149,12 @@ public:
      */
     void                                             replaceMaterial(int index, Material replacement);
 
-    // [Internal Types]
-
-    enum class DirtyMask : uint32_t {
-        None = 0,
-        // AABB?
-        All = UINT_MAX
-    };
-
     // [Internal Member Functions]
 
     const AABB& localAABB() const;
     AABB        worldAABB(const math::mat4& worldMat, bool vertfit) const;
     math::vec3  localExtent() const;
     math::vec3  worldExtent(const math::mat4& worldTransform) const;
-
-    void        burnTransform(const math::mat4& transform, bool normals);
-
-    DirtyMask   dirtyMask() const;
-    void        dirtyMask(DirtyMask mask);
 
 protected:
     // [Protected Member Functions]
@@ -188,16 +175,12 @@ private:
 
     std::optional<std::string> _name;
     AABB                       _localAABB;
-    DirtyMask                  _dirtyMask;
 };
 
 namespace util::bitmask {
 
     template<>
     struct enable_ops<Mesh::ImportOptions> : std::true_type {};
-
-    template<>
-    struct enable_ops<Mesh::DirtyMask> : std::true_type {};
 
 } // namespace util::bitmask
 } // namespace a3d

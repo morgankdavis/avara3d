@@ -18,7 +18,6 @@
 #include "a3d/mesh/VertexFormats.h"
 #include "a3d/visual/material/Material.h"
 
-using namespace a3d::math;
 using namespace std;
 
 namespace a3d {
@@ -69,10 +68,13 @@ RoundedBox::RoundedBox(float    radius,
     /// @param segments Number of subdivisons in x (0), y (1) and z (2)
     /// direction for the flat faces.
 
-    auto roundedBox = RoundedBoxMesh {radius,
-                                      {width / 2.0, length / 2.0, height / 2.0},
-                                      (int) slices,
-                                      {widthSegments, lengthSegments, heightSegments}};
+    // Generator uses Z up. A3D uses Y up.
+    auto roundedBox = rotateMesh(
+        RoundedBoxMesh {radius,
+                        {width / 2.0, length / 2.0, height / 2.0},
+                        (int) slices,
+                        {widthSegments, lengthSegments, heightSegments}},
+        gml::radians(-90.0), generator::Axis::X);
 
     beginBuild(VertexLayout::PNT, (uint16_t) sizeof(VertexPNT), PrimitiveTopology::Triangles, IndexFormat::U32);
 
@@ -89,10 +91,7 @@ RoundedBox::RoundedBox(float    radius,
         appendTriangle((uint32_t) t.vertices[0], (uint32_t) t.vertices[1], (uint32_t) t.vertices[2]);
     }
 
-    endBuild(false);
-
-    auto xRotation = rotate(mat4(1.0f), (float) radians(-90.0f), vec3(1.0f, 0.0f, 0.0f));
-    burnTransform(xRotation, true);
+    endBuild();
 }
 
 // [Public Member Functions]
