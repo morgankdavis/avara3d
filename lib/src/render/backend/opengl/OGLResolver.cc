@@ -17,6 +17,7 @@
 
 #include "a3d/CubeImage.h"
 #include "a3d/log/Log.h"
+#include "a3d/mesh/Mesh.h"
 #include "a3d/mesh/MeshElement.h"
 #include "a3d/render/backend/opengl/gl.h"
 #include "a3d/render/backend/opengl/OGLLines.h"
@@ -113,17 +114,19 @@ OGLDrawPacket OGLResolver::resolve(const PassAssembly& assembly, const Renderer:
         packet.groundPass.emplace(OGLDrawPacket::GroundPass {pipeline, *ground, resolved});
     }
 
-    // flatten the sorted lists in submission order. The assembly retains transforms and tint
+    // flatten the sorted lists in submission order. the assembly retains transforms and tint
     packet.items.reserve(assembly.opaquePassItems.size() + assembly.maskPassItems.size()
                          + assembly.transparentPassItems.size() + assembly.wireframePassItems.size());
     const auto resolveItems = [&](const vector<PassAssembly::Item>& items) {
         for (const auto& item : items) {
-            if (!item.element) {
+            const auto& mesh = assembly.meshes.at(item.meshIndex);
+            const auto& source = mesh->elements().at(item.elementIndex);
+            if (!source) {
                 continue;
             }
 
             const auto&        pipeline = resolvePipeline(item.desc);
-            const auto&        element = resolveElement(*item.element, item.desc);
+            const auto&        element = resolveElement(*source, item.desc);
             const OGLMaterial* material = nullptr;
             if (item.desc.shaderKind == PipelineDesc::ShaderKind::Default) {
                 if (!item.material) {
@@ -170,10 +173,10 @@ const OGLMeshElement& OGLResolver::resolveElement(MeshElement& element, const Pi
 const OGLMaterial& OGLResolver::resolveMaterial(OGLDrawPacket&     packet,
                                                 const Material&    material,
                                                 const OGLPipeline& pipeline) {
-    // Construct in place on first use, independent of the layout or shader.
+    // construct in place on first use, independent of the layout or shader
     const auto& resolved = packet.materials.try_emplace(&material, material, _cache).first->second;
 
-    // The same material may be valid for another element. Only copy on the first incompatible property.
+    // the same material may be valid for another element. only copy on the first incompatible property
     OGLMaterial* fallback = nullptr;
     for (size_t i = 0; i < resolved.properties.size(); ++i) {
         const auto& property = resolved.properties[i];

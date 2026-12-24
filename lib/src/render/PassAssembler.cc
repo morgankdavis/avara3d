@@ -27,6 +27,7 @@ PassAssembly PassAssembler::Assemble(SceneGlob& sceneGlob) {
 
     PassAssembly assembly {};
 
+    assembly.meshes = std::move(sceneGlob.meshes);
     assembly.environment.surface = std::move(sceneGlob.surface);
     assembly.environment.fog = std::move(sceneGlob.fog);
     assembly.environment.atmosphere = std::move(sceneGlob.atmosphere);
@@ -50,8 +51,8 @@ PassAssembly PassAssembler::Assemble(SceneGlob& sceneGlob) {
             const auto sequence = static_cast<uint32_t>(items.size());
             auto&      item = items.emplace_back();
             item.desc = desc;
+            item.meshIndex = source.meshIndex;
             item.elementIndex = source.elementIndex;
-            item.element = source.element;
             item.material = source.material;
             item.tint = source.tint;
             item.model = source.model;

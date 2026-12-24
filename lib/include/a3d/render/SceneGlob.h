@@ -10,6 +10,7 @@
 #define AVARA3D_RENDER_SCENEGLOB_H
 
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <vector>
 
@@ -26,12 +27,11 @@
 namespace a3d {
 
 class Mesh;
-class MeshElement;
 class Node;
 
 // [Internal Types]
 
-// mesh, material and light pointers borrow scene objects for this frame
+// one owner per distinct mesh. materials and light nodes are still borrowed for this frame
 struct SceneGlob {
 
     // [Internal Types]
@@ -43,10 +43,9 @@ struct SceneGlob {
     };
 
     struct Item {
-        Mesh*           mesh         = nullptr;
+        uint32_t        meshIndex    = 0;
         VertexLayout    layout       = VertexLayout::None;
         uint32_t        elementIndex = 0;
-        MeshElement*    element      = nullptr;
         const Material* material     = nullptr;
         math::vec4      tint         = math::vec4(0.0f); // RGB color, alpha blend strength
         Style           style        = Style::Normal;
@@ -63,15 +62,16 @@ struct SceneGlob {
 
     // [Internal Member Variables]
 
-    std::vector<Item>         items                  = {};
-    Background                background             = {};
-    std::optional<Surface>    surface                = {};
-    std::optional<Ground>     ground                 = {};
-    std::optional<Fog>        fog                    = {};
-    std::optional<Atmosphere> atmosphere             = {};
-    std::vector<Node*>        lightNodes             = {};
-    bool                      defaultLightingEnabled = false;
-    std::vector<Line>         lines                  = {};
+    std::optional<Surface>             surface                = {};
+    std::optional<Ground>              ground                 = {};
+    Background                         background             = {};
+    std::optional<Atmosphere>          atmosphere             = {};
+    std::optional<Fog>                 fog                    = {};
+    std::vector<Item>                  items                  = {};
+    std::vector<std::shared_ptr<Mesh>> meshes                 = {};
+    std::vector<Node*>                 lightNodes             = {};
+    std::vector<Line>                  lines                  = {};
+    bool                               defaultLightingEnabled = false;
 };
 
 } // namespace a3d

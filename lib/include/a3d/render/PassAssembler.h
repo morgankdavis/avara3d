@@ -19,7 +19,7 @@ class PassAssembler {
 public:
     // [Internal Static Member Functions]
 
-    // moves the background, ground, environment and lines into the assembly
+    // moves the mesh owners, background, ground, environment and lines into the assembly
     static PassAssembly Assemble(SceneGlob& sceneGlob);
 };
 

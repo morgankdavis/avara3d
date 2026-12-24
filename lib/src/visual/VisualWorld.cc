@@ -32,7 +32,7 @@
 #include "a3d/render/PassAssembly.h"
 #include "a3d/render/PassSorter.h"
 #include "a3d/render/Renderer.h"
-#include "a3d/render/SceneGlobber.h"
+#include "a3d/render/SceneGatherer.h"
 #include "a3d/render/SceneGlob.h"
 #include "a3d/render/context/RenderContext.h"
 #include "a3d/scene/Node.h"
@@ -554,6 +554,7 @@ void VisualWorld::attachedToScene(Scene& scene) {
 void VisualWorld::detachedFromScene(Scene& scene) {
     log::t()("scene: {:p}", static_cast<void*>(&scene));
 
+    _meshOwners.clear();
     _scene = nullptr;
 }
 
@@ -620,7 +621,8 @@ bool VisualWorld::draw(const Scene&             scene,
         auto [view, proj, assembly] = prof::profile(profiler, Profiler::Tag::RenderPrep, [&] {
             auto v = inverse(pov->worldTransform());
             auto p = camera->projection(_renderContext->framebufferSize());
-            auto sceneGlob = SceneGlobber::Glob(scene, v, physicsWorld, debugOptions, stats);
+            auto sceneGlob =
+                SceneGatherer::Gather(scene, v, physicsWorld, debugOptions, stats, std::move(_meshOwners));
             auto a = PassAssembler::Assemble(sceneGlob);
             PassSorter::SortItems(a);
             return std::tuple {v, p, std::move(a)};
@@ -628,8 +630,10 @@ bool VisualWorld::draw(const Scene&             scene,
 
         Renderer::FrameParams params = {*_renderContext, profiler, view, proj, camera->contrast()};
         renderer->render(assembly, params);
+        _meshOwners = std::move(assembly.meshes);
     }
     else {
+        _meshOwners.clear();
         prof::profile(profiler, Profiler::Tag::RenderSubmit, [&] {
             renderer->clear(Renderer::ClearCommand {}, *_renderContext);
         });

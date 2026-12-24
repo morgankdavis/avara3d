@@ -279,22 +279,24 @@ public:
 private:
     // [Private Member Functions]
 
-    void                        firstDraw();
-    std::shared_ptr<Node>       defaultPOV();
+    void                               firstDraw();
+    std::shared_ptr<Node>              defaultPOV();
 
     // [Private Member Variables]
 
-    std::optional<Background>   _background;
-    Material::Property          _backgroundContents;
-    std::optional<Fog>          _fog;
-    std::optional<Atmosphere>   _atmosphere;
-    std::optional<Ground>       _ground;
-    std::optional<a3d::Surface> _surface;
-    bool                        _defaultLightingEnabled;
-    std::weak_ptr<Node>         _pointOfView;
-    RenderContext*              _renderContext;
-    Scene*                      _scene;
-    DidBeginFrameCallback       _didBeginFrameCallback;
+    std::optional<Background>          _background;
+    Material::Property                 _backgroundContents;
+    std::optional<Fog>                 _fog;
+    std::optional<Atmosphere>          _atmosphere;
+    std::optional<Ground>              _ground;
+    std::optional<a3d::Surface>        _surface;
+    bool                               _defaultLightingEnabled;
+    std::weak_ptr<Node>                _pointOfView;
+    RenderContext*                     _renderContext;
+    Scene*                             _scene;
+    DidBeginFrameCallback              _didBeginFrameCallback;
+    // moved through Gather and Assemble, then reclaimed after submission
+    std::vector<std::shared_ptr<Mesh>> _meshOwners;
 };
 
 } // namespace a3d

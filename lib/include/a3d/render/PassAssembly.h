@@ -10,6 +10,7 @@
 #define AVARA3D_RENDER_PASSASSEMBLY_H
 
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <vector>
 
@@ -24,7 +25,7 @@
 
 namespace a3d {
 
-class MeshElement;
+class Mesh;
 class Node;
 
 // [Internal Types]
@@ -35,8 +36,8 @@ struct PassAssembly {
 
     struct Item {
         PipelineDesc    desc         = {};
+        uint32_t        meshIndex    = 0;
         uint32_t        elementIndex = 0;
-        MeshElement*    element      = nullptr;
         const Material* material     = nullptr;
         math::vec4      tint         = math::vec4(0.0f); // RGB color, alpha blend strength
         math::mat4      model        = math::mat4(1.0f);
@@ -73,14 +74,15 @@ struct PassAssembly {
 
     // [Internal Member Variables]
 
-    Environment       environment          = {};
-    BackgroundPass    backgroundPass       = {};
-    GroundPass        groundPass           = {};
-    std::vector<Item> opaquePassItems      = {};
-    std::vector<Item> maskPassItems        = {};
-    std::vector<Item> transparentPassItems = {};
-    std::vector<Item> wireframePassItems   = {};
-    LinesPass         linesPass            = {};
+    Environment                        environment          = {};
+    BackgroundPass                     backgroundPass       = {};
+    GroundPass                         groundPass           = {};
+    std::vector<Item>                  opaquePassItems      = {};
+    std::vector<Item>                  maskPassItems        = {};
+    std::vector<Item>                  transparentPassItems = {};
+    std::vector<Item>                  wireframePassItems   = {};
+    LinesPass                          linesPass            = {};
+    std::vector<std::shared_ptr<Mesh>> meshes               = {};
 };
 
 } // namespace a3d

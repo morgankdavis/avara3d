@@ -1,14 +1,19 @@
 //
-//  SceneGlobber.cc
+//  SceneGatherer.cc
 //  avara3d
 //
 //  Created by Morgan Davis on 12/24/25.
 //  Copyright © 2026 Morgan K Davis. All rights reserved.
 //
 
-#include "a3d/render/SceneGlobber.h"
+#include "a3d/render/SceneGatherer.h"
 
+#include <cstdint>
+#include <memory>
+#include <unordered_map>
+#include <utility>
 #include <variant>
+#include <vector>
 
 #include "a3d/Color.h"
 #include "a3d/mesh/AABB.h"
@@ -43,24 +48,50 @@ namespace {
 
 // [Internal Static Member Functions]
 
-SceneGlob SceneGlobber::Glob(const Scene&               scene,
-                             const math::mat4&          view,
-                             const PhysicsWorld*        physicsWorld,
-                             const Scene::DebugOptions& debugOptions,
-                             FrameStats&                stats) {
+SceneGlob SceneGatherer::Gather(const Scene&               scene,
+                                const math::mat4&          view,
+                                const PhysicsWorld*        physicsWorld,
+                                const Scene::DebugOptions& debugOptions,
+                                FrameStats&                stats,
+                                vector<shared_ptr<Mesh>>&& meshes) {
 
     static const Material defaultMaterial = Material::DefaultMaterial();
 
     SceneGlob sceneGlob {};
+    sceneGlob.meshes = std::move(meshes);
     sceneGlob.items.reserve(1024);
     sceneGlob.lightNodes.reserve(64);
 
-    struct GlobEntry {
+    // assign indices in traversal order and keep unchanged owners in place
+    unordered_map<const Mesh*, uint32_t> meshIndices;
+    meshIndices.reserve(sceneGlob.meshes.size());
+    const auto retainMesh = [&](const shared_ptr<Mesh>& mesh) -> uint32_t {
+        auto&      meshes = sceneGlob.meshes;
+        const auto next = static_cast<uint32_t>(meshIndices.size());
+        if (next != 0 && meshes[next - 1] == mesh) {
+            return next - 1;
+        }
+
+        const auto [it, inserted] = meshIndices.try_emplace(mesh.get(), next);
+        if (!inserted) {
+            return it->second;
+        }
+
+        if (next == meshes.size()) {
+            meshes.push_back(mesh);
+        }
+        else if (meshes[next] != mesh) {
+            meshes[next] = mesh;
+        }
+        return next;
+    };
+
+    struct StackEntry {
         Node*      node;
         math::mat4 parentWorld;
     };
 
-    vector<GlobEntry> stack;
+    vector<StackEntry> stack;
     stack.reserve(256);
     stack.push_back({scene.rootNode().get(), mat4(1.0)});
 
@@ -100,11 +131,12 @@ SceneGlob SceneGlobber::Glob(const Scene&               scene,
         const bool showHighlightTint =
             util::bitmask::contains(n->debugOptions(), Node::DebugOptions::ShowHighlightTint);
 
-        if (auto* mesh = n->mesh().get()) {
+        if (const auto& mesh = n->mesh()) {
 
             const auto& elements = mesh->elements();
             const auto  materials = mesh->materials();
 
+            const auto meshIndex = elements.empty() ? 0u : retainMesh(mesh);
             for (size_t e = 0; e < elements.size(); ++e) {
                 auto* element = elements[e].get();
 
@@ -112,10 +144,9 @@ SceneGlob SceneGlobber::Glob(const Scene&               scene,
                     materials.empty() ? defaultMaterial : materials[e % materials.size()];
 
                 SceneGlob::Item item;
-                item.mesh = mesh;
+                item.meshIndex = meshIndex;
                 item.layout = element->vertexLayout();
-                item.elementIndex = e;
-                item.element = element;
+                item.elementIndex = static_cast<uint32_t>(e);
                 item.material = &material;
                 item.model = world;
                 item.aabb = element->worldAABB(world, false);
@@ -188,6 +219,9 @@ SceneGlob SceneGlobber::Glob(const Scene&               scene,
             stack.push_back({c.get(), world});
         }
     }
+
+    // release unused owners, including when the entire scene is hidden
+    sceneGlob.meshes.resize(meshIndices.size());
 
     if (physicsWorld) {
         physicsWorld->appendDebugLines(sceneGlob.lines);

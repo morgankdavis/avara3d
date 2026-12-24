@@ -34,7 +34,8 @@ uint64_t PassSorter::MakeBatchKey(const PassAssembly::Item& item) {
 
     uint64_t batchKey = uint64_t {PackPipelineState(item.desc)} << 32;
     batchKey |= uint64_t {PtrHash16(item.material)} << 16;
-    batchKey |= PtrHash16(item.element);
+    // the low 16 bits group geometry. collisions only affect batching
+    batchKey |= static_cast<uint16_t>(item.meshIndex * 31u + item.elementIndex);
 
     return batchKey;
 }
