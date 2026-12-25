@@ -334,7 +334,25 @@ void Scratch::sceneWillStep(Runner& runner, Scene& scene, const Scene::StepInfo&
 
 void Scratch::frameDidBegin(Runner& runner, Scene& scene, VisualWorld&, const VisualWorld::RenderInfo& info) {
 
-    ui::Panel panel("scratch", {.width = 260.0f});
+    // Keep these controls available even when the main panel ignores input.
+    {
+        ui::Panel layout("scratch-layout", {.anchor = ui::Panel::Anchor::BottomRight, .scale = 0.75f});
+        layout.section("main panel", {}, {.top = 0.0f, .bottom = 4.0f});
+
+        const auto scaleOption = [&](string_view label, float scale) {
+            if (layout.option(label, _panelScale == scale)) {
+                _panelScale = scale;
+            }
+        };
+        layout.segmentedRow(4);
+        scaleOption("0.75x", 0.75f);
+        scaleOption("1x", 1.0f);
+        scaleOption("1.25x", 1.25f);
+        scaleOption("1.5x", 1.5f);
+        layout.toggle("interactive", _panelInteractive, {.top = 4.0f});
+    }
+
+    ui::Panel panel("scratch", {.scale = _panelScale, .interactive = _panelInteractive});
 
     panel.section("simulation", {.uppercase = true}, {.top = 0.0f, .bottom = 4.0f});
     panel.value("step #", to_string(info.simulationStepCount));
@@ -388,7 +406,8 @@ void Scratch::frameDidBegin(Runner& runner, Scene& scene, VisualWorld&, const Vi
     debugToggle("stats", Scene::DebugOptions::ShowStatsOverlay);
 
     panel.spacer(8.0f);
-    panel.value("pointer", panel.hovered() ? "over panel" : "outside panel");
+    const auto pointer = panel.hovered() ? "over panel" : "outside panel";
+    panel.value("pointer", _panelInteractive ? pointer : "ignored");
 }
 
 } // namespace sandbox::scratch

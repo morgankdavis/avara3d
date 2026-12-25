@@ -31,19 +31,31 @@ class Panel {
 public:
     // [Public Types]
 
-    /** @brief Controls panel width and its inset from the upper-right viewport corner. */
-    struct Options {
-        float          width {260.0f}; ///< Panel width in logical UI units.
-        float          margin {12.0f}; ///< Top and right viewport margin in logical UI units.
+    /** @brief Viewport corner to which the matching panel corner is anchored. */
+    enum class Anchor {
+        TopLeft,
+        TopRight,
+        BottomLeft,
+        BottomRight
+    };
 
-        /**
-         * @brief Returns the Options value currently used as Panel's default argument.
-         *
-         * The current implementation returns zero width and margin; Panel rejects
-         * a zero width, so callers should use Options{} or explicit options instead.
-         */
+    /**
+     * @brief Placement, local scale and interaction for one panel.
+     *
+     * Width, margin, padding and spacing are in logical UI units. The panel's
+     * scale applies to these dimensions, fonts and controls independently
+     * of framebuffer pixel density.
+     */
+    struct Options {
+        float  width {260.0f}; ///< Panel width before scaling.
+        float  margin {12.0f}; ///< Inset from both edges at the anchor.
+        Anchor anchor {Anchor::TopRight}; ///< Fixed viewport corner.
+        float  scale {1.0f}; ///< Positive multiplier for this panel only.
+        bool   interactive {true}; ///< Set to false to let input pass through the panel.
+
+        /** @brief Returns the same defaults as value-initializing Options. */
         static Options Default() {
-            return {0.0f, 0.0f};
+            return {};
         }
     };
 
@@ -80,7 +92,8 @@ public:
      * Panel must be created while an A3D UI frame is active, normally from
      * Application::frameDidBegin().
      *
-     * @throws std::invalid_argument if @p id is empty or the supplied width or margin is invalid.
+     * @throws std::invalid_argument if @p id is empty, width or scale is not positive,
+     *         margin is negative, or a dimension is non-finite.
      * @throws std::logic_error if no active UI context or default A3D UI font is available.
      */
     explicit Panel(std::string_view id, const Options& options = Options::Default());
@@ -187,12 +200,14 @@ public:
      */
     bool toggle(std::string_view label, bool& value, Padding padding = Padding::Default());
 
-    /** @brief Returns whether the pointer is hovering the panel during the current frame. */
+    /** @brief Returns whether the pointer hovers the panel. Always false for a non-interactive panel. */
     bool hovered() const;
 
 private:
     // [Private Member Functions]
 
+    float       scaled(float units) const;
+    float       beginItem(Padding& padding) const;
     float       beginItem() const;
     void        endItem();
     bool        drawButton(std::string_view label,
@@ -204,6 +219,9 @@ private:
     // [Private Member Variables]
 
     std::string _windowName;
+    float       _scale;
+    float       _shadowOffset;
+    bool        _interactive;
     unsigned    _rowItemsRemaining;
     unsigned    _rowItemCount;
     float       _rowItemWidth;

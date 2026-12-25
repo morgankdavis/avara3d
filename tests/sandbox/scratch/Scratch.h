@@ -59,6 +59,8 @@ private:
     std::weak_ptr<a3d::Node>      _bananaNode;
     int                           _degreesPerSecond {30};
     bool                          _reverse {false};
+    float                         _panelScale {1.0f};
+    bool                          _panelInteractive {true};
 };
 
 } // namespace sandbox::scratch

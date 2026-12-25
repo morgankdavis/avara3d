@@ -41,9 +41,16 @@ namespace {
     // [Private Non-Member Prototypes]
 
     float SnapPixel(float value);
-    void DrawShadowedText(const ImVec2& position, const std::string& text, ImU32 color, float wrapWidth = 0.0f);
+    void DrawShadowedText(const ImVec2&      position,
+                          const std::string& text,
+                          float              shadowOffset,
+                          float              wrapWidth = 0.0f);
 
-    void DrawShadowedLine(const ImVec2& start, const ImVec2& end, ImU32 color, float thickness);
+    void DrawShadowedLine(const ImVec2& start,
+                          const ImVec2& end,
+                          ImU32         color,
+                          float         thickness,
+                          float         shadowOffset);
 
 } // namespace
 
@@ -51,6 +58,9 @@ namespace {
 
 Panel::Panel(string_view id, const Options& options):
     _windowName {},
+    _scale {options.scale},
+    _shadowOffset {},
+    _interactive {options.interactive},
     _rowItemsRemaining {0},
     _rowItemCount {0},
     _rowItemWidth {0.0f},
@@ -67,12 +77,19 @@ Panel::Panel(string_view id, const Options& options):
         throw invalid_argument("Panel id cannot be empty.");
     }
 
-    if (options.width <= 0.0f) {
-        throw invalid_argument("Panel width must be greater than zero.");
+    if (!a3d::math::is_finite(_scale) || _scale <= 0.0f) {
+        throw invalid_argument("Panel scale must be finite and greater than zero.");
     }
 
-    if (options.margin < 0.0f) {
-        throw invalid_argument("Panel margin must be non-negative.");
+    const float width = scaled(options.width);
+    const float margin = scaled(options.margin);
+
+    if (!a3d::math::is_finite(width) || width <= 0.0f) {
+        throw invalid_argument("Panel width must be finite and greater than zero.");
+    }
+
+    if (!a3d::math::is_finite(margin) || margin < 0.0f) {
+        throw invalid_argument("Panel margin must be finite and non-negative.");
     }
 
     _windowName = "##a3d_panel_";
@@ -86,17 +103,18 @@ Panel::Panel(string_view id, const Options& options):
         throw logic_error("Cannot create a Panel without the default A3D UI font.");
     }
 
-    static const float BUTTON_Y_PAD = 1.0f;
+    // Keep shadows distinct when text positions snap to whole pixels.
+    _shadowOffset = a3d::math::max(1.0f, SnapPixel(scaled(SHADOW_OFFSET)));
 
-    ImGui::PushFont(panelFont, PANEL_FONT_SIZE);
+    ImGui::PushFont(panelFont, scaled(PANEL_FONT_SIZE));
 
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.0f);
-    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(6.0f, 2.0f));
-    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(8.0f, BUTTON_Y_PAD));
-    ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 1.0f);
-    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 2.0f);
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(scaled(6.0f), scaled(2.0f)));
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(scaled(8.0f), scaled(1.0f)));
+    ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, scaled(1.0f));
+    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, scaled(2.0f));
 
     ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 1.0f, 1.0f, 1.0f));
     ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.03f, 0.03f, 0.03f, 0.68f));
@@ -105,23 +123,49 @@ Panel::Panel(string_view id, const Options& options):
     ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(1.0f, 1.0f, 1.0f, 0.70f));
     ImGui::PushStyleColor(ImGuiCol_BorderShadow, ImVec4(0.0f, 0.0f, 0.0f, 0.0f));
 
-    ImGui::SetNextWindowPos(ImVec2(io.DisplaySize.x - options.margin, options.margin), ImGuiCond_Always,
-                            ImVec2(1.0f, 0.0f));
-    ImGui::SetNextWindowSize(ImVec2(options.width, 0.0f), ImGuiCond_Always);
+    const bool right = options.anchor == Anchor::TopRight || options.anchor == Anchor::BottomRight;
+    const bool bottom = options.anchor == Anchor::BottomLeft || options.anchor == Anchor::BottomRight;
 
-    constexpr ImGuiWindowFlags flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove
-                                       | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoNav
-                                       | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoScrollbar
-                                       | ImGuiWindowFlags_NoScrollWithMouse | ImGuiWindowFlags_AlwaysAutoResize
-                                       | ImGuiWindowFlags_NoFocusOnAppearing;
+    // Let ImGui apply the pivot after computing the automatic panel height.
+    const ImVec2 position {
+        right ? io.DisplaySize.x - margin : margin,
+        bottom ? io.DisplaySize.y - margin : margin,
+    };
+    const ImVec2 pivot {right ? 1.0f : 0.0f, bottom ? 1.0f : 0.0f};
+    ImGui::SetNextWindowPos(position, ImGuiCond_Always, pivot);
+    ImGui::SetNextWindowSize(ImVec2(width, 0.0f), ImGuiCond_Always);
+
+    ImGuiWindowFlags flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove
+                             | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoNav
+                             | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoScrollbar
+                             | ImGuiWindowFlags_NoScrollWithMouse | ImGuiWindowFlags_AlwaysAutoResize
+                             | ImGuiWindowFlags_NoFocusOnAppearing;
+
+    if (!_interactive) {
+        flags |= ImGuiWindowFlags_NoInputs;
+    }
 
     _visible = ImGui::Begin(_windowName.c_str(), nullptr, flags);
-    _hovered = ImGui::IsWindowHovered(ImGuiHoveredFlags_RootAndChildWindows);
+    _hovered = _interactive && ImGui::IsWindowHovered(ImGuiHoveredFlags_RootAndChildWindows);
+
+    if (!_interactive) {
+        // Keep the same appearance but prevent an active drag or click from
+        // carrying over when the caller switches the panel to read-only.
+        ImGui::PushStyleVar(ImGuiStyleVar_DisabledAlpha, 1.0f);
+        ImGui::BeginDisabled();
+        ImGui::PushID("##read-only");
+    }
 }
 
 Panel::~Panel() {
 
     A3D_ASSERT_MSG(_rowItemsRemaining == 0, "Panel destroyed with an incomplete row.");
+
+    if (!_interactive) {
+        ImGui::PopID();
+        ImGui::EndDisabled();
+        ImGui::PopStyleVar();
+    }
 
     ImGui::End();
 
@@ -134,7 +178,7 @@ Panel::~Panel() {
 
 void Panel::section(string_view text, SectionConfig config, Padding padding) {
 
-    const float width = beginItem();
+    const float width = beginItem(padding);
 
     if (!_visible) {
         endItem();
@@ -151,7 +195,7 @@ void Panel::section(string_view text, SectionConfig config, Padding padding) {
     const ImVec2 textSize = ImGui::CalcTextSize(sectionText.c_str());
 
     const float textHeight = a3d::math::max(textSize.y, ImGui::GetTextLineHeight());
-    const float lineSpace = config.line ? SECTION_LINE_GAP + 1.0f : 0.0f;
+    const float lineSpace = config.line ? scaled(SECTION_LINE_GAP + 1.0f) : 0.0f;
 
     const float height = padding.top + textHeight + lineSpace + padding.bottom;
 
@@ -162,14 +206,14 @@ void Panel::section(string_view text, SectionConfig config, Padding padding) {
         SnapPixel(contentPosition.y + (textHeight - textSize.y) * 0.5f),
     };
 
-    DrawShadowedText(textPosition, sectionText, IM_COL32(255, 255, 255, 255));
+    DrawShadowedText(textPosition, sectionText, _shadowOffset);
 
     if (config.line) {
 
-        const float lineY = SnapPixel(contentPosition.y + textHeight + SECTION_LINE_GAP);
+        const float lineY = SnapPixel(contentPosition.y + textHeight + scaled(SECTION_LINE_GAP));
 
         DrawShadowedLine(ImVec2(contentPosition.x, lineY), ImVec2(contentPosition.x + contentWidth, lineY),
-                         IM_COL32(255, 255, 255, 128), 1.0f);
+                         IM_COL32(255, 255, 255, 128), scaled(1.0f), _shadowOffset);
     }
 
     endItem();
@@ -177,7 +221,7 @@ void Panel::section(string_view text, SectionConfig config, Padding padding) {
 
 void Panel::text(string_view text, Padding padding) {
 
-    const float width = beginItem();
+    const float width = beginItem(padding);
 
     if (!_visible) {
         endItem();
@@ -197,14 +241,14 @@ void Panel::text(string_view text, Padding padding) {
 
     ImGui::Dummy(ImVec2(width, height));
     DrawShadowedText(ImVec2(SnapPixel(contentPosition.x), SnapPixel(contentPosition.y)), bodyText,
-                     IM_COL32(255, 255, 255, 255), contentWidth);
+                     _shadowOffset, contentWidth);
 
     endItem();
 }
 
 void Panel::value(string_view label, string_view value, Padding padding) {
 
-    const float width = beginItem();
+    const float width = beginItem(padding);
 
     if (!_visible) {
         endItem();
@@ -230,16 +274,16 @@ void Panel::value(string_view label, string_view value, Padding padding) {
 
     const float textY = SnapPixel(contentPosition.y + (contentHeight - textHeight) * 0.5f);
 
-    DrawShadowedText(ImVec2(SnapPixel(contentPosition.x), textY), labelText, IM_COL32(255, 255, 255, 255));
+    DrawShadowedText(ImVec2(SnapPixel(contentPosition.x), textY), labelText, _shadowOffset);
 
     float       valueX = contentPosition.x + contentWidth - valueSize.x;
-    const float minimumValueX = contentPosition.x + labelSize.x + VALUE_GAP;
+    const float minimumValueX = contentPosition.x + labelSize.x + scaled(VALUE_GAP);
 
     if (valueX < minimumValueX) {
         valueX = minimumValueX;
     }
 
-    DrawShadowedText(ImVec2(SnapPixel(valueX), textY), valueText, IM_COL32(255, 255, 255, 255));
+    DrawShadowedText(ImVec2(SnapPixel(valueX), textY), valueText, _shadowOffset);
 
     endItem();
 }
@@ -253,7 +297,7 @@ void Panel::spacer(float height) {
     const float width = beginItem();
 
     if (_visible) {
-        ImGui::Dummy(ImVec2(width, height));
+        ImGui::Dummy(ImVec2(width, scaled(height)));
     }
 
     endItem();
@@ -370,7 +414,7 @@ bool Panel::slider(string_view label,
         throw invalid_argument("Panel slider range must be increasing.");
     }
 
-    const float width = beginItem();
+    const float width = beginItem(padding);
 
     if (!_visible) {
         endItem();
@@ -390,7 +434,7 @@ bool Panel::slider(string_view label,
     const float  contentHeight = ImGui::GetFrameHeight();
     const float  height = padding.top + contentHeight + padding.bottom;
 
-    const float sliderX = contentPosition.x + labelSize.x + VALUE_GAP;
+    const float sliderX = contentPosition.x + labelSize.x + scaled(VALUE_GAP);
     const float sliderWidth = a3d::math::max(1.0f, contentPosition.x + contentWidth - sliderX);
 
     const float labelY = SnapPixel(contentPosition.y + (contentHeight - labelSize.y) * 0.5f);
@@ -398,14 +442,14 @@ bool Panel::slider(string_view label,
     ImGui::BeginGroup();
     ImGui::Dummy(ImVec2(width, height));
 
-    DrawShadowedText(ImVec2(SnapPixel(contentPosition.x), labelY), labelText, IM_COL32(255, 255, 255, 255));
+    DrawShadowedText(ImVec2(SnapPixel(contentPosition.x), labelY), labelText, _shadowOffset);
 
     ImGui::SetCursorScreenPos(ImVec2(sliderX, contentPosition.y));
     ImGui::SetNextItemWidth(sliderWidth);
 
     ImGui::PushID(labelText.c_str());
 
-    ImGui::PushStyleVar(ImGuiStyleVar_GrabMinSize, SLIDER_GRAB_WIDTH);
+    ImGui::PushStyleVar(ImGuiStyleVar_GrabMinSize, scaled(SLIDER_GRAB_WIDTH));
 
     ImGui::PushStyleColor(ImGuiCol_FrameBg, ImVec4(0.03f, 0.03f, 0.03f, 0.68f));
     ImGui::PushStyleColor(ImGuiCol_FrameBgHovered, ImVec4(0.03f, 0.03f, 0.03f, 0.68f));
@@ -435,12 +479,12 @@ bool Panel::slider(string_view label,
     ImDrawList* drawList = ImGui::GetWindowDrawList();
 
     // Normal white value text.
-    DrawShadowedText(valuePosition, valueBuffer, IM_COL32(255, 255, 255, 255));
+    DrawShadowedText(valuePosition, valueBuffer, _shadowOffset);
 
 #ifdef INVERT_SLIDER_TEXT
     constexpr float GRAB_PADDING = 2.0f;
     const float     sliderSize = (sliderMax.x - sliderMin.x) - GRAB_PADDING * 2.0f;
-    const float     grabSize = a3d::math::min(SLIDER_GRAB_WIDTH, sliderSize);
+    const float     grabSize = a3d::math::min(ImGui::GetStyle().GrabMinSize, sliderSize);
     const float     usableSize = sliderSize - grabSize;
     const float     usableMin = sliderMin.x + GRAB_PADDING + grabSize * 0.5f;
     const float     usableMax = sliderMax.x - GRAB_PADDING - grabSize * 0.5f;
@@ -500,7 +544,7 @@ bool Panel::slider(string_view label,
         throw invalid_argument("Panel slider range must be increasing.");
     }
 
-    const float width = beginItem();
+    const float width = beginItem(padding);
 
     if (!_visible) {
         endItem();
@@ -520,7 +564,7 @@ bool Panel::slider(string_view label,
     const float  contentHeight = ImGui::GetFrameHeight();
     const float  height = padding.top + contentHeight + padding.bottom;
 
-    const float sliderX = contentPosition.x + labelSize.x + VALUE_GAP;
+    const float sliderX = contentPosition.x + labelSize.x + scaled(VALUE_GAP);
     const float sliderWidth = a3d::math::max(1.0f, contentPosition.x + contentWidth - sliderX);
 
     const float labelY = SnapPixel(contentPosition.y + (contentHeight - labelSize.y) * 0.5f);
@@ -528,14 +572,14 @@ bool Panel::slider(string_view label,
     ImGui::BeginGroup();
     ImGui::Dummy(ImVec2(width, height));
 
-    DrawShadowedText(ImVec2(SnapPixel(contentPosition.x), labelY), labelText, IM_COL32(255, 255, 255, 255));
+    DrawShadowedText(ImVec2(SnapPixel(contentPosition.x), labelY), labelText, _shadowOffset);
 
     ImGui::SetCursorScreenPos(ImVec2(sliderX, contentPosition.y));
     ImGui::SetNextItemWidth(sliderWidth);
 
     ImGui::PushID(labelText.c_str());
 
-    ImGui::PushStyleVar(ImGuiStyleVar_GrabMinSize, SLIDER_GRAB_WIDTH);
+    ImGui::PushStyleVar(ImGuiStyleVar_GrabMinSize, scaled(SLIDER_GRAB_WIDTH));
 
     ImGui::PushStyleColor(ImGuiCol_FrameBg, ImVec4(0.03f, 0.03f, 0.03f, 0.68f));
     ImGui::PushStyleColor(ImGuiCol_FrameBgHovered, ImVec4(0.03f, 0.03f, 0.03f, 0.68f));
@@ -565,12 +609,12 @@ bool Panel::slider(string_view label,
     ImDrawList* drawList = ImGui::GetWindowDrawList();
 
     // Normal white value text.
-    DrawShadowedText(valuePosition, valueBuffer, IM_COL32(255, 255, 255, 255));
+    DrawShadowedText(valuePosition, valueBuffer, _shadowOffset);
 
 #ifdef INVERT_SLIDER_TEXT
     constexpr float GRAB_PADDING = 2.0f;
     const float     sliderSize = (sliderMax.x - sliderMin.x) - GRAB_PADDING * 2.0f;
-    const float     grabSize = a3d::math::min(SLIDER_GRAB_WIDTH, sliderSize);
+    const float     grabSize = a3d::math::min(ImGui::GetStyle().GrabMinSize, sliderSize);
     const float     usableSize = sliderSize - grabSize;
     const float     usableMin = sliderMin.x + GRAB_PADDING + grabSize * 0.5f;
     const float     usableMax = sliderMax.x - GRAB_PADDING - grabSize * 0.5f;
@@ -622,7 +666,7 @@ bool Panel::toggle(string_view label, bool& value, Padding padding) {
         throw invalid_argument("Panel toggle label cannot be empty.");
     }
 
-    const float width = beginItem();
+    const float width = beginItem(padding);
 
     if (!_visible) {
         endItem();
@@ -658,12 +702,12 @@ bool Panel::toggle(string_view label, bool& value, Padding padding) {
     if (active) {
         drawList->AddRectFilled(contentPosition,
                                 ImVec2(contentPosition.x + contentWidth, contentPosition.y + contentHeight),
-                                IM_COL32(48, 48, 48, 224), 2.0f);
+                                IM_COL32(48, 48, 48, 224), scaled(2.0f));
     }
     else if (hovered) {
         drawList->AddRectFilled(contentPosition,
                                 ImVec2(contentPosition.x + contentWidth, contentPosition.y + contentHeight),
-                                IM_COL32(24, 24, 24, 176), 2.0f);
+                                IM_COL32(24, 24, 24, 176), scaled(2.0f));
     }
 
     const ImVec2 labelSize = ImGui::CalcTextSize(toggleLabel.c_str());
@@ -672,7 +716,7 @@ bool Panel::toggle(string_view label, bool& value, Padding padding) {
         SnapPixel(contentPosition.y + (contentHeight - labelSize.y) * 0.5f),
     };
 
-    const float boxSize = a3d::math::min(TOGGLE_BOX_SIZE, contentHeight);
+    const float boxSize = a3d::math::min(scaled(TOGGLE_BOX_SIZE), contentHeight);
 
     const ImVec2 boxMin {
         contentPosition.x + contentWidth - boxSize,
@@ -684,24 +728,22 @@ bool Panel::toggle(string_view label, bool& value, Padding padding) {
         boxMin.y + boxSize,
     };
 
-    const ImVec2 shadowOffset {SHADOW_OFFSET, SHADOW_OFFSET};
-
-    const float labelClipMaximumX = a3d::math::max(contentPosition.x, boxMin.x - TOGGLE_LABEL_GAP);
+    const float labelClipMaximumX = a3d::math::max(contentPosition.x, boxMin.x - scaled(TOGGLE_LABEL_GAP));
 
     drawList->PushClipRect(contentPosition, ImVec2(labelClipMaximumX, contentPosition.y + contentHeight), true);
-    DrawShadowedText(labelPosition, toggleLabel, IM_COL32(255, 255, 255, 255));
+    DrawShadowedText(labelPosition, toggleLabel, _shadowOffset);
     drawList->PopClipRect();
 
-    drawList->AddRect(ImVec2(boxMin.x + shadowOffset.x, boxMin.y + shadowOffset.y),
-                      ImVec2(boxMax.x + shadowOffset.x, boxMax.y + shadowOffset.y), IM_COL32(0, 0, 0, 255),
-                      2.0f, 0, 1.0f);
+    drawList->AddRect(ImVec2(boxMin.x + _shadowOffset, boxMin.y + _shadowOffset),
+                      ImVec2(boxMax.x + _shadowOffset, boxMax.y + _shadowOffset), IM_COL32(0, 0, 0, 255),
+                      scaled(2.0f), 0, scaled(1.0f));
 
     const ImU32 boxFill = active    ? IM_COL32(72, 72, 72, 240)
                           : hovered ? IM_COL32(48, 48, 48, 224)
                                     : IM_COL32(8, 8, 8, 176);
 
-    drawList->AddRectFilled(boxMin, boxMax, boxFill, 2.0f);
-    drawList->AddRect(boxMin, boxMax, IM_COL32(255, 255, 255, 224), 2.0f, 0, 1.0f);
+    drawList->AddRectFilled(boxMin, boxMax, boxFill, scaled(2.0f));
+    drawList->AddRect(boxMin, boxMax, IM_COL32(255, 255, 255, 224), scaled(2.0f), 0, scaled(1.0f));
 
     if (value) {
         const float pad = boxSize * 0.22f;
@@ -710,13 +752,15 @@ bool Panel::toggle(string_view label, bool& value, Padding padding) {
         const ImVec2 p2 {boxMin.x + boxSize * 0.43f, boxMax.y - pad};
         const ImVec2 p3 {boxMax.x - pad, boxMin.y + pad};
 
-        drawList->AddLine(ImVec2(p1.x + SHADOW_OFFSET, p1.y + SHADOW_OFFSET),
-                          ImVec2(p2.x + SHADOW_OFFSET, p2.y + SHADOW_OFFSET), IM_COL32(0, 0, 0, 255), 3.0f);
-        drawList->AddLine(ImVec2(p2.x + SHADOW_OFFSET, p2.y + SHADOW_OFFSET),
-                          ImVec2(p3.x + SHADOW_OFFSET, p3.y + SHADOW_OFFSET), IM_COL32(0, 0, 0, 255), 3.0f);
+        drawList->AddLine(ImVec2(p1.x + _shadowOffset, p1.y + _shadowOffset),
+                          ImVec2(p2.x + _shadowOffset, p2.y + _shadowOffset), IM_COL32(0, 0, 0, 255),
+                          scaled(3.0f));
+        drawList->AddLine(ImVec2(p2.x + _shadowOffset, p2.y + _shadowOffset),
+                          ImVec2(p3.x + _shadowOffset, p3.y + _shadowOffset), IM_COL32(0, 0, 0, 255),
+                          scaled(3.0f));
 
-        drawList->AddLine(p1, p2, IM_COL32(255, 255, 255, 255), 2.0f);
-        drawList->AddLine(p2, p3, IM_COL32(255, 255, 255, 255), 2.0f);
+        drawList->AddLine(p1, p2, IM_COL32(255, 255, 255, 255), scaled(2.0f));
+        drawList->AddLine(p2, p3, IM_COL32(255, 255, 255, 255), scaled(2.0f));
     }
 
     ImGui::EndGroup();
@@ -731,6 +775,15 @@ bool Panel::hovered() const {
 }
 
 // [Private Member Functions]
+
+float Panel::scaled(float units) const {
+    return units * _scale;
+}
+
+float Panel::beginItem(Padding& padding) const {
+    padding = {scaled(padding.top), scaled(padding.bottom), scaled(padding.left), scaled(padding.right)};
+    return beginItem();
+}
 
 float Panel::beginItem() const {
 
@@ -779,7 +832,7 @@ bool Panel::drawButton(string_view label,
         throw invalid_argument("Panel button label cannot be empty.");
     }
 
-    const float width = beginItem();
+    const float width = beginItem(padding);
 
     if (!_visible) {
         endItem();
@@ -793,7 +846,7 @@ bool Panel::drawButton(string_view label,
         position.x + padding.left,
         position.y + padding.top,
     };
-    const float    contentHeight = ImGui::GetFrameHeight() + heightAdjustment;
+    const float    contentHeight = ImGui::GetFrameHeight() + scaled(heightAdjustment);
     const float    height = padding.top + contentHeight + padding.bottom;
     const float    rounding = ImGui::GetStyle().FrameRounding;
     const float    borderSize = ImGui::GetStyle().FrameBorderSize;
@@ -808,10 +861,10 @@ bool Panel::drawButton(string_view label,
     ImDrawList* drawList = ImGui::GetWindowDrawList();
 
     if (!segmented) {
-        drawList->AddRect(ImVec2(contentPosition.x + SHADOW_OFFSET, contentPosition.y + SHADOW_OFFSET),
-                          ImVec2(contentPosition.x + contentWidth + SHADOW_OFFSET,
-                                 contentPosition.y + contentHeight + SHADOW_OFFSET),
-                          IM_COL32(0, 0, 0, 255), rounding, 0, 1.0f);
+        drawList->AddRect(ImVec2(contentPosition.x + _shadowOffset, contentPosition.y + _shadowOffset),
+                          ImVec2(contentPosition.x + contentWidth + _shadowOffset,
+                                 contentPosition.y + contentHeight + _shadowOffset),
+                          IM_COL32(0, 0, 0, 255), rounding, 0, borderSize);
     }
     else if (segmentIndex == 0) {
         const float  groupWidth = contentWidth + static_cast<float>(_rowItemCount - 1) * _rowItemWidth;
@@ -820,9 +873,9 @@ bool Panel::drawButton(string_view label,
             contentPosition.y + contentHeight,
         };
 
-        drawList->AddRect(ImVec2(contentPosition.x + SHADOW_OFFSET, contentPosition.y + SHADOW_OFFSET),
-                          ImVec2(groupMaximum.x + SHADOW_OFFSET, groupMaximum.y + SHADOW_OFFSET),
-                          IM_COL32(0, 0, 0, 255), rounding, ImDrawFlags_RoundCornersAll, 1.0f);
+        drawList->AddRect(ImVec2(contentPosition.x + _shadowOffset, contentPosition.y + _shadowOffset),
+                          ImVec2(groupMaximum.x + _shadowOffset, groupMaximum.y + _shadowOffset),
+                          IM_COL32(0, 0, 0, 255), rounding, ImDrawFlags_RoundCornersAll, borderSize);
     }
 
     if (selected) {
@@ -874,7 +927,7 @@ bool Panel::drawButton(string_view label,
         const ImVec2 textSize = ImGui::CalcTextSize(buttonLabel.c_str());
         const ImVec2 textPosition {
             SnapPixel(contentPosition.x + (contentWidth - textSize.x) * 0.5f),
-            SnapPixel(contentPosition.y + (contentHeight - textSize.y) * 0.5f + textYOffset),
+            SnapPixel(contentPosition.y + (contentHeight - textSize.y) * 0.5f + scaled(textYOffset)),
         };
 
         drawList->PushClipRect(contentPosition, segmentMaximum, true);
@@ -912,7 +965,7 @@ namespace {
         return a3d::math::floor(value + 0.5f);
     }
 
-    void DrawShadowedText(const ImVec2& position, const string& text, ImU32 color, float wrapWidth) {
+    void DrawShadowedText(const ImVec2& position, const string& text, float shadowOffset, float wrapWidth) {
 
         ImDrawList* drawList = ImGui::GetWindowDrawList();
         ImFont*     font = ImGui::GetFont();
@@ -921,17 +974,22 @@ namespace {
         const char* textBegin = text.c_str();
         const char* textEnd = textBegin + text.size();
 
-        drawList->AddText(font, fontSize, ImVec2(position.x + SHADOW_OFFSET, position.y + SHADOW_OFFSET),
+        drawList->AddText(font, fontSize, ImVec2(position.x + shadowOffset, position.y + shadowOffset),
                           IM_COL32(0, 0, 0, 255), textBegin, textEnd, wrapWidth);
-        drawList->AddText(font, fontSize, position, color, textBegin, textEnd, wrapWidth);
+        drawList->AddText(font, fontSize, position, IM_COL32(255, 255, 255, 255), textBegin, textEnd,
+                          wrapWidth);
     }
 
-    void DrawShadowedLine(const ImVec2& start, const ImVec2& end, ImU32 color, float thickness) {
+    void DrawShadowedLine(const ImVec2& start,
+                          const ImVec2& end,
+                          ImU32         color,
+                          float         thickness,
+                          float         shadowOffset) {
 
         ImDrawList* drawList = ImGui::GetWindowDrawList();
 
-        drawList->AddLine(ImVec2(start.x + SHADOW_OFFSET, start.y + SHADOW_OFFSET),
-                          ImVec2(end.x + SHADOW_OFFSET, end.y + SHADOW_OFFSET), IM_COL32(0, 0, 0, 255),
+        drawList->AddLine(ImVec2(start.x + shadowOffset, start.y + shadowOffset),
+                          ImVec2(end.x + shadowOffset, end.y + shadowOffset), IM_COL32(0, 0, 0, 255),
                           thickness);
         drawList->AddLine(start, end, color, thickness);
     }
