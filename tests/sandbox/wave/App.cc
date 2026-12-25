@@ -96,7 +96,7 @@ void App::frameDidBegin(Runner& runner, Scene& scene, VisualWorld&, const Visual
     //     show(TOUR[_stage]);
     // }
 
-    ui::Panel panel("wave", {.width = 192.0f, .margin = 12.0f});
+    ui::Panel panel("wave", {.width = 192.0f, .padding = {.top = 12.0f, .right = 12.0f}});
     panel.section("wave", {}, {.top = 0.0f, .bottom = 6.0f});
 
     // keep a 2:1 grid and the same footprint at every density.

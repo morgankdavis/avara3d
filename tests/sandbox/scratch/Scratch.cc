@@ -8,6 +8,8 @@
 
 #include "Scratch.h"
 
+#include <format>
+#include <limits>
 #include <string>
 #include <string_view>
 
@@ -38,7 +40,13 @@ namespace {
 // [Public Lifecycle Functions]
 
 Scratch::Scratch(int argc, char* argv[]):
-    Application(argc, argv, APP_LOG_LEVEL) {}
+    Application(argc, argv, APP_LOG_LEVEL) {
+
+    // Start with a full history so the first frame exercises the entire plot.
+    for (size_t i = 0; i < _sine.size(); ++i) {
+        samplePlots();
+    }
+}
 
 Scratch::~Scratch() = default;
 
@@ -324,6 +332,8 @@ void Scratch::inputDidUpdate(Runner&                         runner,
 
 void Scratch::sceneWillStep(Runner& runner, Scene& scene, const Scene::StepInfo& info) {
 
+    samplePlots();
+
     if (auto bananaNode = _bananaNode.lock()) {
         const float speed = static_cast<float>(_reverse ? _degreesPerSecond : -_degreesPerSecond);
         const float rotation = static_cast<float>(info.deltaTime) * radians(speed);
@@ -336,7 +346,9 @@ void Scratch::frameDidBegin(Runner& runner, Scene& scene, VisualWorld&, const Vi
 
     // Keep these controls available even when the main panel ignores input.
     {
-        ui::Panel layout("scratch-layout", {.anchor = ui::Panel::Anchor::BottomRight, .scale = 0.75f});
+        ui::Panel layout("scratch-layout", {.padding = {.bottom = 12.0f, .right = 12.0f},
+                                            .anchor = ui::Panel::Anchor::BottomRight,
+                                            .scale = 0.75f});
         layout.section("main panel", {}, {.top = 0.0f, .bottom = 4.0f});
 
         const auto scaleOption = [&](string_view label, float scale) {
@@ -353,19 +365,47 @@ void Scratch::frameDidBegin(Runner& runner, Scene& scene, VisualWorld&, const Vi
         layout.slider("max height", _panelMaxHeight, 120, 400);
     }
 
-    // Reserve the bottom-right controls and margins before applying the main panel's scale.
-    constexpr float LAYOUT_SPACE {104.0f};
-    const float available = math::max(1.0f, static_cast<float>(_window->size().y) - LAYOUT_SPACE);
-    const float maxHeight = math::min(static_cast<float>(_panelMaxHeight), available / _panelScale);
-    ui::Panel panel("scratch", {.scale = _panelScale,
+    // The bottom-right controls stay at a fixed scale as the main panel changes size.
+    constexpr float LAYOUT_SPACE {92.0f};
+    ui::Panel panel("scratch", {.padding = {.top = 12.0f, .bottom = LAYOUT_SPACE / _panelScale, .right = 12.0f},
+                                .scale = _panelScale,
                                 .interactive = _panelInteractive,
-                                .maxHeight = maxHeight});
+                                .maxHeight = static_cast<float>(_panelMaxHeight)});
+
+    if (panel.section("plots", std::format("{} samples", _sine.size()), {.collapsible = true},
+                      {.top = 0.0f, .bottom = 2.0f})) {
+        const size_t oldest = _plotStep % _sine.size();
+        const size_t latest = oldest == 0 ? _sine.size() - 1 : oldest - 1;
+        const auto noise = math::is_finite(_noise[latest]) ? std::format("{:.2f}", _noise[latest]) : "--";
+
+        panel.indent();
+        panel.plot(_sine, {.label = "sine",
+                           .value = std::format("{:.2f}", _sine[latest]),
+                           .minimum = -1.0f,
+                           .maximum = 1.0f,
+                           .offset = oldest});
+        panel.plot(_noise, {.label = "noise", .value = noise, .height = 24.0f, .offset = oldest});
+        panel.plot(_spikes, {.label = "spikes",
+                             .value = std::format("{:.2f}", _spikes[latest]),
+                             .height = 24.0f,
+                             .minimum = 0.0f,
+                             .offset = oldest});
+        panel.plot(_steps, {.label = "steps",
+                            .value = std::format("{:.0f}", _steps[latest]),
+                            .height = 24.0f,
+                            .minimum = 0.0f,
+                            .maximum = 4.0f,
+                            .offset = oldest,
+                            .markers = _markers,
+                            .stepped = true});
+        panel.plot({}, {.label = "empty", .value = "unavailable", .height = 24.0f});
+        panel.unindent();
+    }
 
     const bool paused = runner.simulationPaused();
     const auto step = to_string(info.simulationStepCount);
     if (panel.section("simulation", paused ? "paused" : "step " + step,
-                      {.uppercase = true, .collapsible = true},
-                      {.top = 0.0f, .bottom = 4.0f})) {
+                      {.uppercase = true, .collapsible = true})) {
         panel.indent();
         panel.value("step #", step);
         panel.row(2);
@@ -437,6 +477,22 @@ void Scratch::frameDidBegin(Runner& runner, Scene& scene, VisualWorld&, const Vi
     panel.spacer(8.0f);
     const auto pointer = panel.hovered() ? "over panel" : "outside panel";
     panel.value("pointer", _panelInteractive ? pointer : "ignored");
+}
+
+// [Private Member Functions]
+
+void Scratch::samplePlots() {
+
+    constexpr array<float, 8> STEPS {1, 2, 1, 0, 4, 2, 3, 1};
+    const size_t tick = _plotStep++;
+    const size_t i = tick % _sine.size();
+    const float noise = static_cast<float>(_random() % 1000) / 1000.0f;
+
+    _sine[i] = math::sin(math::TWO_PI * static_cast<float>(tick % 120) / 120.0f);
+    _noise[i] = tick % 96 < 10 ? numeric_limits<float>::quiet_NaN() : noise;
+    _spikes[i] = tick % 53 == 0 ? 1.0f : 0.1f + noise * 0.1f;
+    _steps[i] = STEPS[(tick / 15) % STEPS.size()];
+    _markers[i] = tick % 120 == 60 ? 1.0f : 0.0f;
 }
 
 } // namespace sandbox::scratch

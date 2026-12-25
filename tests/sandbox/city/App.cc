@@ -176,7 +176,7 @@ void App::frameCity() {
 }
 
 void App::drawPanel(Scene& scene) {
-    ui::Panel panel("city", {.width = 228.0f, .margin = 12.0f});
+    ui::Panel panel("city", {.width = 228.0f, .padding = {.top = 12.0f, .right = 12.0f}});
     panel.section("city", {}, {.top = 0.0f, .bottom = 6.0f});
     // panel.value("seed", to_string(_seed));
     panel.value("buildings", to_string(_city->buildingCount()));

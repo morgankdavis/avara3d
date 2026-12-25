@@ -10,7 +10,9 @@
 #define AVARA3D_UI_PANEL_H
 
 #include <concepts>
+#include <cstddef>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 
@@ -26,6 +28,18 @@ namespace a3d::ui {
  *
  * Items are arranged in a vertical stack by default. row() arranges the
  * specified number of subsequent items horizontally with equal widths.
+ * Finish each row before starting another row or changing indentation.
+ * Give interactive controls of the same kind distinct labels within a panel.
+ * Rows, sections and indentation do not create separate identity scopes.
+ *
+ * @code
+ * a3d::ui::Panel panel("stats", {.anchor = a3d::ui::Panel::Anchor::TopLeft, .scale = 0.75f});
+ * if (panel.section("physics", "12 bodies", {.collapsible = true})) {
+ *     panel.indent();
+ *     panel.value("bodies", "12");
+ *     panel.unindent();
+ * }
+ * @endcode
  */
 class Panel {
 
@@ -34,10 +48,23 @@ public:
 
     /** @brief Viewport corner to which the matching panel corner is anchored. */
     enum class Anchor {
-        TopLeft,
-        TopRight,
-        BottomLeft,
-        BottomRight
+        TopLeft,     ///< Grow down from the upper left.
+        TopRight,    ///< Grow down from the upper right.
+        BottomLeft,  ///< Grow up from the lower left.
+        BottomRight  ///< Grow up from the lower right.
+    };
+
+    /** @brief Viewport or item padding in logical UI units. */
+    struct Padding {
+        float top {0.0f}; ///< Space at the top.
+        float bottom {0.0f}; ///< Space at the bottom.
+        float left {0.0f}; ///< Space on the left.
+        float right {0.0f}; ///< Space on the right.
+
+        /** @brief Returns zero padding on all sides. */
+        static Padding Default() {
+            return {};
+        }
     };
 
     /**
@@ -46,15 +73,19 @@ public:
      * Dimensions are in logical UI units. The panel's scale applies to these
      * dimensions, fonts and controls independently of framebuffer pixel density.
      *
-     * Height follows the contents up to the available viewport height, leaving
-     * room for both margins. Set maxHeight to impose a smaller limit. The minimum
-     * displayed height is four pixels. Overflow adds a vertical scrollbar inside
+     * Padding offsets the panel from the two viewport edges at its anchor.
+     * Top anchors grow down to the bottom padding. Bottom anchors grow up to
+     * the top padding. Only the anchored side affects horizontal placement.
+     *
+     * Height follows the contents up to the available space or maxHeight.
+     * If space is tight, the anchored edge takes priority, leaving at least
+     * four pixels for the panel. Overflow adds a vertical scrollbar inside
      * the panel width. Interactive panels accept mouse wheel and scrollbar input.
      * Scroll position is retained per panel id.
      */
     struct Options {
         float                width {260.0f}; ///< Panel width before scaling.
-        float                margin {12.0f}; ///< Inset from both edges at the anchor.
+        Padding              padding {}; ///< Insets from the viewport edges. Defaults to zero on all sides.
         Anchor               anchor {Anchor::TopRight}; ///< Fixed viewport corner.
         float                scale {1.0f}; ///< Positive multiplier for this panel only.
         bool                 interactive {true}; ///< Set to false to let input pass through the panel.
@@ -66,22 +97,8 @@ public:
         }
     };
 
-    /** @brief Per-item padding in logical UI units. */
-    struct Padding {
-        float          top {0.0f}; ///< Padding above the item contents.
-        float          bottom {0.0f}; ///< Padding below the item contents.
-        float          left {0.0f}; ///< Padding to the left of the item contents.
-        float          right {0.0f}; ///< Padding to the right of the item contents.
-
-        /** @brief Returns zero padding on all sides. */
-        static Padding Default() {
-            return {0.0f, 0.0f, 0.0f, 0.0f};
-        }
-    };
-
     /** @brief Appearance and expansion behavior of a section heading. */
     struct SectionConfig {
-        bool line {true}; ///< Draw a separator line beneath the heading.
         bool uppercase {false}; ///< Capitalize the heading, leaving the summary unchanged.
         bool collapsible {false}; ///< Allow the user to toggle the section by clicking its heading.
         bool initiallyExpanded {true}; ///< Initial state when Panel manages expansion.
@@ -89,6 +106,29 @@ public:
 
         /** @brief Returns the default section-heading configuration. */
         static SectionConfig Default() {
+            return {};
+        }
+    };
+
+    /**
+     * @brief Presentation and sample order for a single plot.
+     *
+     * Omitted bounds follow the finite samples. A constant series with both
+     * bounds omitted is centered. Values outside the range are clamped.
+     * Labels, values and markers are borrowed for the duration of plot().
+     */
+    struct PlotConfig {
+        std::string_view       label {}; ///< Left-aligned label above the graph.
+        std::string_view       value {}; ///< Right-aligned value above the graph, formatted by the caller.
+        float                  height {34.0f}; ///< Graph height in logical UI units, excluding caption and padding.
+        std::optional<float>   minimum {}; ///< Lower bound of the vertical axis.
+        std::optional<float>   maximum {}; ///< Upper bound of the vertical axis.
+        std::size_t            offset {0}; ///< Index of the leftmost sample, modulo the sample count.
+        std::span<const float> markers {}; ///< Positive finite entries mark events in sample storage order.
+        bool                   stepped {false}; ///< Hold each value until the next sample.
+
+        /** @brief Returns the default plot configuration. */
+        static PlotConfig Default() {
             return {};
         }
     };
@@ -103,7 +143,7 @@ public:
      * Application::frameDidBegin().
      *
      * @throws std::invalid_argument if @p id is empty, a dimension is non-finite,
-     *         margin is negative, or width, scale or a supplied maxHeight is non-positive.
+     *         any viewport padding is negative, or width, scale or a supplied maxHeight is non-positive.
      * @throws std::logic_error if no active UI context or default A3D UI font is available.
      */
     explicit Panel(std::string_view id, const Options& options = Options::Default());
@@ -114,6 +154,7 @@ public:
     Panel(Panel&&)            = delete;
     Panel& operator=(Panel&&) = delete;
 
+    /** @brief Ends the panel and restores the previous UI style and font. */
     ~Panel();
 
     // [Public Member Functions]
@@ -129,7 +170,7 @@ public:
      */
     bool section(std::string_view text,
                  SectionConfig    config  = SectionConfig::Default(),
-                 Padding          padding = {12.0f, 4.0f, 0.0f, 0.0f});
+                 Padding          padding = {4.0f, 2.0f, 0.0f, 0.0f});
 
     // Deduce the summary so section(text, {}, padding) still selects the original overload.
     /**
@@ -137,12 +178,15 @@ public:
      *
      * Collapsible headings hide the summary while expanded unless
      * SectionConfig::showSummaryWhenExpanded is set. Plain headings always show it.
+     * Returns whether to emit the contents, just like section() without a summary.
+     *
+     * @throws std::invalid_argument if a collapsible heading is empty.
      */
     template <std::convertible_to<std::string_view> Summary>
     bool section(std::string_view text,
                  const Summary&   summary,
                  SectionConfig    config  = SectionConfig::Default(),
-                 Padding          padding = {12.0f, 4.0f, 0.0f, 0.0f}) {
+                 Padding          padding = {4.0f, 2.0f, 0.0f, 0.0f}) {
         return drawSection(text, summary, nullptr, config, padding);
     }
 
@@ -152,23 +196,48 @@ public:
      * Clicking toggles @p expanded. The return value is the updated state.
      * Pass an empty summary to omit it. The collapsible and initiallyExpanded
      * settings are ignored for this overload.
+     *
+     * @throws std::invalid_argument if the heading is empty.
      */
     bool section(std::string_view text,
                  std::string_view summary,
                  bool&            expanded,
                  SectionConfig    config  = SectionConfig::Default(),
-                 Padding          padding = {12.0f, 4.0f, 0.0f, 0.0f});
+                 Padding          padding = {4.0f, 2.0f, 0.0f, 0.0f});
 
     /** @brief Draws body text, wrapping it to the available item width. */
     void text(std::string_view text, Padding padding = Padding::Default());
 
-    /** @brief Draws a left-aligned label and right-aligned textual value. */
+    /**
+     * @brief Draws a left-aligned label and a right-aligned value on one line.
+     *
+     * Either string may be empty. As with plot captions, the label is clipped
+     * first when the two strings would overlap.
+     */
     void value(std::string_view label, std::string_view value, Padding padding = Padding::Default());
+
+    /**
+     * @brief Draws equally spaced samples from left to right.
+     *
+     * The caller owns the history. For a full circular buffer, set offset to the
+     * oldest entry. Markers wrap with the samples. Each pixel column shows the
+     * range of its finite samples. Columns with no finite samples leave gaps.
+     * The label and value share a line above the graph. Omitting both leaves
+     * no space for a caption. An empty span still draws the frame and caption,
+     * so the caller can supply a value such as "unavailable".
+     *
+     * @throws std::invalid_argument for a non-positive height, non-finite height or
+     *         bounds, non-increasing fixed range, or a non-empty marker span whose
+     *         length differs from the sample count.
+     */
+    void plot(std::span<const float> samples,
+              PlotConfig             config  = PlotConfig::Default(),
+              Padding                padding = {0.0f, 4.0f, 0.0f, 0.0f});
 
     /**
      * @brief Inserts vertical space of @p height logical UI units.
      *
-     * @throws std::invalid_argument if @p height is negative.
+     * @throws std::invalid_argument if @p height is negative or non-finite.
      */
     void spacer(float height);
 
@@ -200,7 +269,9 @@ public:
     void row(unsigned itemCount);
 
     /**
-     * @brief Arranges the next @p itemCount items as a contiguous horizontal segmented row.
+     * @brief Arranges the next @p itemCount items side by side without gaps.
+     *
+     * Use button(), option() or subOption() for segments with a shared outline.
      *
      * @throws std::invalid_argument if @p itemCount is zero.
      * @throws std::logic_error if the previous row is incomplete.
@@ -237,7 +308,13 @@ public:
     /**
      * @brief Draws a floating-point slider and reports whether @p value changed.
      *
-     * @throws std::invalid_argument if @p label is empty or the range is not increasing.
+     * Use a printf-style @p format for one floating-point value, e.g. @c "%.1fx".
+     *
+     * The bounds must lie between `-FLT_MAX / 2` and `FLT_MAX / 2`.
+     * Long labels are clipped to leave room for the slider.
+     *
+     * @throws std::invalid_argument if @p label is empty, the bounds exceed
+     *         this range, or @p minimum is not less than @p maximum.
      */
     bool slider(std::string_view label,
                 float&           value,
@@ -249,7 +326,13 @@ public:
     /**
      * @brief Draws an integer slider and reports whether @p value changed.
      *
-     * @throws std::invalid_argument if @p label is empty or @p minimum is not less than @p maximum.
+     * Use a printf-style @p format for one signed integer value, e.g. @c "1/%ds".
+     *
+     * The bounds must lie between `INT_MIN / 2` and `INT_MAX / 2`.
+     * Long labels are clipped to leave room for the slider.
+     *
+     * @throws std::invalid_argument if @p label is empty, the bounds exceed
+     *         this range, or @p minimum is not less than @p maximum.
      */
     bool slider(std::string_view label,
                 int&             value,
@@ -274,6 +357,7 @@ private:
     float       scaled(float units) const;
     float       availableWidth() const;
     void        popIndent();
+    void        beginRow(unsigned itemCount, bool segmented);
     float       beginItem(Padding& padding) const;
     float       beginItem() const;
     void        endItem();
@@ -282,11 +366,15 @@ private:
                             bool*            expanded,
                             SectionConfig    config,
                             Padding          padding);
-    bool        drawButton(std::string_view label,
-                           bool             selected,
-                           Padding          padding,
-                           float            heightAdjustment = 0.0f,
-                           float            textYOffset      = 0.0f);
+    bool        drawButton(std::string_view label, bool selected, Padding padding, bool subordinate = false);
+
+    template <typename T>
+    bool drawSlider(std::string_view label,
+                    T&               value,
+                    T                minimum,
+                    T                maximum,
+                    std::string_view format,
+                    Padding          padding);
 
     // [Private Member Variables]
 

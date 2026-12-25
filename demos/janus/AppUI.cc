@@ -44,11 +44,11 @@ bool App::drawDemoPanel() {
     auto& visualWorld = *scene.visualWorld();
     auto& physicsWorld = *scene.physicsWorld();
 
-    ui::Panel panel("controls", {.width = PANEL_WIDTH, .margin = 12.0f});
+    ui::Panel panel("controls", {.width = PANEL_WIDTH, .padding = {.top = 12.0f, .right = 12.0f}});
 
     // -- action --
 
-    panel.section("action", {.line = true}, {.top = 0.0f, .bottom = 6.0f});
+    panel.section("action", {}, {.top = 0.0f, .bottom = 6.0f});
 
     panel.segmentedRow(3);
     if (panel.option("Drop", _action == Action::Drop)) {
@@ -290,11 +290,11 @@ bool App::drawDevPanel() {
     auto& scene = App::scene();
     auto& visualWorld = *scene.visualWorld();
 
-    ui::Panel panel("dev", {.width = PANEL_WIDTH, .margin = 12.0f});
+    ui::Panel panel("dev", {.width = PANEL_WIDTH, .padding = {.top = 12.0f, .right = 12.0f}});
 
     // -- atmosphere --
 
-    panel.section("atmosphere", {.line = true}, {.top = 0.0f, .bottom = 4.0f});
+    panel.section("atmosphere", {}, {.top = 0.0f, .bottom = 4.0f});
 
     bool atmosphereEnabled = visualWorld.atmosphere().has_value();
     if (panel.toggle("enable atmosphere", atmosphereEnabled)) {
