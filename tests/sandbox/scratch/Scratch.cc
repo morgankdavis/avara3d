@@ -354,64 +354,78 @@ void Scratch::frameDidBegin(Runner& runner, Scene& scene, VisualWorld&, const Vi
 
     ui::Panel panel("scratch", {.scale = _panelScale, .interactive = _panelInteractive});
 
-    panel.section("simulation", {.uppercase = true}, {.top = 0.0f, .bottom = 4.0f});
-    panel.indent();
-    panel.value("step #", to_string(info.simulationStepCount));
-    panel.row(2);
     const bool paused = runner.simulationPaused();
-    if (panel.button(paused ? "Resume" : "Pause")) {
-        runner.simulationPaused(!paused);
-    }
-    if (panel.button("Step")) {
-        runner.simulationPaused(true);
-        runner.requestSimulationStep();
-    }
-    panel.text("Step pauses, then advances.", {.top = 2.0f, .bottom = 6.0f});
-
-    float scale = static_cast<float>(runner.timeScale());
-    if (panel.slider("time scale", scale, 0.1f, 2.0f, "%.2fx")) {
-        runner.timeScale(scale);
-    }
-    const auto preset = [&](string_view label, float value) {
-        if (panel.subOption(label, scale == value)) {
-            runner.timeScale(value);
+    const auto step = to_string(info.simulationStepCount);
+    if (panel.section("simulation", paused ? "paused" : "step " + step,
+                      {.uppercase = true, .collapsible = true},
+                      {.top = 0.0f, .bottom = 4.0f})) {
+        panel.indent();
+        panel.value("step #", step);
+        panel.row(2);
+        if (panel.button(paused ? "Resume" : "Pause")) {
+            runner.simulationPaused(!paused);
         }
-    };
-    panel.indent(8.0f);
-    panel.segmentedRow(4);
-    preset("0.25x", 0.25f);
-    preset("0.5x", 0.5f);
-    preset("1x", 1.0f);
-    preset("2x", 2.0f);
-    panel.unindent();
-    panel.unindent();
-
-    panel.section("banana");
-    panel.indent();
-    panel.segmentedRow(2);
-    if (panel.option("Forward", !_reverse)) {
-        _reverse = false;
-    }
-    if (panel.option("Reverse", _reverse)) {
-        _reverse = true;
-    }
-    panel.slider("speed", _degreesPerSecond, 1, 180, "%d deg/s");
-    panel.unindent();
-
-    panel.section("display");
-    const auto debugToggle = [&](string_view label, Scene::DebugOptions flag) {
-        const auto options = scene.debugOptions();
-        bool       enabled = util::bitmask::contains(options, flag);
-        if (panel.toggle(label, enabled)) {
-            scene.debugOptions(enabled ? util::bitmask::add(options, flag)
-                                       : util::bitmask::remove(options, flag));
+        if (panel.button("Step")) {
+            runner.simulationPaused(true);
+            runner.requestSimulationStep();
         }
+        panel.text("Step pauses, then advances.", {.top = 2.0f, .bottom = 6.0f});
+
+        float scale = static_cast<float>(runner.timeScale());
+        if (panel.slider("time scale", scale, 0.1f, 2.0f, "%.2fx")) {
+            runner.timeScale(scale);
+        }
+        const auto preset = [&](string_view label, float value) {
+            if (panel.subOption(label, scale == value)) {
+                runner.timeScale(value);
+            }
+        };
+        panel.indent(8.0f);
+        panel.segmentedRow(4);
+        preset("0.25x", 0.25f);
+        preset("0.5x", 0.5f);
+        preset("1x", 1.0f);
+        preset("2x", 2.0f);
+        panel.unindent();
+        panel.unindent();
+    }
+
+    const auto speed = to_string(_degreesPerSecond) + " deg/s";
+    if (panel.section("banana", speed, _bananaExpanded)) {
+        panel.indent();
+        panel.segmentedRow(2);
+        if (panel.option("Forward", !_reverse)) {
+            _reverse = false;
+        }
+        if (panel.option("Reverse", _reverse)) {
+            _reverse = true;
+        }
+        panel.slider("speed", _degreesPerSecond, 1, 180, "%d deg/s");
+        panel.unindent();
+    }
+
+    using Debug = Scene::DebugOptions;
+    const auto enabled = [&](Debug flag) {
+        return util::bitmask::contains(scene.debugOptions(), flag);
     };
-    panel.indent();
-    debugToggle("mesh bounds", Scene::DebugOptions::ShowMeshBounds);
-    debugToggle("wireframe", Scene::DebugOptions::ShowMeshWireframes);
-    debugToggle("stats", Scene::DebugOptions::ShowStatsOverlay);
-    panel.unindent();
+    const int active = enabled(Debug::ShowMeshBounds) + enabled(Debug::ShowMeshWireframes)
+                       + enabled(Debug::ShowStatsOverlay);
+    if (panel.section("display", to_string(active) + " active",
+                      {.collapsible = true, .initiallyExpanded = false, .showSummaryWhenExpanded = true})) {
+        const auto debugToggle = [&](string_view label, Debug flag) {
+            bool checked = enabled(flag);
+            if (panel.toggle(label, checked)) {
+                const auto options = scene.debugOptions();
+                scene.debugOptions(checked ? util::bitmask::add(options, flag)
+                                           : util::bitmask::remove(options, flag));
+            }
+        };
+        panel.indent();
+        debugToggle("mesh bounds", Debug::ShowMeshBounds);
+        debugToggle("wireframe", Debug::ShowMeshWireframes);
+        debugToggle("stats", Debug::ShowStatsOverlay);
+        panel.unindent();
+    }
 
     panel.spacer(8.0f);
     const auto pointer = panel.hovered() ? "over panel" : "outside panel";

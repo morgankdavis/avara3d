@@ -9,6 +9,7 @@
 #ifndef AVARA3D_UI_PANEL_H
 #define AVARA3D_UI_PANEL_H
 
+#include <concepts>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -72,14 +73,17 @@ public:
         }
     };
 
-    /** @brief Controls the optional separator line and capitalization of section headings. */
+    /** @brief Appearance and expansion behavior of a section heading. */
     struct SectionConfig {
-        bool                 line {true}; ///< Draw a separator line beneath the heading when true.
-        bool                 uppercase {false}; ///< Convert the displayed heading to uppercase when true.
+        bool line {true}; ///< Draw a separator line beneath the heading.
+        bool uppercase {false}; ///< Capitalize the heading, leaving the summary unchanged.
+        bool collapsible {false}; ///< Allow the user to toggle the section by clicking its heading.
+        bool initiallyExpanded {true}; ///< Initial state when Panel manages expansion.
+        bool showSummaryWhenExpanded {false}; ///< Also show the summary while the section is open.
 
         /** @brief Returns the default section-heading configuration. */
         static SectionConfig Default() {
-            return {true, false};
+            return {};
         }
     };
 
@@ -108,8 +112,44 @@ public:
 
     // [Public Member Functions]
 
-    /** @brief Draws a section heading with optional separator line, capitalization, and padding. */
-    void section(std::string_view text,
+    /**
+     * @brief Draws a heading and returns whether the caller should emit its contents.
+     *
+     * Plain headings always return true. For a collapsible heading, keep @p text
+     * stable and unique within the panel. Panel remembers expansion across frames.
+     * Use indent() and unindent() separately to inset the contents if desired.
+     *
+     * @throws std::invalid_argument if a collapsible heading is empty.
+     */
+    bool section(std::string_view text,
+                 SectionConfig    config  = SectionConfig::Default(),
+                 Padding          padding = {12.0f, 4.0f, 0.0f, 0.0f});
+
+    // Deduce the summary so section(text, {}, padding) still selects the original overload.
+    /**
+     * @brief Adds a right-aligned summary that may change every frame.
+     *
+     * Collapsible headings hide the summary while expanded unless
+     * SectionConfig::showSummaryWhenExpanded is set. Plain headings always show it.
+     */
+    template <std::convertible_to<std::string_view> Summary>
+    bool section(std::string_view text,
+                 const Summary&   summary,
+                 SectionConfig    config  = SectionConfig::Default(),
+                 Padding          padding = {12.0f, 4.0f, 0.0f, 0.0f}) {
+        return drawSection(text, summary, nullptr, config, padding);
+    }
+
+    /**
+     * @brief Draws a collapsible heading using the caller's expansion state.
+     *
+     * Clicking toggles @p expanded. The return value is the updated state.
+     * Pass an empty summary to omit it. The collapsible and initiallyExpanded
+     * settings are ignored for this overload.
+     */
+    bool section(std::string_view text,
+                 std::string_view summary,
+                 bool&            expanded,
                  SectionConfig    config  = SectionConfig::Default(),
                  Padding          padding = {12.0f, 4.0f, 0.0f, 0.0f});
 
@@ -230,6 +270,11 @@ private:
     float       beginItem(Padding& padding) const;
     float       beginItem() const;
     void        endItem();
+    bool        drawSection(std::string_view text,
+                            std::string_view summary,
+                            bool*            expanded,
+                            SectionConfig    config,
+                            Padding          padding);
     bool        drawButton(std::string_view label,
                            bool             selected,
                            Padding          padding,
