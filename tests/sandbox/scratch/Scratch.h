@@ -46,12 +46,19 @@ protected:
 
     void sceneWillStep(a3d::Runner& runner, a3d::Scene& scene, const a3d::Scene::StepInfo& info) override;
 
+    void frameDidBegin(a3d::Runner&                        runner,
+                       a3d::Scene&                         scene,
+                       a3d::VisualWorld&                   visualWorld,
+                       const a3d::VisualWorld::RenderInfo& info) override;
+
 private:
     // [Private Member Variables]
 
     std::unique_ptr<a3d::Window>  _window;
     a3d::ext::FlyCameraController _cameraController;
     std::weak_ptr<a3d::Node>      _bananaNode;
+    int                           _degreesPerSecond {30};
+    bool                          _reverse {false};
 };
 
 } // namespace sandbox::scratch

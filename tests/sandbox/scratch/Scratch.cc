@@ -8,6 +8,9 @@
 
 #include "Scratch.h"
 
+#include <string>
+#include <string_view>
+
 #include "a3d/a3d.h"
 
 using namespace a3d;
@@ -322,11 +325,70 @@ void Scratch::inputDidUpdate(Runner&                         runner,
 void Scratch::sceneWillStep(Runner& runner, Scene& scene, const Scene::StepInfo& info) {
 
     if (auto bananaNode = _bananaNode.lock()) {
-        // rotate the banana at 30 degrees per second
-        const float rotation = static_cast<float>(info.deltaTime) * radians(-30.0f);
+        const float speed = static_cast<float>(_reverse ? _degreesPerSecond : -_degreesPerSecond);
+        const float rotation = static_cast<float>(info.deltaTime) * radians(speed);
         const auto  rotationY = math::quaternion({0.0f, 1.0f, 0.0f}, rotation);
         bananaNode->orientation(rotationY * bananaNode->orientation());
     }
+}
+
+void Scratch::frameDidBegin(Runner& runner, Scene& scene, VisualWorld&, const VisualWorld::RenderInfo& info) {
+
+    ui::Panel panel("scratch", {.width = 260.0f});
+
+    panel.section("simulation", {.uppercase = true}, {.top = 0.0f, .bottom = 4.0f});
+    panel.value("step #", to_string(info.simulationStepCount));
+    panel.row(2);
+    const bool paused = runner.simulationPaused();
+    if (panel.button(paused ? "Resume" : "Pause")) {
+        runner.simulationPaused(!paused);
+    }
+    if (panel.button("Step")) {
+        runner.simulationPaused(true);
+        runner.requestSimulationStep();
+    }
+    panel.text("Step pauses and advances once.", {.top = 2.0f, .bottom = 6.0f});
+
+    float scale = static_cast<float>(runner.timeScale());
+    if (panel.slider("time scale", scale, 0.1f, 2.0f, "%.2fx")) {
+        runner.timeScale(scale);
+    }
+    const auto preset = [&](string_view label, float value) {
+        if (panel.subOption(label, scale == value)) {
+            runner.timeScale(value);
+        }
+    };
+    panel.segmentedRow(4);
+    preset("0.25x", 0.25f);
+    preset("0.5x", 0.5f);
+    preset("1x", 1.0f);
+    preset("2x", 2.0f);
+
+    panel.section("banana");
+    panel.segmentedRow(2);
+    if (panel.option("Forward", !_reverse)) {
+        _reverse = false;
+    }
+    if (panel.option("Reverse", _reverse)) {
+        _reverse = true;
+    }
+    panel.slider("speed", _degreesPerSecond, 1, 180, "%d deg/s");
+
+    panel.section("display");
+    const auto debugToggle = [&](string_view label, Scene::DebugOptions flag) {
+        const auto options = scene.debugOptions();
+        bool       enabled = util::bitmask::contains(options, flag);
+        if (panel.toggle(label, enabled)) {
+            scene.debugOptions(enabled ? util::bitmask::add(options, flag)
+                                       : util::bitmask::remove(options, flag));
+        }
+    };
+    debugToggle("mesh bounds", Scene::DebugOptions::ShowMeshBounds);
+    debugToggle("wireframe", Scene::DebugOptions::ShowMeshWireframes);
+    debugToggle("stats", Scene::DebugOptions::ShowStatsOverlay);
+
+    panel.spacer(8.0f);
+    panel.value("pointer", panel.hovered() ? "over panel" : "outside panel");
 }
 
 } // namespace sandbox::scratch
