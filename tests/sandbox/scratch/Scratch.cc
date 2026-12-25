@@ -355,6 +355,7 @@ void Scratch::frameDidBegin(Runner& runner, Scene& scene, VisualWorld&, const Vi
     ui::Panel panel("scratch", {.scale = _panelScale, .interactive = _panelInteractive});
 
     panel.section("simulation", {.uppercase = true}, {.top = 0.0f, .bottom = 4.0f});
+    panel.indent();
     panel.value("step #", to_string(info.simulationStepCount));
     panel.row(2);
     const bool paused = runner.simulationPaused();
@@ -365,7 +366,7 @@ void Scratch::frameDidBegin(Runner& runner, Scene& scene, VisualWorld&, const Vi
         runner.simulationPaused(true);
         runner.requestSimulationStep();
     }
-    panel.text("Step pauses and advances once.", {.top = 2.0f, .bottom = 6.0f});
+    panel.text("Step pauses, then advances.", {.top = 2.0f, .bottom = 6.0f});
 
     float scale = static_cast<float>(runner.timeScale());
     if (panel.slider("time scale", scale, 0.1f, 2.0f, "%.2fx")) {
@@ -376,13 +377,17 @@ void Scratch::frameDidBegin(Runner& runner, Scene& scene, VisualWorld&, const Vi
             runner.timeScale(value);
         }
     };
+    panel.indent(8.0f);
     panel.segmentedRow(4);
     preset("0.25x", 0.25f);
     preset("0.5x", 0.5f);
     preset("1x", 1.0f);
     preset("2x", 2.0f);
+    panel.unindent();
+    panel.unindent();
 
     panel.section("banana");
+    panel.indent();
     panel.segmentedRow(2);
     if (panel.option("Forward", !_reverse)) {
         _reverse = false;
@@ -391,6 +396,7 @@ void Scratch::frameDidBegin(Runner& runner, Scene& scene, VisualWorld&, const Vi
         _reverse = true;
     }
     panel.slider("speed", _degreesPerSecond, 1, 180, "%d deg/s");
+    panel.unindent();
 
     panel.section("display");
     const auto debugToggle = [&](string_view label, Scene::DebugOptions flag) {
@@ -401,9 +407,11 @@ void Scratch::frameDidBegin(Runner& runner, Scene& scene, VisualWorld&, const Vi
                                        : util::bitmask::remove(options, flag));
         }
     };
+    panel.indent();
     debugToggle("mesh bounds", Scene::DebugOptions::ShowMeshBounds);
     debugToggle("wireframe", Scene::DebugOptions::ShowMeshWireframes);
     debugToggle("stats", Scene::DebugOptions::ShowStatsOverlay);
+    panel.unindent();
 
     panel.spacer(8.0f);
     const auto pointer = panel.hovered() ? "over panel" : "outside panel";

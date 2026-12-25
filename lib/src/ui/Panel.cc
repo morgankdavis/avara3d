@@ -61,6 +61,7 @@ Panel::Panel(string_view id, const Options& options):
     _scale {options.scale},
     _shadowOffset {},
     _interactive {options.interactive},
+    _indentDepth {0},
     _rowItemsRemaining {0},
     _rowItemCount {0},
     _rowItemWidth {0.0f},
@@ -160,6 +161,10 @@ Panel::Panel(string_view id, const Options& options):
 Panel::~Panel() {
 
     A3D_ASSERT_MSG(_rowItemsRemaining == 0, "Panel destroyed with an incomplete row.");
+
+    while (_indentDepth != 0) {
+        popIndent();
+    }
 
     if (!_interactive) {
         ImGui::PopID();
@@ -301,6 +306,38 @@ void Panel::spacer(float height) {
     }
 
     endItem();
+}
+
+void Panel::indent(float width) {
+
+    const float amount = scaled(width);
+    if (width < 0.0f || !a3d::math::is_finite(amount)) {
+        throw invalid_argument("Panel indent width must be finite and non-negative.");
+    }
+
+    if (_rowItemsRemaining != 0) {
+        throw logic_error("Cannot indent before the current Panel row is complete.");
+    }
+
+    // Use ImGui's style stack to remember each width without allocating a
+    // separate stack for every transient Panel. Leave at least one pixel.
+    const float available = a3d::math::max(0.0f, ImGui::GetContentRegionAvail().x - 1.0f);
+    ImGui::PushStyleVar(ImGuiStyleVar_IndentSpacing, a3d::math::min(SnapPixel(amount), available));
+    ImGui::Indent();
+    ++_indentDepth;
+}
+
+void Panel::unindent() {
+
+    if (_rowItemsRemaining != 0) {
+        throw logic_error("Cannot unindent before the current Panel row is complete.");
+    }
+
+    if (_indentDepth == 0) {
+        throw logic_error("Cannot unindent a Panel without a matching indent.");
+    }
+
+    popIndent();
 }
 
 void Panel::row(unsigned itemCount) {
@@ -778,6 +815,12 @@ bool Panel::hovered() const {
 
 float Panel::scaled(float units) const {
     return units * _scale;
+}
+
+void Panel::popIndent() {
+    ImGui::Unindent();
+    ImGui::PopStyleVar();
+    --_indentDepth;
 }
 
 float Panel::beginItem(Padding& padding) const {

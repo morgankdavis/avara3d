@@ -127,6 +127,25 @@ public:
     void spacer(float height);
 
     /**
+     * @brief Inset subsequent items from the left by @p width logical UI units.
+     *
+     * Indents nest and scale with the panel. The right edge stays fixed, so
+     * rows and wrapped text use the remaining width. Unclosed levels end
+     * with the panel.
+     *
+     * @throws std::invalid_argument if the width is negative or non-finite.
+     * @throws std::logic_error if a row is incomplete.
+     */
+    void indent(float width = 12.0f);
+
+    /**
+     * @brief Restore the left edge in effect before the most recent indent().
+     *
+     * @throws std::logic_error if no indent is active or a row is incomplete.
+     */
+    void unindent();
+
+    /**
      * @brief Arranges the next @p itemCount items horizontally with equal widths.
      *
      * @throws std::invalid_argument if @p itemCount is zero.
@@ -207,6 +226,7 @@ private:
     // [Private Member Functions]
 
     float       scaled(float units) const;
+    void        popIndent();
     float       beginItem(Padding& padding) const;
     float       beginItem() const;
     void        endItem();
@@ -222,6 +242,7 @@ private:
     float       _scale;
     float       _shadowOffset;
     bool        _interactive;
+    unsigned    _indentDepth;
     unsigned    _rowItemsRemaining;
     unsigned    _rowItemCount;
     float       _rowItemWidth;
