@@ -77,12 +77,12 @@ namespace {
 
 Wave::Wave(Node& root):
     _cube {Box::Mesh(EDGE, EDGE, EDGE, 1, 1, 1, Material::DiffuseMaterial(Color {"#6485c8"}))},
-    _water {Node::NamedNode("Water")},
-    _riders {Node::NamedNode("Riders")} {
+    _water {Node::NamedNode("Water")} {
+    // _riders {Node::NamedNode("Riders")} {
     cubeMaterial().specular(Material::Property {Color(1.0f)});
     cubeMaterial().specularExponent(10.0f);
     root.addChild(_water);
-    root.addChild(_riders);
+    // root.addChild(_riders);
     buildGrid();
 }
 
@@ -103,67 +103,67 @@ void Wave::columns(unsigned count) {
     }
 }
 
-Wave::Riders Wave::riders() const {
-    return riderCount() ? _kind : Riders::None;
-}
+// Wave::Riders Wave::riders() const {
+//     return riderCount() ? _kind : Riders::None;
+// }
 
-void Wave::replaceRiders(Riders kind) {
-    // construct the incoming group before releasing the old one. only the
-    // attached nodes retain these meshes after this function returns.
-    shared_ptr<Mesh> duck, board, ball;
-    if (kind == Riders::Ducks) {
-        duck = LoadModel("rubber_duck");
-        board = Sphere::Mesh(1.0f, 8, Material::DiffuseMaterial(Color {"#FFAC46"}));
-    }
-    else if (kind == Riders::Balls) {
-        ball = BeachBall();
-    }
-
-    vector<shared_ptr<Node>> incoming;
-    if (kind != Riders::None) {
-        for (size_t i = 0; i < FRUIT.size(); ++i) {
-            auto rider = make_shared<Node>();
-            if (duck) {
-                auto surfboard = Node::MeshNode(board);
-                surfboard->scale({4.15f, 0.24f, 1.68f});
-                rider->addChild(surfboard);
-
-                auto        model = Node::MeshNode(duck);
-                const float scale = 4.7f / duck->localExtent().y;
-                model->scale(vec3(scale));
-                model->rotation({0, 1, 0}, 1.26f);
-                model->position({0, 0.19f - scale * duck->localAABB().min.y, 0});
-                rider->addChild(model);
-            }
-            else if (ball) {
-                rider->mesh(ball);
-            }
-            else {
-                auto        mesh = LoadModel(FRUIT[i]);
-                auto        model = Node::MeshNode(mesh);
-                const float scale = 5.5f / math::max(mesh->localExtent());
-                model->scale(vec3(scale));
-                vec3 center = AABB::Center(mesh->localAABB());
-                center.y = mesh->localAABB().min.y;
-                model->position(-center * scale);
-                rider->addChild(model);
-            }
-            incoming.push_back(std::move(rider));
-        }
-    }
-
-    Clear(*_riders);
-    _riders->addChildren(incoming);
-    _kind = kind;
-    placeRiders();
-}
-
-void Wave::removeLastRider() {
-    if (riderCount()) {
-        auto last = _riders->childrenView().back();
-        last->removeFromParent();
-    }
-}
+// void Wave::replaceRiders(Riders kind) {
+//     // construct the incoming group before releasing the old one. only the
+//     // attached nodes retain these meshes after this function returns.
+//     shared_ptr<Mesh> duck, board, ball;
+//     if (kind == Riders::Ducks) {
+//         duck = LoadModel("rubber_duck");
+//         board = Sphere::Mesh(1.0f, 8, Material::DiffuseMaterial(Color {"#FFAC46"}));
+//     }
+//     else if (kind == Riders::Balls) {
+//         ball = BeachBall();
+//     }
+//
+//     vector<shared_ptr<Node>> incoming;
+//     if (kind != Riders::None) {
+//         for (size_t i = 0; i < FRUIT.size(); ++i) {
+//             auto rider = make_shared<Node>();
+//             if (duck) {
+//                 auto surfboard = Node::MeshNode(board);
+//                 surfboard->scale({4.15f, 0.24f, 1.68f});
+//                 rider->addChild(surfboard);
+//
+//                 auto        model = Node::MeshNode(duck);
+//                 const float scale = 4.7f / duck->localExtent().y;
+//                 model->scale(vec3(scale));
+//                 model->rotation({0, 1, 0}, 1.26f);
+//                 model->position({0, 0.19f - scale * duck->localAABB().min.y, 0});
+//                 rider->addChild(model);
+//             }
+//             else if (ball) {
+//                 rider->mesh(ball);
+//             }
+//             else {
+//                 auto        mesh = LoadModel(FRUIT[i]);
+//                 auto        model = Node::MeshNode(mesh);
+//                 const float scale = 5.5f / math::max(mesh->localExtent());
+//                 model->scale(vec3(scale));
+//                 vec3 center = AABB::Center(mesh->localAABB());
+//                 center.y = mesh->localAABB().min.y;
+//                 model->position(-center * scale);
+//                 rider->addChild(model);
+//             }
+//             incoming.push_back(std::move(rider));
+//         }
+//     }
+//
+//     Clear(*_riders);
+//     _riders->addChildren(incoming);
+//     _kind = kind;
+//     placeRiders();
+// }
+//
+// void Wave::removeLastRider() {
+//     if (riderCount()) {
+//         auto last = _riders->childrenView().back();
+//         last->removeFromParent();
+//     }
+// }
 
 void Wave::update(double simulationTime) {
     // several render frames can share the same completed simulation step.
@@ -178,9 +178,9 @@ size_t Wave::cubeCount() const {
     return _columns * (_columns / 2);
 }
 
-size_t Wave::riderCount() const {
-    return _riders->childrenView().size();
-}
+// size_t Wave::riderCount() const {
+//     return _riders->childrenView().size();
+// }
 
 // [Private Member Functions]
 
@@ -211,33 +211,33 @@ void Wave::updatePositions() {
             cube->position({p.x, wave.height(p.x), p.z});
         }
     }
-    placeRiders();
+    // placeRiders();
 }
 
-void Wave::placeRiders() {
-    const float t = static_cast<float>(_time);
-    const float top = 0.5f * EDGE * WIDTH / float(_columns);
-    const auto  riders = _riders->childrenView();
-    for (size_t i = 0; i < riders.size(); ++i) {
-        const auto& rider = riders[i];
-        const float lane = float(i);
-        const float z = (lane - 2.0f) * 8.6f + 0.95f * math::sin(1.48f * t + lane * 1.9f);
-        // follow the forward shoulder of two adjacent crests. wrapping by
-        // two wavelengths puts the rider on the same part of the wave.
-        const auto  wave = RowAt(z, t);
-        const float travel = wave.crest + 2.0f;
-        const float x = math::mod(travel + float(i % 2) * WAVELENGTH, 2 * WAVELENGTH) - WAVELENGTH;
-        const float y = wave.height(x) + top;
-        if (_kind == Riders::Balls) {
-            rider->position({x, y + 2.27f, z});
-            rider->orientation(quaternion({0, 0, 1}, lane - 1.9f * t) * quaternion({1, 0, 0}, 0.7f));
-        }
-        else {
-            const float slope = wave.height(x + 0.5f) - wave.height(x - 0.5f);
-            rider->position({x, y + 0.17f, z});
-            rider->rotation({0, 0, 1}, math::atan(slope));
-        }
-    }
-}
+// void Wave::placeRiders() {
+//     const float t = static_cast<float>(_time);
+//     const float top = 0.5f * EDGE * WIDTH / float(_columns);
+//     const auto  riders = _riders->childrenView();
+//     for (size_t i = 0; i < riders.size(); ++i) {
+//         const auto& rider = riders[i];
+//         const float lane = float(i);
+//         const float z = (lane - 2.0f) * 8.6f + 0.95f * math::sin(1.48f * t + lane * 1.9f);
+//         // follow the forward shoulder of two adjacent crests. wrapping by
+//         // two wavelengths puts the rider on the same part of the wave.
+//         const auto  wave = RowAt(z, t);
+//         const float travel = wave.crest + 2.0f;
+//         const float x = math::mod(travel + float(i % 2) * WAVELENGTH, 2 * WAVELENGTH) - WAVELENGTH;
+//         const float y = wave.height(x) + top;
+//         if (_kind == Riders::Balls) {
+//             rider->position({x, y + 2.27f, z});
+//             rider->orientation(quaternion({0, 0, 1}, lane - 1.9f * t) * quaternion({1, 0, 0}, 0.7f));
+//         }
+//         else {
+//             const float slope = wave.height(x + 0.5f) - wave.height(x - 0.5f);
+//             rider->position({x, y + 0.17f, z});
+//             rider->rotation({0, 0, 1}, math::atan(slope));
+//         }
+//     }
+// }
 
 } // namespace sandbox::wave

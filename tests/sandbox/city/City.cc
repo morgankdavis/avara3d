@@ -98,6 +98,7 @@ void City::show(unsigned buildings, Mode mode) {
         }
     }
     _mode = mode;
+    if (_mode == Mode::Shared) purgeUnused();
     _buildings = buildings;
 }
 
@@ -123,9 +124,9 @@ unsigned City::buildingCount() const {
     return _buildings;
 }
 
-unsigned City::activeMeshCount() const {
-    return _mode == Mode::Unique ? _buildings : 1;
-}
+// unsigned City::activeMeshCount() const {
+//     return _mode == Mode::Unique ? _buildings : 1;
+// }
 
 unsigned City::retainedMeshCount() const {
     unsigned unique = 0;

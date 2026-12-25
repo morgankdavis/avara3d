@@ -21,8 +21,8 @@ namespace sandbox::wave {
 
 namespace {
 
-    using Riders = Wave::Riders;
-    constexpr array  TOUR {Riders::Ducks, Riders::Balls, Riders::Fruit, Riders::None};
+    // using Riders = Wave::Riders;
+    // constexpr array  TOUR {Riders::Ducks, Riders::Balls, Riders::Fruit, Riders::None};
     constexpr double STAGE_SECONDS = 6.0;
 
 } // namespace
@@ -90,11 +90,11 @@ void App::frameDidBegin(Runner& runner, Scene& scene, VisualWorld&, const Visual
     while (_playing && info.simulationTime >= _nextStageTime) {
         ++_stage;
         _nextStageTime += STAGE_SECONDS;
-        _playing = _stage + 1 < TOUR.size();
+        // _playing = _stage + 1 < TOUR.size();
     }
-    if (_stage != previousStage) {
-        show(TOUR[_stage]);
-    }
+    // if (_stage != previousStage) {
+    //     show(TOUR[_stage]);
+    // }
 
     ui::Panel panel("wave", {.width = 192.0f, .margin = 12.0f});
     panel.section("wave", {}, {.top = 0.0f, .bottom = 6.0f});
@@ -125,43 +125,43 @@ void App::frameDidBegin(Runner& runner, Scene& scene, VisualWorld&, const Visual
     //     material.specularExponent(exponent);
     // }
 
-    const auto riderOption = [&](string_view label, Riders kind) {
-        if (panel.option(label, _wave->riders() == kind)) {
-            _playing = false;
-            show(kind);
-        }
-    };
-    panel.value("riders", to_string(_wave->riderCount()), {.top = 10.0f});
-    panel.segmentedRow(3);
-    riderOption("Ducks", Riders::Ducks);
-    riderOption("Balls", Riders::Balls);
-    riderOption("Fruit", Riders::Fruit);
-
-    panel.row(2);
-    if (panel.button("Remove 1")) {
-        _playing = false;
-        _wave->removeLastRider();
-    }
-    if (panel.button("Clear")) {
-        _playing = false;
-        show(Riders::None);
-    }
+    // const auto riderOption = [&](string_view label, Riders kind) {
+    //     if (panel.option(label, _wave->riders() == kind)) {
+    //         _playing = false;
+    //         show(kind);
+    //     }
+    // };
+    // panel.value("riders", to_string(_wave->riderCount()), {.top = 10.0f});
+    // panel.segmentedRow(3);
+    // riderOption("Ducks", Riders::Ducks);
+    // riderOption("Balls", Riders::Balls);
+    // riderOption("Fruit", Riders::Fruit);
+    //
+    // panel.row(2);
+    // if (panel.button("Remove 1")) {
+    //     _playing = false;
+    //     _wave->removeLastRider();
+    // }
+    // if (panel.button("Clear")) {
+    //     _playing = false;
+    //     show(Riders::None);
+    // }
 
     panel.spacer(8.0f);
-    panel.row(2);
+    panel.row(1);
     const bool paused = runner.simulationPaused();
     if (panel.button(paused ? "Resume" : "Pause")) {
         runner.simulationPaused(!paused);
     }
-    if (panel.button(_playing ? "Stop tour" : "Tour")) {
-        _playing = !_playing;
-        if (_playing) {
-            runner.simulationPaused(false);
-            _stage = 0;
-            _nextStageTime = info.simulationTime + STAGE_SECONDS;
-            show(TOUR.front());
-        }
-    }
+    // if (panel.button(_playing ? "Stop tour" : "Tour")) {
+    //     _playing = !_playing;
+    //     if (_playing) {
+    //         runner.simulationPaused(false);
+    //         _stage = 0;
+    //         _nextStageTime = info.simulationTime + STAGE_SECONDS;
+    //         show(TOUR.front());
+    //     }
+    // }
 
     constexpr auto stats = Scene::DebugOptions::ShowStatsOverlay;
     const auto     options = scene.debugOptions();
@@ -174,14 +174,14 @@ void App::frameDidBegin(Runner& runner, Scene& scene, VisualWorld&, const Visual
 
 // [Private Member Functions]
 
-void App::show(Riders kind) {
-    try {
-        _wave->replaceRiders(kind);
-    }
-    catch (const exception& e) {
-        _playing = false;
-        log::app::e()("Unable to switch riders: {}", e.what());
-    }
-}
+// void App::show(Riders kind) {
+//     try {
+//         _wave->replaceRiders(kind);
+//     }
+//     catch (const exception& e) {
+//         _playing = false;
+//         log::app::e()("Unable to switch riders: {}", e.what());
+//     }
+// }
 
 } // namespace sandbox::wave

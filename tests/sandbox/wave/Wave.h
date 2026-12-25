@@ -21,12 +21,12 @@ class Wave {
 public:
     // [Public Types]
 
-    enum class Riders {
-        None,
-        Ducks,
-        Balls,
-        Fruit
-    };
+    // enum class Riders {
+    //     None,
+    //     Ducks,
+    //     Balls,
+    //     Fruit
+    // };
 
     // [Public Lifecycle Functions]
 
@@ -38,26 +38,26 @@ public:
 
     unsigned    columns() const;
     void        columns(unsigned count);
-    Riders      riders() const;
-    void        replaceRiders(Riders kind);
-    void        removeLastRider();
+    // Riders      riders() const;
+    // void        replaceRiders(Riders kind);
+    // void        removeLastRider();
     void        update(double simulationTime);
     std::size_t cubeCount() const;
-    std::size_t riderCount() const;
+    // std::size_t riderCount() const;
 
 private:
     // [Private Member Functions]
 
     void buildGrid();
     void updatePositions();
-    void placeRiders();
+    // void placeRiders();
 
     // [Private Member Variables]
 
     std::shared_ptr<a3d::Mesh> _cube;
     std::shared_ptr<a3d::Node> _water;
-    std::shared_ptr<a3d::Node> _riders;
-    Riders                     _kind {Riders::None};
+    // std::shared_ptr<a3d::Node> _riders;
+    // Riders                     _kind {Riders::None};
     unsigned                   _columns {46};
     double                     _time {0.0};
 };

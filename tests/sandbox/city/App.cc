@@ -75,7 +75,7 @@ unique_ptr<Scene> App::init() {
     _camera = Node::CameraNode(make_shared<PerspectiveCamera>(0.1f, 10000.0f, FOV));
     root->addChild(_camera);
     scene->visualWorld()->pointOfView(_camera);
-    resetView();
+    resetView(false);
 
     root->addChild(Node::LightNode(make_shared<AmbientLight>(Color {"#7897BE"})));
     auto sun = Node::LightNode(make_shared<DirectionalLight>(Color {"#FFF3DF"}));
@@ -135,8 +135,10 @@ void App::frameDidBegin(Runner&, Scene& scene, VisualWorld& world, const VisualW
 
 // [Private Member Functions]
 
-void App::resetView() {
-    _autoOrbit = false;
+void App::resetView(bool resetAutoOrbit) {
+    if (resetAutoOrbit) {
+        _autoOrbit = false;
+    }
     const ext::TurntableCameraController::View view {.target = vec3 {0, 1.8f, 0},
                                                      .yaw = radians(32.0f),
                                                      .pitch = radians(26.0f),
@@ -176,7 +178,7 @@ void App::frameCity() {
 void App::drawPanel(Scene& scene) {
     ui::Panel panel("city", {.width = 228.0f, .margin = 12.0f});
     panel.section("city", {}, {.top = 0.0f, .bottom = 6.0f});
-    panel.value("seed", to_string(_seed));
+    // panel.value("seed", to_string(_seed));
     panel.value("buildings", to_string(_city->buildingCount()));
     panel.segmentedRow(City::SIZES.size());
     for (const auto count : City::SIZES) {
@@ -195,11 +197,7 @@ void App::drawPanel(Scene& scene) {
     if (panel.option("Shared", _city->mode() == City::Mode::Shared)) {
         _city->show(_city->buildingCount(), City::Mode::Shared);
     }
-    panel.value("active", to_string(_city->activeMeshCount()), {.top = 6.0f});
-    panel.value("retained", to_string(_city->retainedMeshCount()));
-    if (panel.button("Purge unused")) {
-        _city->purgeUnused();
-    }
+    panel.value("meshes", to_string(_city->retainedMeshCount()), {.top = 6.0f});
 
     panel.section("view");
     panel.row(2);

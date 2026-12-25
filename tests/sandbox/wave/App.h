@@ -42,7 +42,7 @@ protected:
 private:
     // [Private Member Functions]
 
-    void show(Wave::Riders kind);
+    // void show(Wave::Riders kind);
 
     // [Private Member Variables]
 

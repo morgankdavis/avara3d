@@ -45,7 +45,7 @@ public:
 
     Mode                       mode() const;
     unsigned                   buildingCount() const;
-    unsigned                   activeMeshCount() const;
+    // unsigned                   activeMeshCount() const;
     unsigned                   retainedMeshCount() const;
     std::span<const a3d::AABB> blockBounds() const;
 
