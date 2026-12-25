@@ -43,16 +43,22 @@ public:
     /**
      * @brief Placement, local scale and interaction for one panel.
      *
-     * Width, margin, padding and spacing are in logical UI units. The panel's
-     * scale applies to these dimensions, fonts and controls independently
-     * of framebuffer pixel density.
+     * Dimensions are in logical UI units. The panel's scale applies to these
+     * dimensions, fonts and controls independently of framebuffer pixel density.
+     *
+     * Height follows the contents up to the available viewport height, leaving
+     * room for both margins. Set maxHeight to impose a smaller limit. The minimum
+     * displayed height is four pixels. Overflow adds a vertical scrollbar inside
+     * the panel width. Interactive panels accept mouse wheel and scrollbar input.
+     * Scroll position is retained per panel id.
      */
     struct Options {
-        float  width {260.0f}; ///< Panel width before scaling.
-        float  margin {12.0f}; ///< Inset from both edges at the anchor.
-        Anchor anchor {Anchor::TopRight}; ///< Fixed viewport corner.
-        float  scale {1.0f}; ///< Positive multiplier for this panel only.
-        bool   interactive {true}; ///< Set to false to let input pass through the panel.
+        float                width {260.0f}; ///< Panel width before scaling.
+        float                margin {12.0f}; ///< Inset from both edges at the anchor.
+        Anchor               anchor {Anchor::TopRight}; ///< Fixed viewport corner.
+        float                scale {1.0f}; ///< Positive multiplier for this panel only.
+        bool                 interactive {true}; ///< Set to false to let input pass through the panel.
+        std::optional<float> maxHeight {}; ///< Optional positive height limit before scaling.
 
         /** @brief Returns the same defaults as value-initializing Options. */
         static Options Default() {
@@ -96,8 +102,8 @@ public:
      * Panel must be created while an A3D UI frame is active, normally from
      * Application::frameDidBegin().
      *
-     * @throws std::invalid_argument if @p id is empty, width or scale is not positive,
-     *         margin is negative, or a dimension is non-finite.
+     * @throws std::invalid_argument if @p id is empty, a dimension is non-finite,
+     *         margin is negative, or width, scale or a supplied maxHeight is non-positive.
      * @throws std::logic_error if no active UI context or default A3D UI font is available.
      */
     explicit Panel(std::string_view id, const Options& options = Options::Default());
@@ -266,6 +272,7 @@ private:
     // [Private Member Functions]
 
     float       scaled(float units) const;
+    float       availableWidth() const;
     void        popIndent();
     float       beginItem(Padding& padding) const;
     float       beginItem() const;
@@ -286,6 +293,7 @@ private:
     std::string _windowName;
     float       _scale;
     float       _shadowOffset;
+    float       _scrollbarGap;
     bool        _interactive;
     unsigned    _indentDepth;
     unsigned    _rowItemsRemaining;

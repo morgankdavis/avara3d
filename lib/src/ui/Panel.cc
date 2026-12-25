@@ -35,12 +35,14 @@ namespace {
     constexpr float TOGGLE_BOX_SIZE {16.0f};
     constexpr float TOGGLE_LABEL_GAP {8.0f};
     constexpr float SLIDER_GRAB_WIDTH {8.0f};
+    constexpr float SCROLLBAR_WIDTH {6.0f};
+    constexpr float SCROLLBAR_GAP {6.0f};
 
     constexpr ImVec4 CONTROL_BACKGROUND_COLOR {0.03f, 0.03f, 0.03f, 0.34f};
     constexpr ImVec4 SLIDER_GRAB_COLOR {0.65f, 0.65f, 0.65f, 0.9f};
 
-    constexpr int PANEL_STYLE_VAR_COUNT {7};
-    constexpr int PANEL_STYLE_COLOR_COUNT {6};
+    constexpr int PANEL_STYLE_VAR_COUNT {11};
+    constexpr int PANEL_STYLE_COLOR_COUNT {10};
 
     // [Private Non-Member Prototypes]
 
@@ -65,6 +67,7 @@ Panel::Panel(string_view id, const Options& options):
     _windowName {},
     _scale {options.scale},
     _shadowOffset {},
+    _scrollbarGap {},
     _interactive {options.interactive},
     _indentDepth {0},
     _rowItemsRemaining {0},
@@ -98,10 +101,22 @@ Panel::Panel(string_view id, const Options& options):
         throw invalid_argument("Panel margin must be finite and non-negative.");
     }
 
+    ImGuiIO& io = ImGui::GetIO();
+
+    // ImGui keeps auto-sized windows at least four pixels tall.
+    const float maxMargin = a3d::math::max(0.0f, (io.DisplaySize.y - 4.0f) * 0.5f);
+    const float verticalMargin = a3d::math::min(margin, maxMargin);
+    float heightLimit = io.DisplaySize.y - 2.0f * verticalMargin;
+    if (options.maxHeight) {
+        const float maxHeight = scaled(*options.maxHeight);
+        if (!a3d::math::is_finite(maxHeight) || maxHeight <= 0.0f) {
+            throw invalid_argument("Panel maximum height must be finite and greater than zero.");
+        }
+        heightLimit = a3d::math::min(heightLimit, maxHeight);
+    }
+
     _windowName = "##a3d_panel_";
     _windowName.append(id.data(), id.size());
-
-    ImGuiIO& io = ImGui::GetIO();
 
     ImFont* panelFont = io.FontDefault;
 
@@ -117,10 +132,19 @@ Panel::Panel(string_view id, const Options& options):
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.0f);
-    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(scaled(6.0f), scaled(2.0f)));
-    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(scaled(8.0f), scaled(1.0f)));
+
+    // ImGui truncates cursor positions toward zero. Keep vertical advances integral
+    // so rows above the viewport take up exactly the same space when scrolled.
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(scaled(6.0f), SnapPixel(scaled(2.0f))));
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(scaled(8.0f), SnapPixel(scaled(1.0f))));
     ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, scaled(1.0f));
     ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, scaled(2.0f));
+
+    const float scrollbarWidth = a3d::math::max(1.0f, SnapPixel(scaled(SCROLLBAR_WIDTH)));
+    ImGui::PushStyleVar(ImGuiStyleVar_ScrollbarSize, scrollbarWidth);
+    ImGui::PushStyleVar(ImGuiStyleVar_ScrollbarPadding, SnapPixel(scaled(1.0f)));
+    ImGui::PushStyleVar(ImGuiStyleVar_ScrollbarRounding, scaled(2.0f));
+    ImGui::PushStyleVar(ImGuiStyleVar_GrabMinSize, scaled(16.0f));
 
     ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 1.0f, 1.0f, 1.0f));
     ImGui::PushStyleColor(ImGuiCol_Button, CONTROL_BACKGROUND_COLOR);
@@ -128,6 +152,10 @@ Panel::Panel(string_view id, const Options& options):
     ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.28f, 0.28f, 0.28f, 0.48f));
     ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(1.0f, 1.0f, 1.0f, 0.70f));
     ImGui::PushStyleColor(ImGuiCol_BorderShadow, ImVec4(0.0f, 0.0f, 0.0f, 0.0f));
+    ImGui::PushStyleColor(ImGuiCol_ScrollbarBg, CONTROL_BACKGROUND_COLOR);
+    ImGui::PushStyleColor(ImGuiCol_ScrollbarGrab, SLIDER_GRAB_COLOR);
+    ImGui::PushStyleColor(ImGuiCol_ScrollbarGrabHovered, ImVec4(0.85f, 0.85f, 0.85f, 1.0f));
+    ImGui::PushStyleColor(ImGuiCol_ScrollbarGrabActive, ImVec4(1.0f, 1.0f, 1.0f, 1.0f));
 
     const bool right = options.anchor == Anchor::TopRight || options.anchor == Anchor::BottomRight;
     const bool bottom = options.anchor == Anchor::BottomLeft || options.anchor == Anchor::BottomRight;
@@ -135,30 +163,45 @@ Panel::Panel(string_view id, const Options& options):
     // Let ImGui apply the pivot after computing the automatic panel height.
     const ImVec2 position {
         right ? io.DisplaySize.x - margin : margin,
-        bottom ? io.DisplaySize.y - margin : margin,
+        bottom ? io.DisplaySize.y - verticalMargin : verticalMargin,
     };
     const ImVec2 pivot {right ? 1.0f : 0.0f, bottom ? 1.0f : 0.0f};
     ImGui::SetNextWindowPos(position, ImGuiCond_Always, pivot);
     ImGui::SetNextWindowSize(ImVec2(width, 0.0f), ImGuiCond_Always);
+    ImGui::SetNextWindowSizeConstraints(ImVec2(width, 0.0f), ImVec2(width, heightLimit));
 
-    ImGuiWindowFlags flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove
+    ImGuiWindowFlags flags = ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize
+                             | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoMove
                              | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoNav
-                             | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoScrollbar
-                             | ImGuiWindowFlags_NoScrollWithMouse | ImGuiWindowFlags_AlwaysAutoResize
+                             | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_AlwaysAutoResize
                              | ImGuiWindowFlags_NoFocusOnAppearing;
 
     if (!_interactive) {
         flags |= ImGuiWindowFlags_NoInputs;
+        // Begin() handles the scrollbar itself, including any drag already in progress.
+        ImGui::PushStyleVar(ImGuiStyleVar_DisabledAlpha, 1.0f);
+        ImGui::BeginDisabled();
     }
 
     _visible = ImGui::Begin(_windowName.c_str(), nullptr, flags);
     _hovered = _interactive && ImGui::IsWindowHovered(ImGuiHoveredFlags_RootAndChildWindows);
 
+    if (ImGui::GetScrollMaxY() > 0.0f) {
+        // ImGui already reserves the track. Round the combined width once so
+        // the gap absorbs any fractional pixel at non-integer scales.
+        const float reserved = SnapPixel(scaled(SCROLLBAR_WIDTH + SCROLLBAR_GAP));
+        _scrollbarGap = a3d::math::max(0.0f, reserved - scrollbarWidth);
+    }
+
+    if (_scrollbarGap > 0.0f) {
+        // Keep long labels and shadows out of the gap as well.
+        const ImVec2 origin = ImGui::GetWindowPos();
+        const ImVec2 limit {origin.x + availableWidth(), origin.y + ImGui::GetWindowHeight()};
+        ImGui::PushClipRect(origin, limit, true);
+    }
+
     if (!_interactive) {
-        // Keep the same appearance but prevent an active drag or click from
-        // carrying over when the caller switches the panel to read-only.
-        ImGui::PushStyleVar(ImGuiStyleVar_DisabledAlpha, 1.0f);
-        ImGui::BeginDisabled();
+        // Keep active clicks and drags from carrying over to read-only controls.
         ImGui::PushID("##read-only");
     }
 }
@@ -173,11 +216,18 @@ Panel::~Panel() {
 
     if (!_interactive) {
         ImGui::PopID();
-        ImGui::EndDisabled();
-        ImGui::PopStyleVar();
+    }
+
+    if (_scrollbarGap > 0.0f) {
+        ImGui::PopClipRect();
     }
 
     ImGui::End();
+
+    if (!_interactive) {
+        ImGui::EndDisabled();
+        ImGui::PopStyleVar();
+    }
 
     ImGui::PopStyleColor(PANEL_STYLE_COLOR_COUNT);
     ImGui::PopStyleVar(PANEL_STYLE_VAR_COUNT);
@@ -276,7 +326,7 @@ void Panel::spacer(float height) {
     const float width = beginItem();
 
     if (_visible) {
-        ImGui::Dummy(ImVec2(width, scaled(height)));
+        ImGui::Dummy(ImVec2(width, SnapPixel(scaled(height))));
     }
 
     endItem();
@@ -295,7 +345,7 @@ void Panel::indent(float width) {
 
     // Use ImGui's style stack to remember each width without allocating a
     // separate stack for every transient Panel. Leave at least one pixel.
-    const float available = a3d::math::max(0.0f, ImGui::GetContentRegionAvail().x - 1.0f);
+    const float available = availableWidth() - 1.0f;
     ImGui::PushStyleVar(ImGuiStyleVar_IndentSpacing, a3d::math::min(SnapPixel(amount), available));
     ImGui::Indent();
     ++_indentDepth;
@@ -336,10 +386,9 @@ void Panel::row(unsigned itemCount) {
 
     _rowSpacing = ImGui::GetStyle().ItemSpacing.x;
 
-    const float availableWidth = ImGui::GetContentRegionAvail().x;
     const float totalSpacing = _rowSpacing * static_cast<float>(itemCount - 1);
 
-    _rowItemWidth = (availableWidth - totalSpacing) / static_cast<float>(itemCount);
+    _rowItemWidth = (availableWidth() - totalSpacing) / static_cast<float>(itemCount);
 
     if (_rowItemWidth < 1.0f) {
         _rowItemWidth = 1.0f;
@@ -368,9 +417,7 @@ void Panel::segmentedRow(unsigned itemCount) {
 
     _rowSpacing = 0.0f;
 
-    const float availableWidth = ImGui::GetContentRegionAvail().x;
-
-    _rowItemWidth = availableWidth / static_cast<float>(itemCount);
+    _rowItemWidth = availableWidth() / static_cast<float>(itemCount);
 
     if (_rowItemWidth < 1.0f) {
         _rowItemWidth = 1.0f;
@@ -526,14 +573,6 @@ bool Panel::slider(string_view label,
 
     ImGui::EndGroup();
 
-    /*
-     * SliderFloat was positioned after our manually drawn label. Restore
-     * vertical flow to the panel's left edge when this isn't part of row().
-     */
-    if (_rowItemsRemaining == 0) {
-        ImGui::SetCursorScreenPos(ImVec2(position.x, position.y + height + ImGui::GetStyle().ItemSpacing.y));
-    }
-
     endItem();
 
     return changed;
@@ -656,14 +695,6 @@ bool Panel::slider(string_view label,
     ImGui::PopID();
 
     ImGui::EndGroup();
-
-    /*
-     * SliderInt was positioned after our manually drawn label. Restore
-     * vertical flow to the panel's left edge when this isn't part of row().
-     */
-    if (_rowItemsRemaining == 0) {
-        ImGui::SetCursorScreenPos(ImVec2(position.x, position.y + height + ImGui::GetStyle().ItemSpacing.y));
-    }
 
     endItem();
 
@@ -790,6 +821,10 @@ float Panel::scaled(float units) const {
     return units * _scale;
 }
 
+float Panel::availableWidth() const {
+    return a3d::math::max(1.0f, ImGui::GetContentRegionAvail().x - _scrollbarGap);
+}
+
 void Panel::popIndent() {
     ImGui::Unindent();
     ImGui::PopStyleVar();
@@ -797,7 +832,8 @@ void Panel::popIndent() {
 }
 
 float Panel::beginItem(Padding& padding) const {
-    padding = {scaled(padding.top), scaled(padding.bottom), scaled(padding.left), scaled(padding.right)};
+    padding = {SnapPixel(scaled(padding.top)), SnapPixel(scaled(padding.bottom)),
+               scaled(padding.left), scaled(padding.right)};
     return beginItem();
 }
 
@@ -811,9 +847,7 @@ float Panel::beginItem() const {
         return _rowItemWidth;
     }
 
-    const float availableWidth = ImGui::GetContentRegionAvail().x;
-
-    return availableWidth > 1.0f ? availableWidth : 1.0f;
+    return availableWidth();
 }
 
 void Panel::endItem() {
@@ -868,7 +902,7 @@ bool Panel::drawSection(string_view   text,
     const ImVec2 origin {position.x + padding.left, position.y + padding.top};
     const ImVec2 textSize = ImGui::CalcTextSize(sectionText.c_str());
     const float  textHeight = a3d::math::max(textSize.y, ImGui::GetTextLineHeight());
-    const float  lineSpace = config.line ? scaled(SECTION_LINE_GAP + 1.0f) : 0.0f;
+    const float  lineSpace = config.line ? SnapPixel(scaled(SECTION_LINE_GAP + 1.0f)) : 0.0f;
     const float  height = padding.top + textHeight + lineSpace + padding.bottom;
     const ImVec2 limit {origin.x + contentWidth, origin.y + textHeight + lineSpace};
 
@@ -957,7 +991,7 @@ bool Panel::drawButton(string_view label,
         position.x + padding.left,
         position.y + padding.top,
     };
-    const float    contentHeight = ImGui::GetFrameHeight() + scaled(heightAdjustment);
+    const float    contentHeight = ImGui::GetFrameHeight() + SnapPixel(scaled(heightAdjustment));
     const float    height = padding.top + contentHeight + padding.bottom;
     const float    rounding = ImGui::GetStyle().FrameRounding;
     const float    borderSize = ImGui::GetStyle().FrameBorderSize;

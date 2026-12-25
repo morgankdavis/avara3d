@@ -61,6 +61,7 @@ private:
     bool                          _reverse {false};
     bool                          _bananaExpanded {true};
     float                         _panelScale {1.0f};
+    int                           _panelMaxHeight {220};
     bool                          _panelInteractive {true};
 };
 

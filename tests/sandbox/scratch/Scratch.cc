@@ -350,9 +350,16 @@ void Scratch::frameDidBegin(Runner& runner, Scene& scene, VisualWorld&, const Vi
         scaleOption("1.25x", 1.25f);
         scaleOption("1.5x", 1.5f);
         layout.toggle("interactive", _panelInteractive, {.top = 4.0f});
+        layout.slider("max height", _panelMaxHeight, 120, 400);
     }
 
-    ui::Panel panel("scratch", {.scale = _panelScale, .interactive = _panelInteractive});
+    // Reserve the bottom-right controls and margins before applying the main panel's scale.
+    constexpr float LAYOUT_SPACE {104.0f};
+    const float available = math::max(1.0f, static_cast<float>(_window->size().y) - LAYOUT_SPACE);
+    const float maxHeight = math::min(static_cast<float>(_panelMaxHeight), available / _panelScale);
+    ui::Panel panel("scratch", {.scale = _panelScale,
+                                .interactive = _panelInteractive,
+                                .maxHeight = maxHeight});
 
     const bool paused = runner.simulationPaused();
     const auto step = to_string(info.simulationStepCount);
