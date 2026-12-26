@@ -9,6 +9,7 @@
 
 #include "PanelDrawing.h"
 
+#include <array>
 #include <optional>
 #include <stdexcept>
 
@@ -26,6 +27,22 @@ using panel::VALUE_GAP;
 
 namespace {
 
+    // [Private Types]
+
+    struct PlotTrace {
+        void line(ImVec2 a, ImVec2 b);
+        void flush();
+
+        ImDrawList& drawList;
+        float       thickness;
+        float       shadowOffset;
+        bool        stepped;
+
+        // bound scratch space and keep each polyline within a 16-bit vertex range
+        array<ImVec2, 512> points {};
+        int                count {0};
+    };
+
     // [Private Non-Member Prototypes]
 
     void DrawPlotSamples(std::span<const float>   samples,
@@ -34,11 +51,6 @@ namespace {
                          const ImVec2&            limit,
                          float                    thickness,
                          float                    shadowOffset);
-    void DrawShadowedLine(const ImVec2& start,
-                          const ImVec2& end,
-                          ImU32         color,
-                          float         thickness,
-                          float         shadowOffset);
 
 } // namespace
 
@@ -105,6 +117,68 @@ void Panel::plot(span<const float> samples, PlotConfig config, Padding padding) 
 
 namespace {
 
+    // [Private Member Functions]
+
+    void PlotTrace::line(ImVec2 a, ImVec2 b) {
+        if (a.x == b.x && a.y == b.y) {
+            return;
+        }
+
+        if (count > 0) {
+            const auto& last = points[count - 1];
+            if (last.x != a.x || last.y != a.y) {
+                flush();
+            }
+        }
+
+        if (count >= 2) {
+            const auto& prev = points[count - 2];
+            if (prev.y == a.y && a.y == b.y) {
+                // extend a flat run without adding vertices
+                points[count - 1] = b;
+                return;
+            }
+
+            // split sharp turns at step corners and spikes to avoid protruding miter joins
+            const float dy0 = a.y - prev.y;
+            const float dy1 = b.y - a.y;
+            const float dot = (a.x - prev.x) * (b.x - a.x) + dy0 * dy1;
+            if (dot <= 0.0f) {
+                const bool subpixel = a3d::math::abs(dy0) < 1.0f && a3d::math::abs(dy1) < 1.0f;
+                if (stepped || !subpixel) {
+                    flush();
+                }
+            }
+        }
+
+        if (count == static_cast<int>(points.size())) {
+            flush();
+        }
+        if (count == 0) {
+            points[count++] = a;
+        }
+        points[count++] = b;
+    }
+
+    void PlotTrace::flush() {
+        if (count == 0) {
+            return;
+        }
+
+        // AddPolyline expects the half-pixel alignment normally supplied by AddLine
+        for (int i = 0; i < count; ++i) {
+            points[i].x += shadowOffset + 0.5f;
+            points[i].y += shadowOffset + 0.5f;
+        }
+        drawList.AddPolyline(points.data(), count, IM_COL32_BLACK, 0, thickness);
+        for (int i = 0; i < count; ++i) {
+            points[i].x -= shadowOffset;
+            points[i].y -= shadowOffset;
+        }
+        drawList.AddPolyline(points.data(), count, IM_COL32_WHITE, 0, thickness);
+        count = 0;
+    }
+
     // [Private Non-Member Functions]
 
     void DrawPlotSamples(span<const float>        samples,
@@ -128,8 +202,9 @@ namespace {
         maximum = config.maximum.value_or(maximum);
 
         const size_t offset = config.offset % samples.size();
+        const size_t tail = samples.size() - offset;
+        const auto index = [&](size_t i) { return i < tail ? offset + i : i - tail; };
         const float intervals = static_cast<float>(samples.size() - 1);
-        const auto index = [&](size_t i) { return (offset + i) % samples.size(); };
         const auto xAt = [&](size_t i) {
             const float t = samples.size() == 1 ? 0.5f : static_cast<float>(i) / intervals;
             return SnapPixel(origin.x + t * (limit.x - origin.x));
@@ -150,64 +225,80 @@ namespace {
             const double t = (static_cast<double>(value) - minimum) / range;
             return limit.y - static_cast<float>(a3d::math::clamp(t, 0.0, 1.0)) * (limit.y - origin.y);
         };
-        const auto line = [&](ImVec2 a, ImVec2 b) {
-            DrawShadowedLine(a, b, IM_COL32(255, 255, 255, 255), thickness, shadowOffset);
-        };
 
+        ImDrawList* drawList = ImGui::GetWindowDrawList();
+        PlotTrace trace {*drawList, thickness, shadowOffset, config.stepped};
         optional<ImVec2> previous;
+        float nextX = xAt(0);
         for (size_t i = 0; i < samples.size();) {
-            const float x = xAt(i);
-            const float first = samples[index(i)];
-            float low = a3d::math::F32_MAX;
-            float high = -a3d::math::F32_MAX;
+            const float x = nextX;
+            const float first = samples[index(i++)];
+            float last = first;
+            bool valid = a3d::math::is_finite(first);
+            const bool connected = previous && valid;
+            float low = valid ? first : a3d::math::F32_MAX;
+            float high = valid ? first : -a3d::math::F32_MAX;
 
             // preserve narrow spikes when several samples occupy one pixel column
-            do {
-                const float value = samples[index(i++)];
-                if (a3d::math::is_finite(value)) {
-                    low = a3d::math::min(low, value);
-                    high = a3d::math::max(high, value);
+            while (i < samples.size()) {
+                nextX = xAt(i);
+                if (nextX != x) {
+                    break;
                 }
-            } while (i < samples.size() && xAt(i) == x);
+                last = samples[index(i++)];
+                valid = a3d::math::is_finite(last);
+                if (valid) {
+                    low = a3d::math::min(low, last);
+                    high = a3d::math::max(high, last);
+                }
+            }
 
             if (low > high) {
                 previous.reset();
                 continue;
             }
 
-            const bool connected = previous && a3d::math::is_finite(first);
             if (connected) {
                 const ImVec2 point {x, yAt(first)};
                 if (config.stepped && previous->y != point.y) {
                     const ImVec2 corner {x, previous->y};
-                    line(*previous, corner);
-                    line(corner, point);
+                    trace.line(*previous, corner);
+                    trace.line(corner, point);
                 }
                 else {
-                    line(*previous, point);
+                    trace.line(*previous, point);
                 }
             }
+            else {
+                trace.flush();
+            }
 
-            const float last = samples[index(i - 1)];
             if (low < high) {
-                line({x, yAt(low)}, {x, yAt(high)});
+                // follow the sample order when the column joins the surrounding trace
+                if (first == high || last == low) {
+                    trace.line({x, yAt(high)}, {x, yAt(low)});
+                }
+                else {
+                    trace.line({x, yAt(low)}, {x, yAt(high)});
+                }
             }
-            else if (!connected && (i == samples.size() || !a3d::math::is_finite(last)
-                                    || !a3d::math::is_finite(samples[index(i)]))) {
+            else if (!connected
+                     && (i == samples.size() || !valid || !a3d::math::is_finite(samples[index(i)]))) {
                 // a lone sample has no segment on either side
-                line({x - thickness, yAt(low)}, {x + thickness, yAt(low)});
+                const float y = yAt(low);
+                trace.line({x - thickness, y}, {x + thickness, y});
             }
 
-            if (a3d::math::is_finite(last)) {
+            if (valid) {
                 previous = ImVec2 {x, yAt(last)};
             }
             else {
                 previous.reset();
             }
         }
+        trace.flush();
 
         // draw events over the trace, including events at missing samples
-        ImDrawList* drawList = ImGui::GetWindowDrawList();
         float lastMarkerX = -a3d::math::F32_MAX;
         for (size_t i = 0; i < config.markers.size(); ++i) {
             const float marker = config.markers[index(i)];
@@ -219,20 +310,6 @@ namespace {
                 }
             }
         }
-    }
-
-    void DrawShadowedLine(const ImVec2& start,
-                          const ImVec2& end,
-                          ImU32         color,
-                          float         thickness,
-                          float         shadowOffset) {
-
-        ImDrawList* drawList = ImGui::GetWindowDrawList();
-
-        drawList->AddLine(ImVec2(start.x + shadowOffset, start.y + shadowOffset),
-                          ImVec2(end.x + shadowOffset, end.y + shadowOffset), IM_COL32(0, 0, 0, 255),
-                          thickness);
-        drawList->AddLine(start, end, color, thickness);
     }
 
 } // namespace
