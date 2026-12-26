@@ -45,7 +45,7 @@ namespace {
 
     // [Private Constants]
 
-    constexpr float STATS_WIDTH {280.0f};
+    constexpr float STATS_WIDTH {225.0f};
     constexpr float STATS_INSET {12.0f};
     constexpr float STATS_TITLE_FONT_SIZE {21.0f};
     constexpr float STATS_BODY_FONT_SIZE {15.0f};

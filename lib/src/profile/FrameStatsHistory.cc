@@ -67,11 +67,9 @@ FrameStatsHistory::Averages FrameStatsHistory::averages(chrono::milliseconds win
     // a slow frame in progress must not age the last completed frame out of the window
     const auto end = _samples.back().completedAt;
 
-    unsigned            updates = 0;
-    unsigned            intervals = 0;
-    unsigned            frames = 0;
-    unsigned            gpuSamples = 0;
-    chrono::nanoseconds gpuTotal {};
+    unsigned updates = 0;
+    unsigned intervals = 0;
+    unsigned frames = 0;
 
     auto& app = result.application;
     for (auto it = _samples.rbegin(); it != _samples.rend(); ++it) {
@@ -115,11 +113,6 @@ FrameStatsHistory::Averages FrameStatsHistory::averages(chrono::milliseconds win
         result.submitTime += rendering.submitTime;
         result.panelTime += rendering.panelTime;
         result.presentTime += rendering.presentTime;
-
-        if (rendering.gpuDrawTime) {
-            gpuTotal += *rendering.gpuDrawTime;
-            ++gpuSamples;
-        }
     }
 
     if (intervals > 0) {
@@ -150,11 +143,40 @@ FrameStatsHistory::Averages FrameStatsHistory::averages(chrono::milliseconds win
         result.presentTime /= frames;
     }
 
-    if (gpuSamples > 0) {
-        result.gpuDrawTime = gpuTotal / gpuSamples;
+    result.gpuDrawTime = averageGpuDrawTime(window);
+    return result;
+}
+
+// [Private Member Functions]
+
+optional<chrono::nanoseconds> FrameStatsHistory::averageGpuDrawTime(chrono::milliseconds window) const {
+
+    // a query can arrive after its frame has left the CPU averaging window
+    optional<SteadyTimePoint> end;
+    chrono::nanoseconds       total {};
+    unsigned                  count = 0;
+
+    for (auto it = _samples.rbegin(); it != _samples.rend(); ++it) {
+        if (end && *end - it->completedAt >= window) {
+            break;
+        }
+
+        const auto& stats = it->stats;
+        if (!stats.frameIndex || !stats.rendering.gpuDrawTime) {
+            continue;
+        }
+
+        if (!end) {
+            end = it->completedAt;
+        }
+        total += *stats.rendering.gpuDrawTime;
+        ++count;
     }
 
-    return result;
+    if (!count) {
+        return nullopt;
+    }
+    return total / count;
 }
 
 } // namespace a3d

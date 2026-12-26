@@ -66,10 +66,15 @@ public:
 
     const std::deque<Sample>& samples() const;
 
-    // the window ends at the latest completed update
+    // the CPU window ends at the latest completed update
+    // the GPU window ends at the latest frame with a query result
     Averages                  averages(std::chrono::milliseconds window) const;
 
 private:
+    // [Private Member Functions]
+
+    std::optional<std::chrono::nanoseconds> averageGpuDrawTime(std::chrono::milliseconds window) const;
+
     // [Private Member Variables]
 
     std::chrono::milliseconds _historyTime;
