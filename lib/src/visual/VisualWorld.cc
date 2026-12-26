@@ -590,7 +590,7 @@ bool VisualWorld::draw(const Scene&             scene,
         renderer->beginFrame(scene, *_renderContext, debugOptions, stats, profiler, statsHistory);
 
         if (auto didBeginFrame = didBeginFrameCallback()) {
-             prof::profile(profiler, Profiler::Tag::FrameDidBegin, [&] {
+            prof::profile(profiler, Profiler::Tag::FrameDidBegin, [&] {
                 didBeginFrame(*this, info);
             });
         }
@@ -615,6 +615,7 @@ bool VisualWorld::draw(const Scene&             scene,
         if (povValid) {
 
             Renderer::FrameParams params {*_renderContext, profiler, stats.rendering};
+            params.frameIndex = stats.frameIndex;
 
             // release the gathered item list before resolving the assembly
             const auto prepareAssembly = [&] {
@@ -644,7 +645,7 @@ bool VisualWorld::draw(const Scene&             scene,
             _meshOwners.clear();
             stats.scene.collect(scene);
             prof::profile(profiler, Profiler::Tag::RenderSubmit, [&] {
-                renderer->clear(Renderer::ClearCommand {}, *_renderContext);
+                renderer->clear({.releaseExpiredResources = true}, *_renderContext);
             });
         }
 

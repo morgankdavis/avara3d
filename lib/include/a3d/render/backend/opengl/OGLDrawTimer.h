@@ -44,6 +44,7 @@ public:
     // [Internal Member Functions]
 
     bool                  initialize();
+    void                  discardPending();
     std::optional<Result> poll();
     void                  begin(std::uint64_t frameIndex);
     void                  end();

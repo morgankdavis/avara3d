@@ -19,7 +19,6 @@ struct ImFont;
 namespace a3d {
 
 class ImguiContext;
-class RenderContext;
 
 class StatsPanel {
 
@@ -73,9 +72,7 @@ public:
 
     void initialize(ImguiContext& context);
 
-    void draw(const RenderContext&     context,
-              const Scene&             scene,
-              FrameStats&              stats,
+    void draw(const FrameStats&        stats,
               const FrameStatsHistory& statsHistory,
               Scene::DebugOptions      debugOptions,
               bool                     gpuTimingAvailable);

@@ -8,6 +8,8 @@
 
 #include "a3d/ui/Panel.h"
 
+#include "PanelDrawing.h"
+
 #include <cstdio>
 #include <functional>
 #include <limits>
@@ -23,13 +25,17 @@
 using namespace std;
 
 namespace a3d::ui {
+
+using panel::DrawLabelValue;
+using panel::SnapPixel;
+using panel::VALUE_GAP;
+
 namespace {
 
     // [Private Constants]
 
     constexpr float PANEL_FONT_SIZE {15.0f};
     constexpr float SHADOW_OFFSET {1.0f};
-    constexpr float VALUE_GAP {12.0f};
     constexpr float TOGGLE_BOX_SIZE {16.0f};
     constexpr float TOGGLE_LABEL_GAP {8.0f};
     constexpr float SLIDER_MIN_WIDTH {48.0f};
@@ -40,36 +46,15 @@ namespace {
     constexpr ImVec4 CONTROL_BACKGROUND_COLOR {0.03f, 0.03f, 0.03f, 0.34f};
     constexpr ImVec4 SLIDER_GRAB_COLOR {0.65f, 0.65f, 0.65f, 0.9f};
 
-    constexpr int PANEL_STYLE_VAR_COUNT {11};
-    constexpr int PANEL_STYLE_COLOR_COUNT {10};
-
     // [Private Non-Member Prototypes]
 
-    float SnapPixel(float value);
-    void DrawLabelValue(const ImVec2&    origin,
-                        const ImVec2&    limit,
-                        std::string_view label,
-                        std::string_view value,
-                        float            gap,
-                        float            shadowOffset);
-    void DrawPlotSamples(std::span<const float>   samples,
-                         const Panel::PlotConfig& config,
-                         const ImVec2&            origin,
-                         const ImVec2&            limit,
-                         float                    thickness,
-                         float                    shadowOffset);
+    bool RowVisible(float top, float height, float shadowOffset);
     void DrawSectionArrow(const ImVec2& center, float radius, bool expanded, float shadowOffset);
     void DrawShadowedText(const ImVec2&    position,
                           std::string_view text,
                           float            shadowOffset,
                           float            wrapWidth = 0.0f,
                           const ImVec4*    clip = nullptr);
-
-    void DrawShadowedLine(const ImVec2& start,
-                          const ImVec2& end,
-                          ImU32         color,
-                          float         thickness,
-                          float         shadowOffset);
 
 } // namespace
 
@@ -150,33 +135,8 @@ Panel::Panel(string_view id, const Options& options):
 
     ImGui::PushFont(panelFont, scaled(PANEL_FONT_SIZE));
 
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.0f);
-
-    // ImGui truncates cursor positions toward zero. Keep vertical advances integral
-    // so rows above the viewport take up exactly the same space when scrolled.
-    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(scaled(6.0f), SnapPixel(scaled(2.0f))));
-    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(scaled(8.0f), SnapPixel(scaled(1.0f))));
-    ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, scaled(1.0f));
-    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, scaled(2.0f));
-
     const float scrollbarWidth = a3d::math::max(1.0f, SnapPixel(scaled(SCROLLBAR_WIDTH)));
-    ImGui::PushStyleVar(ImGuiStyleVar_ScrollbarSize, scrollbarWidth);
-    ImGui::PushStyleVar(ImGuiStyleVar_ScrollbarPadding, SnapPixel(scaled(1.0f)));
-    ImGui::PushStyleVar(ImGuiStyleVar_ScrollbarRounding, scaled(2.0f));
-    ImGui::PushStyleVar(ImGuiStyleVar_GrabMinSize, scaled(16.0f));
-
-    ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 1.0f, 1.0f, 1.0f));
-    ImGui::PushStyleColor(ImGuiCol_Button, CONTROL_BACKGROUND_COLOR);
-    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.16f, 0.16f, 0.16f, 0.44f));
-    ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.28f, 0.28f, 0.28f, 0.48f));
-    ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(1.0f, 1.0f, 1.0f, 0.70f));
-    ImGui::PushStyleColor(ImGuiCol_BorderShadow, ImVec4(0.0f, 0.0f, 0.0f, 0.0f));
-    ImGui::PushStyleColor(ImGuiCol_ScrollbarBg, CONTROL_BACKGROUND_COLOR);
-    ImGui::PushStyleColor(ImGuiCol_ScrollbarGrab, SLIDER_GRAB_COLOR);
-    ImGui::PushStyleColor(ImGuiCol_ScrollbarGrabHovered, ImVec4(0.85f, 0.85f, 0.85f, 1.0f));
-    ImGui::PushStyleColor(ImGuiCol_ScrollbarGrabActive, ImVec4(1.0f, 1.0f, 1.0f, 1.0f));
+    pushStyle(scrollbarWidth);
 
     const bool right = options.anchor == Anchor::TopRight || options.anchor == Anchor::BottomRight;
     const bool bottom = options.anchor == Anchor::BottomLeft || options.anchor == Anchor::BottomRight;
@@ -257,8 +217,8 @@ Panel::~Panel() {
         ImGui::PopStyleVar();
     }
 
-    ImGui::PopStyleColor(PANEL_STYLE_COLOR_COUNT);
-    ImGui::PopStyleVar(PANEL_STYLE_VAR_COUNT);
+    ImGui::PopStyleColor(_styleColorCount);
+    ImGui::PopStyleVar(_styleVarCount);
     ImGui::PopFont();
 }
 
@@ -297,93 +257,20 @@ void Panel::text(string_view text, Padding padding) {
     const float height = padding.top + textHeight + padding.bottom;
 
     ImGui::Dummy(ImVec2(width, height));
-    DrawShadowedText(ImVec2(SnapPixel(contentPosition.x), SnapPixel(contentPosition.y)), text,
-                     _shadowOffset, contentWidth);
+    if (RowVisible(contentPosition.y, textHeight, _shadowOffset)) {
+        DrawShadowedText(ImVec2(SnapPixel(contentPosition.x), SnapPixel(contentPosition.y)), text,
+                         _shadowOffset, contentWidth);
+    }
 
     endItem();
 }
 
 void Panel::value(string_view label, string_view value, Padding padding) {
-
-    const float width = beginItem(padding);
-
-    if (!_visible) {
-        endItem();
-        return;
-    }
-
-    const ImVec2 position = ImGui::GetCursorScreenPos();
-    const float  height = ImGui::GetTextLineHeight();
-    ImGui::Dummy(ImVec2(width, padding.top + height + padding.bottom));
-
-    if (ImGui::IsItemVisible()) {
-        // Descenders and their shadows can extend below the font's nominal height.
-        const ImVec2 origin {position.x + padding.left, position.y + padding.top};
-        const float  bottom = origin.y + height + ImGui::GetStyle().ItemSpacing.y + _shadowOffset;
-        const ImVec2 limit {position.x + width - padding.right, bottom};
-        DrawLabelValue(origin, limit, label, value, scaled(VALUE_GAP), _shadowOffset);
-    }
-
-    endItem();
+    drawValue(label, value, padding, false);
 }
 
-void Panel::plot(span<const float> samples, PlotConfig config, Padding padding) {
-
-    const float height = scaled(config.height);
-    if (!a3d::math::is_finite(height) || height <= 0.0f) {
-        throw invalid_argument("Panel plot height must be finite and greater than zero.");
-    }
-    if ((config.minimum && !a3d::math::is_finite(*config.minimum))
-        || (config.maximum && !a3d::math::is_finite(*config.maximum))
-        || (config.minimum && config.maximum && *config.minimum >= *config.maximum)) {
-        throw invalid_argument("Panel plot bounds must be finite and increasing.");
-    }
-    if (!config.markers.empty() && config.markers.size() != samples.size()) {
-        throw invalid_argument("Panel plot markers must match the sample count.");
-    }
-
-    const float width = beginItem(padding);
-    if (!_visible) {
-        endItem();
-        return;
-    }
-
-    const ImVec2 position = ImGui::GetCursorScreenPos();
-    const bool hasCaption = !config.label.empty() || !config.value.empty();
-    const float captionHeight = hasCaption ? SnapPixel(ImGui::GetTextLineHeight() + scaled(3.0f)) : 0.0f;
-    const float plotHeight = a3d::math::max(1.0f, SnapPixel(height));
-    ImGui::Dummy(ImVec2(width, padding.top + captionHeight + plotHeight + padding.bottom));
-    if (!ImGui::IsItemVisible()) {
-        endItem();
-        return;
-    }
-
-    const float textY = position.y + padding.top;
-    const ImVec2 origin {position.x + padding.left, textY + captionHeight};
-    const ImVec2 limit {position.x + width - padding.right, origin.y + plotHeight};
-    if (limit.x <= origin.x) {
-        endItem();
-        return;
-    }
-
-    if (hasCaption) {
-        DrawLabelValue({origin.x, textY}, {limit.x, origin.y}, config.label, config.value, scaled(VALUE_GAP),
-                       _shadowOffset);
-    }
-
-    // match the stats panel's transparent frame and trace insets
-    ImDrawList* drawList = ImGui::GetWindowDrawList();
-    drawList->AddRect(origin, limit, IM_COL32(255, 255, 255, 128), 0.0f, 0, scaled(0.5f));
-    const ImVec2 inset {scaled(4.0f), scaled(3.0f)};
-    const ImVec2 first {origin.x + inset.x, origin.y + inset.y};
-    const ImVec2 last {limit.x - inset.x, limit.y - inset.y};
-    if (!samples.empty() && first.x < last.x && first.y < last.y) {
-        drawList->PushClipRect(origin, limit, true);
-        DrawPlotSamples(samples, config, first, last, scaled(1.0f), _shadowOffset);
-        drawList->PopClipRect();
-    }
-
-    endItem();
+void Panel::wrappedValue(string_view label, string_view value, Padding padding) {
+    drawValue(label, value, padding, true);
 }
 
 void Panel::spacer(float height) {
@@ -508,8 +395,14 @@ bool Panel::toggle(string_view label, bool& value, Padding padding) {
     const bool active = ImGui::IsItemActive();
     ImGui::PopID();
 
+    ImGui::EndGroup();
+
     if (pressed) {
         value = !value;
+    }
+    if (!RowVisible(contentPosition.y, contentHeight, _shadowOffset)) {
+        endItem();
+        return pressed;
     }
 
     ImDrawList* drawList = ImGui::GetWindowDrawList();
@@ -578,8 +471,6 @@ bool Panel::toggle(string_view label, bool& value, Padding padding) {
         drawList->AddLine(p2, p3, IM_COL32(255, 255, 255, 255), scaled(2.0f));
     }
 
-    ImGui::EndGroup();
-
     endItem();
 
     return pressed;
@@ -597,6 +488,45 @@ float Panel::scaled(float units) const {
 
 float Panel::availableWidth() const {
     return a3d::math::max(1.0f, ImGui::GetContentRegionAvail().x - _scrollbarGap);
+}
+
+void Panel::pushStyle(float scrollbarWidth) {
+
+    const auto pushVar = [this](ImGuiStyleVar key, auto value) {
+        ImGui::PushStyleVar(key, value);
+        ++_styleVarCount;
+    };
+    const auto pushColor = [this](ImGuiCol key, const ImVec4& value) {
+        ImGui::PushStyleColor(key, value);
+        ++_styleColorCount;
+    };
+
+    pushVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
+    pushVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
+    pushVar(ImGuiStyleVar_WindowRounding, 0.0f);
+
+    // ImGui truncates cursor positions toward zero. keep vertical advances integral
+    // so rows above the viewport take up the same space when scrolled
+    pushVar(ImGuiStyleVar_ItemSpacing, ImVec2(scaled(6.0f), SnapPixel(scaled(2.0f))));
+    pushVar(ImGuiStyleVar_FramePadding, ImVec2(scaled(8.0f), SnapPixel(scaled(1.0f))));
+    pushVar(ImGuiStyleVar_FrameBorderSize, scaled(1.0f));
+    pushVar(ImGuiStyleVar_FrameRounding, scaled(2.0f));
+
+    pushVar(ImGuiStyleVar_ScrollbarSize, scrollbarWidth);
+    pushVar(ImGuiStyleVar_ScrollbarPadding, SnapPixel(scaled(1.0f)));
+    pushVar(ImGuiStyleVar_ScrollbarRounding, scaled(2.0f));
+    pushVar(ImGuiStyleVar_GrabMinSize, scaled(16.0f));
+
+    pushColor(ImGuiCol_Text, ImVec4(1.0f, 1.0f, 1.0f, 1.0f));
+    pushColor(ImGuiCol_Button, CONTROL_BACKGROUND_COLOR);
+    pushColor(ImGuiCol_ButtonHovered, ImVec4(0.16f, 0.16f, 0.16f, 0.44f));
+    pushColor(ImGuiCol_ButtonActive, ImVec4(0.28f, 0.28f, 0.28f, 0.48f));
+    pushColor(ImGuiCol_Border, ImVec4(1.0f, 1.0f, 1.0f, 0.70f));
+    pushColor(ImGuiCol_BorderShadow, ImVec4(0.0f, 0.0f, 0.0f, 0.0f));
+    pushColor(ImGuiCol_ScrollbarBg, CONTROL_BACKGROUND_COLOR);
+    pushColor(ImGuiCol_ScrollbarGrab, SLIDER_GRAB_COLOR);
+    pushColor(ImGuiCol_ScrollbarGrabHovered, ImVec4(0.85f, 0.85f, 0.85f, 1.0f));
+    pushColor(ImGuiCol_ScrollbarGrabActive, ImVec4(1.0f, 1.0f, 1.0f, 1.0f));
 }
 
 void Panel::popIndent() {
@@ -667,6 +597,55 @@ void Panel::endItem() {
     _segmentedRow = false;
 }
 
+void Panel::drawValue(string_view label, string_view value, Padding padding, bool wrap) {
+
+    const float width = beginItem(padding);
+
+    if (!_visible) {
+        endItem();
+        return;
+    }
+
+    const ImVec2 position = ImGui::GetCursorScreenPos();
+    const float  gap = scaled(VALUE_GAP);
+    if (wrap) {
+        const float available = a3d::math::max(1.0f, width - padding.left - padding.right);
+        const auto size = [](string_view text, float wrapWidth = 0.0f) {
+            return text.empty() ? ImVec2 {}
+                                : ImGui::CalcTextSize(text.data(), text.data() + text.size(), false, wrapWidth);
+        };
+        const float indent = label.empty() || value.empty() ? 0.0f : a3d::math::min(gap, available - 1.0f);
+        if (size(label).x + indent + size(value).x > available) {
+            const float labelHeight = size(label, available).y;
+            const float valueWidth = available - indent;
+            const float spacing = label.empty() || value.empty() ? 0.0f : ImGui::GetStyle().ItemSpacing.y;
+            const float height = labelHeight + spacing + size(value, valueWidth).y;
+            ImGui::Dummy({width, padding.top + height + padding.bottom});
+            const ImVec2 origin {position.x + padding.left, position.y + padding.top};
+            if (RowVisible(origin.y, height, _shadowOffset)) {
+                DrawShadowedText(origin, label, _shadowOffset, available);
+                const ImVec2 below {origin.x + indent, origin.y + labelHeight + spacing};
+                DrawShadowedText(below, value, _shadowOffset, valueWidth);
+            }
+            endItem();
+            return;
+        }
+    }
+
+    const float height = ImGui::GetTextLineHeight();
+    ImGui::Dummy(ImVec2(width, padding.top + height + padding.bottom));
+
+    if (ImGui::IsItemVisible()) {
+        // descenders and their shadows can extend below the font's nominal height
+        const ImVec2 origin {position.x + padding.left, position.y + padding.top};
+        const float  bottom = origin.y + height + ImGui::GetStyle().ItemSpacing.y + _shadowOffset;
+        const ImVec2 limit {position.x + width - padding.right, bottom};
+        DrawLabelValue(origin, limit, label, value, gap, _shadowOffset);
+    }
+
+    endItem();
+}
+
 bool Panel::drawSection(string_view   text,
                         string_view   summary,
                         bool*         expanded,
@@ -700,23 +679,36 @@ bool Panel::drawSection(string_view   text,
     const float  height = padding.top + textHeight + padding.bottom;
     const ImVec2 limit {origin.x + contentWidth, origin.y + textHeight};
 
-    ImDrawList* drawList = ImGui::GetWindowDrawList();
-    float       labelX = origin.x;
-
+    bool hovered = false;
+    bool active = false;
     if (expanded) {
         ImGui::BeginGroup();
         ImGui::Dummy(ImVec2(width, height));
         ImGui::SetCursorScreenPos(origin);
         ImGui::PushID(text.data(), text.data() + text.size());
         const bool pressed = ImGui::InvisibleButton("##section", ImVec2(contentWidth, textHeight));
-        const bool hovered = ImGui::IsItemHovered();
-        const bool active = ImGui::IsItemActive();
+        hovered = ImGui::IsItemHovered();
+        active = ImGui::IsItemActive();
         ImGui::PopID();
         ImGui::EndGroup();
 
         if (pressed) {
             *expanded = !*expanded;
         }
+    }
+    else {
+        ImGui::Dummy(ImVec2(width, height));
+    }
+
+    if (!RowVisible(origin.y, textHeight, _shadowOffset)) {
+        endItem();
+        return !expanded || *expanded;
+    }
+
+    ImDrawList* drawList = ImGui::GetWindowDrawList();
+    float       labelX = origin.x;
+
+    if (expanded) {
         if (hovered || active) {
             const ImU32 fill = active ? IM_COL32(48, 48, 48, 224) : IM_COL32(24, 24, 24, 176);
             drawList->AddRectFilled(origin, limit, fill, scaled(2.0f));
@@ -725,9 +717,6 @@ bool Panel::drawSection(string_view   text,
         const ImVec2 center {origin.x + scaled(4.0f), origin.y + textHeight * 0.5f};
         DrawSectionArrow(center, scaled(4.0f), *expanded, _shadowOffset);
         labelX += scaled(12.0f);
-    }
-    else {
-        ImGui::Dummy(ImVec2(width, height));
     }
 
     const float textY = SnapPixel(origin.y + (textHeight - textSize.y) * 0.5f);
@@ -797,14 +786,15 @@ bool Panel::drawButton(string_view label, bool selected, Padding padding, bool s
     ImGui::SetCursorScreenPos(contentPosition);
 
     ImDrawList* drawList = ImGui::GetWindowDrawList();
+    const bool visible = RowVisible(contentPosition.y, contentHeight, _shadowOffset);
 
-    if (!segmented) {
+    if (visible && !segmented) {
         drawList->AddRect(ImVec2(contentPosition.x + _shadowOffset, contentPosition.y + _shadowOffset),
                           ImVec2(contentPosition.x + contentWidth + _shadowOffset,
                                  contentPosition.y + contentHeight + _shadowOffset),
                           IM_COL32(0, 0, 0, 255), rounding, 0, borderSize);
     }
-    else if (segmentIndex == 0) {
+    else if (visible && segmentIndex == 0) {
         const float  groupWidth = contentWidth + static_cast<float>(_rowItemCount - 1) * _rowItemWidth;
         const ImVec2 groupMaximum {
             contentPosition.x + groupWidth,
@@ -835,10 +825,12 @@ bool Panel::drawButton(string_view label, bool selected, Padding padding, bool s
     else {
         ImGui::PushID(buttonLabel.c_str());
         pressed = ImGui::InvisibleButton("##segment", ImVec2(contentWidth, contentHeight));
+        ImGui::PopID();
+    }
+
+    if (segmented && visible) {
         const bool hovered = ImGui::IsItemHovered();
         const bool active = ImGui::IsItemActive();
-        ImGui::PopID();
-
         const ImVec2 segmentMaximum {
             contentPosition.x + contentWidth,
             contentPosition.y + contentHeight,
@@ -953,7 +945,8 @@ bool Panel::drawSlider(string_view label,
     ImGui::BeginGroup();
     ImGui::Dummy(ImVec2(width, height));
 
-    if (sliderX - gap > contentPosition.x) {
+    const bool visible = RowVisible(contentPosition.y, contentHeight, _shadowOffset);
+    if (visible && sliderX - gap > contentPosition.x) {
         const float  labelY = SnapPixel(contentPosition.y + (contentHeight - labelSize.y) * 0.5f);
         const ImVec4 clip {contentPosition.x, contentPosition.y, sliderX - gap + _shadowOffset,
                            contentPosition.y + contentHeight + ImGui::GetStyle().ItemSpacing.y};
@@ -979,50 +972,52 @@ bool Panel::drawSlider(string_view label,
     const bool changed = ImGui::SliderScalar("##slider", type, &value, &minimum, &maximum,
                                              formatText.c_str(), ImGuiSliderFlags_AlwaysClamp);
 
-    const ImVec2 sliderMin = ImGui::GetItemRectMin();
-    const ImVec2 sliderMax = ImGui::GetItemRectMax();
+    if (visible) {
+        const ImVec2 sliderMin = ImGui::GetItemRectMin();
+        const ImVec2 sliderMax = ImGui::GetItemRectMax();
 
-    char valueBuffer[64];
-    std::snprintf(valueBuffer, sizeof(valueBuffer), formatText.c_str(), value);
+        char valueBuffer[64];
+        std::snprintf(valueBuffer, sizeof(valueBuffer), formatText.c_str(), value);
 
-    const ImVec2 valueSize = ImGui::CalcTextSize(valueBuffer);
+        const ImVec2 valueSize = ImGui::CalcTextSize(valueBuffer);
 
-    const ImVec2 valuePosition {
-        SnapPixel(sliderMin.x + ((sliderMax.x - sliderMin.x) - valueSize.x) * 0.5f),
-        SnapPixel(sliderMin.y + ((sliderMax.y - sliderMin.y) - valueSize.y) * 0.5f),
-    };
+        const ImVec2 valuePosition {
+            SnapPixel(sliderMin.x + ((sliderMax.x - sliderMin.x) - valueSize.x) * 0.5f),
+            SnapPixel(sliderMin.y + ((sliderMax.y - sliderMin.y) - valueSize.y) * 0.5f),
+        };
 
-    const ImVec4 clip {sliderMin.x, sliderMin.y, sliderMax.x, sliderMax.y + ImGui::GetStyle().ItemSpacing.y};
-    DrawShadowedText(valuePosition, valueBuffer, _shadowOffset, 0.0f, &clip);
+        const ImVec4 clip {sliderMin.x, sliderMin.y, sliderMax.x, sliderMax.y + ImGui::GetStyle().ItemSpacing.y};
+        DrawShadowedText(valuePosition, valueBuffer, _shadowOffset, 0.0f, &clip);
 
 #ifdef INVERT_SLIDER_TEXT
-    ImDrawList*     drawList = ImGui::GetWindowDrawList();
-    constexpr float GRAB_PADDING = 2.0f;
-    const float     sliderSize = (sliderMax.x - sliderMin.x) - GRAB_PADDING * 2.0f;
-    const float     grabSize = a3d::math::min(ImGui::GetStyle().GrabMinSize, sliderSize);
-    const float     usableMin = sliderMin.x + GRAB_PADDING + grabSize * 0.5f;
-    const float     usableMax = sliderMax.x - GRAB_PADDING - grabSize * 0.5f;
-    const double    range = static_cast<double>(maximum) - minimum;
-    const double    fraction = (static_cast<double>(value) - minimum) / range;
-    const float     t = a3d::math::clamp_01(static_cast<float>(fraction));
-    const float     grabPosition = usableMin + (usableMax - usableMin) * t;
+        ImDrawList*     drawList = ImGui::GetWindowDrawList();
+        constexpr float GRAB_PADDING = 2.0f;
+        const float     sliderSize = (sliderMax.x - sliderMin.x) - GRAB_PADDING * 2.0f;
+        const float     grabSize = a3d::math::min(ImGui::GetStyle().GrabMinSize, sliderSize);
+        const float     usableMin = sliderMin.x + GRAB_PADDING + grabSize * 0.5f;
+        const float     usableMax = sliderMax.x - GRAB_PADDING - grabSize * 0.5f;
+        const double    range = static_cast<double>(maximum) - minimum;
+        const double    fraction = (static_cast<double>(value) - minimum) / range;
+        const float     t = a3d::math::clamp_01(static_cast<float>(fraction));
+        const float     grabPosition = usableMin + (usableMax - usableMin) * t;
 
-    const ImVec2 grabMin {
-        grabPosition - grabSize * 0.5f,
-        sliderMin.y + GRAB_PADDING,
-    };
+        const ImVec2 grabMin {
+            grabPosition - grabSize * 0.5f,
+            sliderMin.y + GRAB_PADDING,
+        };
 
-    const ImVec2 grabMax {
-        grabPosition + grabSize * 0.5f,
-        sliderMax.y - GRAB_PADDING,
-    };
+        const ImVec2 grabMax {
+            grabPosition + grabSize * 0.5f,
+            sliderMax.y - GRAB_PADDING,
+        };
 
-    drawList->PushClipRect(grabMin, grabMax, true);
+        drawList->PushClipRect(grabMin, grabMax, true);
 
-    drawList->AddText(valuePosition, IM_COL32(0, 0, 0, 255), valueBuffer);
+        drawList->AddText(valuePosition, IM_COL32(0, 0, 0, 255), valueBuffer);
 
-    drawList->PopClipRect();
+        drawList->PopClipRect();
 #endif
+    }
 
     ImGui::PopStyleColor(6);
     ImGui::PopStyleVar();
@@ -1039,152 +1034,13 @@ namespace {
 
     // [Private Non-Member Functions]
 
-    float SnapPixel(float value) {
-
-        return a3d::math::floor(value + 0.5f);
-    }
-
-    void DrawLabelValue(const ImVec2& origin,
-                        const ImVec2& limit,
-                        string_view   label,
-                        string_view   value,
-                        float         gap,
-                        float         shadowOffset) {
-
-        if (limit.x <= origin.x) {
-            return;
-        }
-
-        // Give the value priority in narrow rows. Clip both strings to this item.
-        float valueX = limit.x;
-        if (!value.empty()) {
-            const float width = ImGui::CalcTextSize(value.data(), value.data() + value.size()).x;
-            valueX = SnapPixel(limit.x - width);
-        }
-
-        const float labelRight = value.empty() ? limit.x : valueX - gap;
-        if (!label.empty() && labelRight > origin.x) {
-            const ImVec4 clip {origin.x, origin.y, labelRight, limit.y};
-            DrawShadowedText({SnapPixel(origin.x), origin.y}, label, shadowOffset, 0.0f, &clip);
-        }
-        if (!value.empty()) {
-            const ImVec4 clip {origin.x, origin.y, limit.x, limit.y};
-            DrawShadowedText({valueX, origin.y}, value, shadowOffset, 0.0f, &clip);
-        }
-    }
-
-    void DrawPlotSamples(span<const float>        samples,
-                         const Panel::PlotConfig& config,
-                         const ImVec2&            origin,
-                         const ImVec2&            limit,
-                         float                    thickness,
-                         float                    shadowOffset) {
-
-        float minimum = a3d::math::F32_MAX;
-        float maximum = -a3d::math::F32_MAX;
-        if (!config.minimum || !config.maximum) {
-            for (const float value : samples) {
-                if (a3d::math::is_finite(value)) {
-                    minimum = a3d::math::min(minimum, value);
-                    maximum = a3d::math::max(maximum, value);
-                }
-            }
-        }
-        minimum = config.minimum.value_or(minimum);
-        maximum = config.maximum.value_or(maximum);
-
-        const size_t offset = config.offset % samples.size();
-        const float intervals = static_cast<float>(samples.size() - 1);
-        const auto index = [&](size_t i) { return (offset + i) % samples.size(); };
-        const auto xAt = [&](size_t i) {
-            const float t = samples.size() == 1 ? 0.5f : static_cast<float>(i) / intervals;
-            return SnapPixel(origin.x + t * (limit.x - origin.x));
-        };
-
-        // Subtract in double so even opposite finite float extremes have a finite range.
-        const double range = static_cast<double>(maximum) - minimum;
-        const auto yAt = [&](float value) {
-            if (range <= 0.0) {
-                if (config.minimum) {
-                    return limit.y;
-                }
-                if (config.maximum) {
-                    return origin.y;
-                }
-                return (origin.y + limit.y) * 0.5f;
-            }
-            const double t = (static_cast<double>(value) - minimum) / range;
-            return limit.y - static_cast<float>(a3d::math::clamp(t, 0.0, 1.0)) * (limit.y - origin.y);
-        };
-        const auto line = [&](ImVec2 a, ImVec2 b) {
-            DrawShadowedLine(a, b, IM_COL32(255, 255, 255, 255), thickness, shadowOffset);
-        };
-
-        optional<ImVec2> previous;
-        for (size_t i = 0; i < samples.size();) {
-            const float x = xAt(i);
-            const float first = samples[index(i)];
-            float low = a3d::math::F32_MAX;
-            float high = -a3d::math::F32_MAX;
-
-            // Preserve narrow spikes when several samples occupy one pixel column.
-            do {
-                const float value = samples[index(i++)];
-                if (a3d::math::is_finite(value)) {
-                    low = a3d::math::min(low, value);
-                    high = a3d::math::max(high, value);
-                }
-            } while (i < samples.size() && xAt(i) == x);
-
-            if (low > high) {
-                previous.reset();
-                continue;
-            }
-
-            const bool connected = previous && a3d::math::is_finite(first);
-            if (connected) {
-                const ImVec2 point {x, yAt(first)};
-                if (config.stepped && previous->y != point.y) {
-                    const ImVec2 corner {x, previous->y};
-                    line(*previous, corner);
-                    line(corner, point);
-                }
-                else {
-                    line(*previous, point);
-                }
-            }
-
-            const float last = samples[index(i - 1)];
-            if (low < high) {
-                line({x, yAt(low)}, {x, yAt(high)});
-            }
-            else if (!connected && (i == samples.size() || !a3d::math::is_finite(last)
-                                    || !a3d::math::is_finite(samples[index(i)]))) {
-                // A lone sample has no segment on either side.
-                line({x - thickness, yAt(low)}, {x + thickness, yAt(low)});
-            }
-
-            if (a3d::math::is_finite(last)) {
-                previous = ImVec2 {x, yAt(last)};
-            }
-            else {
-                previous.reset();
-            }
-        }
-
-        // Draw events over the trace, including events at missing samples.
-        ImDrawList* drawList = ImGui::GetWindowDrawList();
-        float lastMarkerX = -a3d::math::F32_MAX;
-        for (size_t i = 0; i < config.markers.size(); ++i) {
-            const float marker = config.markers[index(i)];
-            if (a3d::math::is_finite(marker) && marker > 0.0f) {
-                const float x = xAt(i);
-                if (x != lastMarkerX) {
-                    drawList->AddLine({x, origin.y}, {x, limit.y}, IM_COL32(255, 0, 0, 192), thickness);
-                    lastMarkerX = x;
-                }
-            }
-        }
+    bool RowVisible(float top, float height, float shadowOffset) {
+        // a segment can draw an outline across the entire row
+        // allow for borders, antialiasing and shadows at the scroll edges
+        const float left = ImGui::GetWindowPos().x;
+        const float edge = ImGui::GetStyle().FrameBorderSize + 1.0f;
+        return ImGui::IsRectVisible({left, top - edge},
+                                    {left + ImGui::GetWindowWidth(), top + height + edge + shadowOffset});
     }
 
     void DrawSectionArrow(const ImVec2& center, float radius, bool expanded, float shadowOffset) {
@@ -1232,19 +1088,38 @@ namespace {
                           wrapWidth, clip);
     }
 
-    void DrawShadowedLine(const ImVec2& start,
-                          const ImVec2& end,
-                          ImU32         color,
-                          float         thickness,
-                          float         shadowOffset) {
+} // namespace
 
-        ImDrawList* drawList = ImGui::GetWindowDrawList();
+namespace panel {
 
-        drawList->AddLine(ImVec2(start.x + shadowOffset, start.y + shadowOffset),
-                          ImVec2(end.x + shadowOffset, end.y + shadowOffset), IM_COL32(0, 0, 0, 255),
-                          thickness);
-        drawList->AddLine(start, end, color, thickness);
+    void DrawLabelValue(const ImVec2& origin,
+                        const ImVec2& limit,
+                        string_view   label,
+                        string_view   value,
+                        float         gap,
+                        float         shadowOffset) {
+
+        if (limit.x <= origin.x) {
+            return;
+        }
+
+        // give the value priority in narrow rows. clip both strings to this item
+        float valueX = limit.x;
+        if (!value.empty()) {
+            const float width = ImGui::CalcTextSize(value.data(), value.data() + value.size()).x;
+            valueX = SnapPixel(limit.x - width);
+        }
+
+        const float labelRight = value.empty() ? limit.x : valueX - gap;
+        if (!label.empty() && labelRight > origin.x) {
+            const ImVec4 clip {origin.x, origin.y, labelRight, limit.y};
+            DrawShadowedText({SnapPixel(origin.x), origin.y}, label, shadowOffset, 0.0f, &clip);
+        }
+        if (!value.empty()) {
+            const ImVec4 clip {origin.x, origin.y, limit.x, limit.y};
+            DrawShadowedText({valueX, origin.y}, value, shadowOffset, 0.0f, &clip);
+        }
     }
 
-} // namespace
+} // namespace panel
 } // namespace a3d::ui

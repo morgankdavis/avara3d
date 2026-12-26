@@ -57,6 +57,9 @@ public:
         // clear operations may respect the current scissor and write masks.
         // override them when necessary to ensure the requested buffers are cleared.
         bool                   forceWriteMasks = true;
+
+        // clear-only frames bypass the resource sweep in resolve
+        bool                   releaseExpiredResources = false;
     };
 
     struct FrameParams {
@@ -66,6 +69,7 @@ public:
         math::mat4           view     = math::mat4(1.0f);
         math::mat4           proj     = math::mat4(1.0f);
         float                contrast = 0.0f;
+        std::optional<std::uint64_t> frameIndex {};
     };
 
     // [Internal Lifecycle Functions]

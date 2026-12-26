@@ -1,0 +1,239 @@
+//
+//  PanelPlot.cc
+//  avara3d
+//
+//  Copyright © 2026 Morgan K Davis. All rights reserved.
+//
+
+#include "a3d/ui/Panel.h"
+
+#include "PanelDrawing.h"
+
+#include <optional>
+#include <stdexcept>
+
+#include <imgui/imgui.h>
+
+#include "a3d/Math.h"
+
+using namespace std;
+
+namespace a3d::ui {
+
+using panel::DrawLabelValue;
+using panel::SnapPixel;
+using panel::VALUE_GAP;
+
+namespace {
+
+    // [Private Non-Member Prototypes]
+
+    void DrawPlotSamples(std::span<const float>   samples,
+                         const Panel::PlotConfig& config,
+                         const ImVec2&            origin,
+                         const ImVec2&            limit,
+                         float                    thickness,
+                         float                    shadowOffset);
+    void DrawShadowedLine(const ImVec2& start,
+                          const ImVec2& end,
+                          ImU32         color,
+                          float         thickness,
+                          float         shadowOffset);
+
+} // namespace
+
+// [Public Member Functions]
+
+void Panel::plot(span<const float> samples, PlotConfig config, Padding padding) {
+
+    const float height = scaled(config.height);
+    if (!a3d::math::is_finite(height) || height <= 0.0f) {
+        throw invalid_argument("Panel plot height must be finite and greater than zero.");
+    }
+    if ((config.minimum && !a3d::math::is_finite(*config.minimum))
+        || (config.maximum && !a3d::math::is_finite(*config.maximum))
+        || (config.minimum && config.maximum && *config.minimum >= *config.maximum)) {
+        throw invalid_argument("Panel plot bounds must be finite and increasing.");
+    }
+    if (!config.markers.empty() && config.markers.size() != samples.size()) {
+        throw invalid_argument("Panel plot markers must match the sample count.");
+    }
+
+    const float width = beginItem(padding);
+    if (!_visible) {
+        endItem();
+        return;
+    }
+
+    const ImVec2 position = ImGui::GetCursorScreenPos();
+    const bool hasCaption = !config.label.empty() || !config.value.empty();
+    const float captionHeight = hasCaption ? SnapPixel(ImGui::GetTextLineHeight() + scaled(3.0f)) : 0.0f;
+    const float plotHeight = a3d::math::max(1.0f, SnapPixel(height));
+    ImGui::Dummy(ImVec2(width, padding.top + captionHeight + plotHeight + padding.bottom));
+    if (!ImGui::IsItemVisible()) {
+        endItem();
+        return;
+    }
+
+    const float textY = position.y + padding.top;
+    const ImVec2 origin {position.x + padding.left, textY + captionHeight};
+    const ImVec2 limit {position.x + width - padding.right, origin.y + plotHeight};
+    if (limit.x <= origin.x) {
+        endItem();
+        return;
+    }
+
+    if (hasCaption) {
+        DrawLabelValue({origin.x, textY}, {limit.x, origin.y}, config.label, config.value, scaled(VALUE_GAP),
+                       _shadowOffset);
+    }
+
+    // match the stats panel's transparent frame and trace insets
+    ImDrawList* drawList = ImGui::GetWindowDrawList();
+    drawList->AddRect(origin, limit, IM_COL32(255, 255, 255, 128), 0.0f, 0, scaled(0.5f));
+    const ImVec2 inset {scaled(4.0f), scaled(3.0f)};
+    const ImVec2 first {origin.x + inset.x, origin.y + inset.y};
+    const ImVec2 last {limit.x - inset.x, limit.y - inset.y};
+    if (!samples.empty() && first.x < last.x && first.y < last.y) {
+        drawList->PushClipRect(origin, limit, true);
+        DrawPlotSamples(samples, config, first, last, scaled(1.0f), _shadowOffset);
+        drawList->PopClipRect();
+    }
+
+    endItem();
+}
+
+namespace {
+
+    // [Private Non-Member Functions]
+
+    void DrawPlotSamples(span<const float>        samples,
+                         const Panel::PlotConfig& config,
+                         const ImVec2&            origin,
+                         const ImVec2&            limit,
+                         float                    thickness,
+                         float                    shadowOffset) {
+
+        float minimum = a3d::math::F32_MAX;
+        float maximum = -a3d::math::F32_MAX;
+        if (!config.minimum || !config.maximum) {
+            for (const float value : samples) {
+                if (a3d::math::is_finite(value)) {
+                    minimum = a3d::math::min(minimum, value);
+                    maximum = a3d::math::max(maximum, value);
+                }
+            }
+        }
+        minimum = config.minimum.value_or(minimum);
+        maximum = config.maximum.value_or(maximum);
+
+        const size_t offset = config.offset % samples.size();
+        const float intervals = static_cast<float>(samples.size() - 1);
+        const auto index = [&](size_t i) { return (offset + i) % samples.size(); };
+        const auto xAt = [&](size_t i) {
+            const float t = samples.size() == 1 ? 0.5f : static_cast<float>(i) / intervals;
+            return SnapPixel(origin.x + t * (limit.x - origin.x));
+        };
+
+        // subtract in double so even opposite finite float extremes have a finite range
+        const double range = static_cast<double>(maximum) - minimum;
+        const auto yAt = [&](float value) {
+            if (range <= 0.0) {
+                if (config.minimum) {
+                    return limit.y;
+                }
+                if (config.maximum) {
+                    return origin.y;
+                }
+                return (origin.y + limit.y) * 0.5f;
+            }
+            const double t = (static_cast<double>(value) - minimum) / range;
+            return limit.y - static_cast<float>(a3d::math::clamp(t, 0.0, 1.0)) * (limit.y - origin.y);
+        };
+        const auto line = [&](ImVec2 a, ImVec2 b) {
+            DrawShadowedLine(a, b, IM_COL32(255, 255, 255, 255), thickness, shadowOffset);
+        };
+
+        optional<ImVec2> previous;
+        for (size_t i = 0; i < samples.size();) {
+            const float x = xAt(i);
+            const float first = samples[index(i)];
+            float low = a3d::math::F32_MAX;
+            float high = -a3d::math::F32_MAX;
+
+            // preserve narrow spikes when several samples occupy one pixel column
+            do {
+                const float value = samples[index(i++)];
+                if (a3d::math::is_finite(value)) {
+                    low = a3d::math::min(low, value);
+                    high = a3d::math::max(high, value);
+                }
+            } while (i < samples.size() && xAt(i) == x);
+
+            if (low > high) {
+                previous.reset();
+                continue;
+            }
+
+            const bool connected = previous && a3d::math::is_finite(first);
+            if (connected) {
+                const ImVec2 point {x, yAt(first)};
+                if (config.stepped && previous->y != point.y) {
+                    const ImVec2 corner {x, previous->y};
+                    line(*previous, corner);
+                    line(corner, point);
+                }
+                else {
+                    line(*previous, point);
+                }
+            }
+
+            const float last = samples[index(i - 1)];
+            if (low < high) {
+                line({x, yAt(low)}, {x, yAt(high)});
+            }
+            else if (!connected && (i == samples.size() || !a3d::math::is_finite(last)
+                                    || !a3d::math::is_finite(samples[index(i)]))) {
+                // a lone sample has no segment on either side
+                line({x - thickness, yAt(low)}, {x + thickness, yAt(low)});
+            }
+
+            if (a3d::math::is_finite(last)) {
+                previous = ImVec2 {x, yAt(last)};
+            }
+            else {
+                previous.reset();
+            }
+        }
+
+        // draw events over the trace, including events at missing samples
+        ImDrawList* drawList = ImGui::GetWindowDrawList();
+        float lastMarkerX = -a3d::math::F32_MAX;
+        for (size_t i = 0; i < config.markers.size(); ++i) {
+            const float marker = config.markers[index(i)];
+            if (a3d::math::is_finite(marker) && marker > 0.0f) {
+                const float x = xAt(i);
+                if (x != lastMarkerX) {
+                    drawList->AddLine({x, origin.y}, {x, limit.y}, IM_COL32(255, 0, 0, 192), thickness);
+                    lastMarkerX = x;
+                }
+            }
+        }
+    }
+
+    void DrawShadowedLine(const ImVec2& start,
+                          const ImVec2& end,
+                          ImU32         color,
+                          float         thickness,
+                          float         shadowOffset) {
+
+        ImDrawList* drawList = ImGui::GetWindowDrawList();
+
+        drawList->AddLine(ImVec2(start.x + shadowOffset, start.y + shadowOffset),
+                          ImVec2(end.x + shadowOffset, end.y + shadowOffset), IM_COL32(0, 0, 0, 255),
+                          thickness);
+        drawList->AddLine(start, end, color, thickness);
+    }
+
+} // namespace
+} // namespace a3d::ui

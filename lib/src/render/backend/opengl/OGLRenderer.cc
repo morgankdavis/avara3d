@@ -368,10 +368,13 @@ void OGLRenderer::beginFrame(const Scene&               scene,
     _memoryTracker.beginFrame();
 
     if (_glCapabilities.drawTimer && stats.frameIndex) {
+        // a new run can start with a clear-only frame and reuse the previous run's frame indices
+        if (*stats.frameIndex == 0) {
+            _drawTimer.discardPending();
+        }
         while (const auto result = _drawTimer.poll()) {
             statsHistory.recordGpuDrawTime(result->frameIndex, result->time);
         }
-        _drawTimer.begin(*stats.frameIndex);
     }
 
     prof::profile(profiler, Profiler::Tag::RenderSubmit, [&] {
@@ -390,7 +393,7 @@ void OGLRenderer::beginFrame(const Scene&               scene,
     });
 }
 
-void OGLRenderer::endFrame(const Scene&               scene,
+void OGLRenderer::endFrame(const Scene&,
                            const RenderContext&       context,
                            const Scene::DebugOptions& debugOptions,
                            FrameStats&                stats,
@@ -409,7 +412,7 @@ void OGLRenderer::endFrame(const Scene&               scene,
 #endif
 
     prof::profile(profiler, Profiler::Tag::Panel, [&] {
-        _statsPanel.draw(context, scene, stats, statsHistory, debugOptions, _capabilities.gpuTiming);
+        _statsPanel.draw(stats, statsHistory, debugOptions, _capabilities.gpuTiming);
     });
 
     // ImGui's WebGL backend doesn't manage WEBGL_polygon_mode state.
@@ -437,13 +440,13 @@ void OGLRenderer::endFrame(const Scene&               scene,
     resources.memory = _memoryTracker.stats();
 
     A3D_GL_CHECK();
-
-    if (_glCapabilities.drawTimer) {
-        _drawTimer.end();
-    }
 }
 
 void OGLRenderer::clear(const ClearCommand& cmd, const RenderContext& context) {
+
+    if (cmd.releaseExpiredResources) {
+        _resourceCache.releaseExpiredResources();
+    }
 
     _system.collect(context);
     const auto fbSize = _system.framebufferSize;
@@ -543,9 +546,18 @@ void OGLRenderer::render(const PassAssembly& assembly, const FrameParams& frame)
         return _resolver->resolve(assembly, frame);
     });
 
+    const bool timeDraw = _glCapabilities.drawTimer && frame.frameIndex;
+    if (timeDraw) {
+        _drawTimer.begin(*frame.frameIndex);
+    }
+
     prof::profile(frame.profiler, Profiler::Tag::RenderSubmit, [&] {
         draw(drawPacket, frame);
     });
+
+    if (timeDraw) {
+        _drawTimer.end();
+    }
 }
 
 Image OGLRenderer::snapshot(const RenderContext& context) const {

@@ -10,6 +10,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <format>
+#include <initializer_list>
 #include <memory>
 #include <stdexcept>
 #include <variant>
@@ -61,25 +62,24 @@ OGLResolver::OGLResolver(OGLResourceCache&     cache,
         _wireframeProgram.emplace("wireframe");
     }
 
-    const auto bindEnvironment = [](GLSLProgram& program) {
-        const GLuint index = glGetUniformBlockIndex(program.glID(), "EnvironmentBlock");
-        if (index != GL_INVALID_INDEX) {
-            glUniformBlockBinding(program.glID(), index, OGLEnvironmentBuffer::BINDING_POINT);
+    for (auto* program : {&_skyboxProgram, &_groundProgram, &_defaultProgram, &_linesProgram,
+                          _wireframeProgram ? &*_wireframeProgram : nullptr}) {
+        if (!program) {
+            continue;
         }
-    };
-    bindEnvironment(_skyboxProgram);
-    bindEnvironment(_groundProgram);
-    bindEnvironment(_defaultProgram);
-    if (_wireframeProgram) {
-        bindEnvironment(*_wireframeProgram);
+        ++_programCount;
+
+        const GLuint index = glGetUniformBlockIndex(program->glID(), "EnvironmentBlock");
+        if (index != GL_INVALID_INDEX) {
+            glUniformBlockBinding(program->glID(), index, OGLEnvironmentBuffer::BINDING_POINT);
+        }
     }
 }
 
 // [Internal Member Functions]
 
 std::uint32_t OGLResolver::programCount() const {
-    // skybox, ground, default and lines are always present
-    return _wireframeProgram ? 5u : 4u;
+    return _programCount;
 }
 
 OGLDrawPacket OGLResolver::resolve(const PassAssembly& assembly, const Renderer::FrameParams& frame) {

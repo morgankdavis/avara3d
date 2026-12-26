@@ -321,21 +321,7 @@ namespace {
 
         panel.indent();
         const auto field = [&](string_view label, string_view value) {
-            if (value.empty()) {
-                value = "unavailable";
-            }
-            // long driver strings need a separate wrapping line
-            const float width = ImGui::CalcTextSize(label.data(), label.data() + label.size()).x
-                                + ImGui::CalcTextSize(value.data(), value.data() + value.size()).x;
-            if (width + 20.0f <= ImGui::GetContentRegionAvail().x) {
-                panel.value(label, value);
-            }
-            else {
-                panel.text(label);
-                panel.indent();
-                panel.text(value);
-                panel.unindent();
-            }
+            panel.wrappedValue(label, value.empty() ? "unavailable" : value);
         };
         field("platform", SystemStats::platform);
         field("architecture", SystemStats::architecture);
@@ -450,9 +436,7 @@ void StatsPanel::initialize(ImguiContext& context) {
     }
 }
 
-void StatsPanel::draw(const RenderContext&,
-                      const Scene&,
-                      FrameStats&              stats,
+void StatsPanel::draw(const FrameStats&        stats,
                       const FrameStatsHistory& statsHistory,
                       Scene::DebugOptions      debugOptions,
                       bool                     gpuTimingAvailable) {

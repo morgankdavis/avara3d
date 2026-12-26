@@ -59,6 +59,7 @@ private:
     GLSLProgram                _defaultProgram {"default"};
     std::optional<GLSLProgram> _wireframeProgram;
     GLSLProgram                _linesProgram {"lines"};
+    std::uint32_t              _programCount {0};
 };
 
 } // namespace a3d

@@ -107,7 +107,8 @@ struct RenderingStats {
     std::chrono::nanoseconds panelTime {}; // ImGui setup, stats panel and UI submission
     std::chrono::nanoseconds presentTime {}; // wall time spent inside swapBuffers()
 
-    // filled in by the renderer when the GPU query completes
+    // GPU elapsed time for scene drawing, including its clear but excluding resolve,
+    // ImGui and WebGL presentation. filled in when the query completes
     std::optional<std::chrono::nanoseconds> gpuDrawTime {};
 
     // scene submission only, excluding ImGui and the WebGL presentation draw
@@ -254,7 +255,7 @@ struct SystemStats {
     bool          vSyncEnabled {false};
 };
 
-// cne sample per Runner update, including updates that do not render
+// one sample per Runner update, including updates that do not render
 struct FrameStats {
 
     // [Internal Member Functions]

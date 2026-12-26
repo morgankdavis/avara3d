@@ -61,7 +61,7 @@ public:
     enum class DebugOptions : uint32_t {
         None = 0, ///< No scene debug visualization options enabled.
 
-        ShowStatsPanel = 1 << 0, ///< displays the runtime statistics panel
+        ShowStatsPanel = 1 << 0, ///< displays the runtime statistics panel (formerly ShowStatsOverlay)
 
         ShowMeshBounds     = 1 << 1, ///< Draws bounding boxes for meshes.
         ShowMeshFrames     = 1 << 2, ///< Draws each mesh's local coordinate frame.

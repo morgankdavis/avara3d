@@ -101,6 +101,11 @@ bool OGLDrawTimer::initialize() {
     return _mode != Mode::Disabled;
 }
 
+void OGLDrawTimer::discardPending() {
+    A3D_ASSERT(!_active);
+    _pending = 0;
+}
+
 optional<OGLDrawTimer::Result> OGLDrawTimer::poll() {
     A3D_ASSERT(_initialized);
     A3D_ASSERT(!_active);
@@ -156,11 +161,6 @@ optional<OGLDrawTimer::Result> OGLDrawTimer::poll() {
 void OGLDrawTimer::begin(uint64_t frameIndex) {
     A3D_ASSERT(_initialized);
     A3D_ASSERT(!_active);
-
-    // a new run can reuse the renderer and start numbering frames at zero
-    if (frameIndex == 0) {
-        _pending = 0;
-    }
 
     // skip timing this frame if the GPU still owns every slot
     if (_mode == Mode::Disabled || _pending == _bufferSize) {

@@ -32,6 +32,10 @@ namespace a3d::ui {
  * Give interactive controls of the same kind distinct labels within a panel.
  * Rows, sections and indentation do not create separate identity scopes.
  *
+ * @note when migrating from margin, use .padding = {.top = 12.0f, .right = 12.0f}
+ * for the previous top-right inset. use designated SectionConfig fields now that
+ * the line option has been removed
+ *
  * @code
  * a3d::ui::Panel panel("stats", {.anchor = a3d::ui::Panel::Anchor::TopLeft, .scale = 0.75f});
  * if (panel.section("physics", "12 bodies", {.collapsible = true})) {
@@ -217,6 +221,11 @@ public:
     void value(std::string_view label, std::string_view value, Padding padding = Padding::Default());
 
     /**
+     * @brief draws a value like value(), wrapping it below the label when the pair would overlap
+     */
+    void wrappedValue(std::string_view label, std::string_view value, Padding padding = Padding::Default());
+
+    /**
      * @brief Draws equally spaced samples from left to right.
      *
      * The caller owns the history. For a full circular buffer, set offset to the
@@ -356,11 +365,13 @@ private:
 
     float       scaled(float units) const;
     float       availableWidth() const;
+    void        pushStyle(float scrollbarWidth);
     void        popIndent();
     void        beginRow(unsigned itemCount, bool segmented);
     float       beginItem(Padding& padding) const;
     float       beginItem() const;
     void        endItem();
+    void        drawValue(std::string_view label, std::string_view value, Padding padding, bool wrap);
     bool        drawSection(std::string_view text,
                             std::string_view summary,
                             bool*            expanded,
@@ -382,6 +393,8 @@ private:
     float       _scale;
     float       _shadowOffset;
     float       _scrollbarGap;
+    int         _styleVarCount {};
+    int         _styleColorCount {};
     bool        _interactive;
     unsigned    _indentDepth;
     unsigned    _rowItemsRemaining;
