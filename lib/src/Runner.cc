@@ -421,6 +421,7 @@ bool Runner::renderFrame(const UpdateInfo& info, FrameStats& stats) {
 
     auto visualWorld = _scene.visualWorld();
     if (!visualWorld) {
+        stats.scene.collect(_scene);
         return false;
     }
 

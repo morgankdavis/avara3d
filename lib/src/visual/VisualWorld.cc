@@ -642,6 +642,7 @@ bool VisualWorld::draw(const Scene&             scene,
         }
         else {
             _meshOwners.clear();
+            stats.scene.collect(scene);
             prof::profile(profiler, Profiler::Tag::RenderSubmit, [&] {
                 renderer->clear(Renderer::ClearCommand {}, *_renderContext);
             });

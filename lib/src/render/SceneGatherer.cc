@@ -10,6 +10,7 @@
 
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <unordered_map>
 #include <utility>
 #include <variant>
@@ -19,6 +20,7 @@
 #include "a3d/mesh/AABB.h"
 #include "a3d/mesh/Mesh.h"
 #include "a3d/mesh/MeshElement.h"
+#include "a3d/mesh/PrimitiveTopology.h"
 #include "a3d/physics/PhysicsWorld.h"
 #include "a3d/profile/FrameStats.h"
 #include "a3d/render/LinesBuilder.h"
@@ -27,6 +29,10 @@
 #include "a3d/scene/Scene.h"
 #include "a3d/util/Bitmask.h"
 #include "a3d/visual/VisualWorld.h"
+#include "a3d/visual/light/AmbientLight.h"
+#include "a3d/visual/light/DirectionalLight.h"
+#include "a3d/visual/light/PointLight.h"
+#include "a3d/visual/light/SpotLight.h"
 #include "a3d/visual/material/Material.h"
 
 using namespace a3d::math;
@@ -44,7 +50,97 @@ namespace {
     const vec4      HIGHLIGHT_TINT_COLOR {1.0f, 1.0f, 0.0f, 0.5f};
     constexpr float MESH_DEBUG_FRAME_MARGIN = 0.1f;
 
+    // [Private Types]
+
+    struct MeshInfo {
+        explicit MeshInfo(Mesh& mesh) {
+            const auto& geometry = mesh.elements();
+            elements = geometry.size();
+            for (const auto& element : geometry) {
+                if (element->topology() != PrimitiveTopology::Triangles) {
+                    continue;
+                }
+                const auto indices = element->indexCount();
+                triangles += (indices ? indices : element->vertexCount()) / 3u;
+            }
+        }
+
+        uint64_t           elements {0};
+        uint64_t           triangles {0};
+        optional<uint32_t> visibleIndex {};
+    };
+
+    struct SceneInventory {
+        SceneStats                           stats {};
+        unordered_map<const Mesh*, MeshInfo> meshes;
+        const Mesh*                          lastMesh {};
+        MeshInfo*                            lastInfo {};
+        vector<const Node*>                  pending;
+
+        MeshInfo* collect(const Node& node) {
+            ++stats.nodes;
+            if (node.camera()) {
+                ++stats.cameras;
+            }
+            if (const auto* light = node.light().get()) {
+                ++stats.lights;
+                if (dynamic_cast<const AmbientLight*>(light)) {
+                    ++stats.ambientLights;
+                }
+                else if (dynamic_cast<const PointLight*>(light)) {
+                    ++stats.pointLights;
+                }
+                else if (dynamic_cast<const SpotLight*>(light)) {
+                    ++stats.spotLights;
+                }
+                else if (dynamic_cast<const DirectionalLight*>(light)) {
+                    ++stats.directionalLights;
+                }
+            }
+
+            const auto& mesh = node.mesh();
+            if (!mesh) {
+                return nullptr;
+            }
+
+            // reuse the geometry counts for every instance of this mesh
+            if (mesh.get() != lastMesh) {
+                const auto [it, inserted] = meshes.try_emplace(mesh.get(), *mesh);
+                lastMesh = mesh.get();
+                lastInfo = &it->second;
+                if (inserted) {
+                    ++stats.uniqueMeshes;
+                }
+            }
+
+            ++stats.meshInstances;
+            stats.elements += lastInfo->elements;
+            stats.triangles += lastInfo->triangles;
+            return lastInfo;
+        }
+
+        void collectSubtree(const Node& root) {
+            pending.push_back(&root);
+            while (!pending.empty()) {
+                const auto* node = pending.back();
+                pending.pop_back();
+                collect(*node);
+                for (const auto& child : node->childrenView()) {
+                    pending.push_back(child.get());
+                }
+            }
+        }
+    };
+
 } // namespace
+
+// [Internal Member Functions]
+
+void SceneStats::collect(const Scene& scene) {
+    SceneInventory inventory;
+    inventory.collectSubtree(*scene.rootNode());
+    *this = inventory.stats;
+}
 
 // [Internal Static Member Functions]
 
@@ -62,21 +158,19 @@ SceneGlob SceneGatherer::Gather(const Scene&               scene,
     sceneGlob.items.reserve(1024);
     sceneGlob.lightNodes.reserve(64);
 
-    // assign indices in traversal order and keep unchanged owners in place
-    unordered_map<const Mesh*, uint32_t> meshIndices;
-    meshIndices.reserve(sceneGlob.meshes.size());
-    const auto retainMesh = [&](const shared_ptr<Mesh>& mesh) -> uint32_t {
+    SceneInventory inventory;
+    inventory.meshes.reserve(sceneGlob.meshes.size());
+
+    // assign indices only to visible meshes, even if a hidden instance was visited first
+    uint32_t visibleMeshes = 0;
+    const auto retainMesh = [&](const shared_ptr<Mesh>& mesh, MeshInfo& info) -> uint32_t {
+        if (info.visibleIndex) {
+            return *info.visibleIndex;
+        }
+
         auto&      meshes = sceneGlob.meshes;
-        const auto next = static_cast<uint32_t>(meshIndices.size());
-        if (next != 0 && meshes[next - 1] == mesh) {
-            return next - 1;
-        }
-
-        const auto [it, inserted] = meshIndices.try_emplace(mesh.get(), next);
-        if (!inserted) {
-            return it->second;
-        }
-
+        const auto next = visibleMeshes++;
+        info.visibleIndex = next;
         if (next == meshes.size()) {
             meshes.push_back(mesh);
         }
@@ -119,24 +213,24 @@ SceneGlob SceneGatherer::Gather(const Scene&               scene,
         auto [n, parentWorld] = stack.back();
         stack.pop_back();
 
-        ++stats.nodes;
-
         if (n->hidden()) {
+            inventory.collectSubtree(*n);
             continue;
         }
 
+        auto*      meshInfo = inventory.collect(*n);
         const mat4 world = parentWorld * n->transform();
         const bool showHighlightBox =
             util::bitmask::contains(n->debugOptions(), Node::DebugOptions::ShowHighlightBox);
         const bool showHighlightTint =
             util::bitmask::contains(n->debugOptions(), Node::DebugOptions::ShowHighlightTint);
 
-        if (const auto& mesh = n->mesh()) {
-
+        if (meshInfo) {
+            const auto& mesh = n->mesh();
             const auto& elements = mesh->elements();
             const auto  materials = mesh->materials();
 
-            const auto meshIndex = elements.empty() ? 0u : retainMesh(mesh);
+            const auto meshIndex = elements.empty() ? 0u : retainMesh(mesh, *meshInfo);
             for (size_t e = 0; e < elements.size(); ++e) {
                 auto* element = elements[e].get();
 
@@ -164,14 +258,6 @@ SceneGlob SceneGatherer::Gather(const Scene&               scene,
                 item.depth = vpos.z;
 
                 sceneGlob.items.push_back(item);
-
-                ++stats.elements;
-                if (element->indexCount() > 0) {
-                    stats.triangles += element->indexCount() / 3u;
-                }
-                else {
-                    stats.triangles += element->vertexCount() / 3u;
-                }
             }
 
             if (showMeshBounds) {
@@ -206,13 +292,10 @@ SceneGlob SceneGatherer::Gather(const Scene&               scene,
                 LinesBuilder::AppendOBBFromLocalAABB(sceneGlob.lines, mesh->localAABB(), world,
                                                      HIGHLIGHT_BOX_COLOR);
             }
-
-            ++stats.meshInstances;
         }
 
         if (n->light()) {
             sceneGlob.lightNodes.push_back(n);
-            ++stats.lights;
         }
 
         for (const auto& c : n->childrenView()) {
@@ -221,7 +304,8 @@ SceneGlob SceneGatherer::Gather(const Scene&               scene,
     }
 
     // release unused owners, including when the entire scene is hidden
-    sceneGlob.meshes.resize(meshIndices.size());
+    sceneGlob.meshes.resize(visibleMeshes);
+    stats = inventory.stats;
 
     if (physicsWorld) {
         physicsWorld->appendDebugLines(sceneGlob.lines);

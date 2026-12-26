@@ -17,6 +17,7 @@ namespace a3d {
 
 class PhysicsWorld;
 class Profiler;
+class Scene;
 
 struct RenderMemoryStats {
 
@@ -189,11 +190,29 @@ struct GPUResourceStats {
 // counts collected during scene gathering
 struct SceneStats {
 
+    // [Internal Member Functions]
+
+    // collect directly when SceneGatherer::Gather() is skipped
+    void collect(const Scene& scene);
+
+    // [Internal Member Variables]
+
+    // the entire scene hierarchy, including the root and hidden subtrees
     std::uint32_t nodes {0};
+    std::uint32_t uniqueMeshes {0};
     std::uint32_t meshInstances {0};
-    std::uint32_t elements {0};
-    std::uint32_t triangles {0};
+
+    // each instance contributes its mesh's geometry
+    std::uint64_t elements {0};
+    std::uint64_t triangles {0};
+
     std::uint32_t lights {0};
+    std::uint32_t ambientLights {0};
+    std::uint32_t pointLights {0};
+    std::uint32_t spotLights {0};
+    std::uint32_t directionalLights {0};
+
+    std::uint32_t cameras {0};
 };
 
 // cne sample per Runner update, including updates that do not render
