@@ -34,9 +34,8 @@ OGLDrawTimer::OGLDrawTimer(unsigned bufferedFrames):
     _mode {Mode::Disabled},
     _queryTarget {},
     _bufferSize(MinBufferSize(bufferedFrames)),
-    _glQueries(static_cast<size_t>(_bufferSize), 0),
-    _frame {0},
-    _lastTime {chrono::nanoseconds {static_cast<chrono::nanoseconds::rep>(0)}} {}
+    _glQueries(_bufferSize),
+    _frameIndices(_bufferSize) {}
 
 OGLDrawTimer::~OGLDrawTimer() {
     // ! requires a current GL context !
@@ -95,7 +94,6 @@ bool OGLDrawTimer::initialize() {
         else
 #endif
             glGenQueries(_bufferSize, _glQueries.data());
-        _issued.assign(_bufferSize, 0);
     }
 
     _initialized = true;
@@ -103,20 +101,74 @@ bool OGLDrawTimer::initialize() {
     return _mode != Mode::Disabled;
 }
 
-void OGLDrawTimer::begin() {
+optional<OGLDrawTimer::Result> OGLDrawTimer::poll() {
     A3D_ASSERT(_initialized);
-    if (_mode == Mode::Disabled) {
+    A3D_ASSERT(!_active);
+
+    if (_pending == 0) {
+        return nullopt;
+    }
+
+    GLuint64 ns = 0;
+#if defined(A3D_GL_DESKTOP)
+    const auto query = _glQueries[_oldest];
+    GLint available = 0;
+    glGetQueryObjectiv(query, GL_QUERY_RESULT_AVAILABLE, &available);
+    if (!available) {
+        return nullopt;
+    }
+
+    glGetQueryObjectui64v(query, GL_QUERY_RESULT, &ns);
+#elif defined(A3D_GL_WEB)
+    GLboolean disjoint = GL_FALSE;
+    glGetBooleanv(GL_GPU_DISJOINT_EXT, &disjoint);
+    if (disjoint) {
+        _pending = 0;
+        return nullopt;
+    }
+
+    const auto query = _glQueries[_oldest];
+    const bool useExt = _mode == Mode::WebDisjointTimerQueryExt;
+    GLuint available = 0;
+    if (useExt) {
+        glGetQueryObjectuivEXT(query, GL_QUERY_RESULT_AVAILABLE_EXT, &available);
+    }
+    else {
+        glGetQueryObjectuiv(query, GL_QUERY_RESULT_AVAILABLE, &available);
+    }
+
+    if (!available) {
+        return nullopt;
+    }
+
+    glGetQueryObjectui64vEXT(query, useExt ? GL_QUERY_RESULT_EXT : GL_QUERY_RESULT, &ns);
+#else
+    return nullopt;
+#endif
+
+    const auto time = chrono::nanoseconds {static_cast<chrono::nanoseconds::rep>(ns)};
+    const Result result {_frameIndices[_oldest], time};
+    _oldest = (_oldest + 1) % _bufferSize;
+    --_pending;
+    return result;
+}
+
+void OGLDrawTimer::begin(uint64_t frameIndex) {
+    A3D_ASSERT(_initialized);
+    A3D_ASSERT(!_active);
+
+    // a new run can reuse the renderer and start numbering frames at zero
+    if (frameIndex == 0) {
+        _pending = 0;
+    }
+
+    // skip timing this frame if the GPU still owns every slot
+    if (_mode == Mode::Disabled || _pending == _bufferSize) {
         return;
     }
 
-    A3D_ASSERT(!_active);
-    const size_t write = _frame % _bufferSize;
-    if (_issued[(size_t) write]) {
-        resolveQuery(write);
-        if (_issued[(size_t) write]) {
-            return;
-        }
-    }
+    const size_t write = (_oldest + _pending) % _bufferSize;
+    _frameIndices[write] = frameIndex;
 
 #if defined(A3D_GL_WEB)
     if (_mode == Mode::WebDisjointTimerQueryExt) {
@@ -128,91 +180,22 @@ void OGLDrawTimer::begin() {
     _active = true;
 }
 
-chrono::nanoseconds OGLDrawTimer::end() {
-
+void OGLDrawTimer::end() {
     A3D_ASSERT(_initialized);
-
-    if (_mode == Mode::Disabled) {
-        return _lastTime;
-    }
-
-    const size_t write = _frame % _bufferSize;
-
-    if (_active) {
-
-#if defined(A3D_GL_WEB)
-        if (_mode == Mode::WebDisjointTimerQueryExt) {
-            glEndQueryEXT(_queryTarget);
-        }
-        else
-#endif
-            glEndQuery(_queryTarget);
-
-        _issued[write] = 1;
-        _active = false;
-    }
-
-    ++_frame;
-
-    return _lastTime;
-}
-
-// [Private Member Functions]
-
-bool OGLDrawTimer::resolveQuery(size_t index) {
-    if (index >= _issued.size()) {
-        return false;
-    }
-    if (!_issued[index]) {
-        return true;
+    if (!_active) {
+        return;
     }
 
 #if defined(A3D_GL_WEB)
-    if (_mode == Mode::WebDisjointTimerQuery || _mode == Mode::WebDisjointTimerQueryExt) {
-        GLboolean disjoint = GL_FALSE;
-        glGetBooleanv(GL_GPU_DISJOINT_EXT, &disjoint);
-        if (disjoint) {
-            _issued.assign(_bufferSize, 0);
-            return false;
-        }
-    }
-#endif
-
-#if defined(A3D_GL_DESKTOP)
-    GLint available = 0;
-    glGetQueryObjectiv(_glQueries[index], GL_QUERY_RESULT_AVAILABLE, &available);
-#elif defined(A3D_GL_WEB)
-    GLuint available = 0;
     if (_mode == Mode::WebDisjointTimerQueryExt) {
-        glGetQueryObjectuivEXT(_glQueries[index], GL_QUERY_RESULT_AVAILABLE_EXT, &available);
+        glEndQueryEXT(_queryTarget);
     }
-    else {
-        glGetQueryObjectuiv(_glQueries[index], GL_QUERY_RESULT_AVAILABLE, &available);
-    }
-#else
-    return false;
+    else
 #endif
+        glEndQuery(_queryTarget);
 
-    if (!available) {
-        return false;
-    }
-
-    GLuint64 ns = 0;
-#if defined(A3D_GL_DESKTOP)
-    glGetQueryObjectui64v(_glQueries[index], GL_QUERY_RESULT, &ns);
-#elif defined(A3D_GL_WEB)
-    if (_mode == Mode::WebDisjointTimerQueryExt) {
-        glGetQueryObjectui64vEXT(_glQueries[index], GL_QUERY_RESULT_EXT, &ns);
-    }
-    else {
-        glGetQueryObjectui64vEXT(_glQueries[index], GL_QUERY_RESULT, &ns);
-    }
-#endif
-
-    _lastTime = chrono::nanoseconds {(chrono::nanoseconds::rep) ns};
-    _issued[index] = 0;
-
-    return true;
+    ++_pending;
+    _active = false;
 }
 
 namespace {

@@ -38,7 +38,6 @@ void FrameStats::collect(const Profiler& profiler) {
                          + rendering.resolveTime;
     rendering.submitTime = profiler.time(Profiler::Tag::RenderSubmit);
     rendering.overlayTime = profiler.time(Profiler::Tag::Overlay);
-    rendering.gpuDrawTime = profiler.time(Profiler::Tag::GpuDraw);
     rendering.presentTime = profiler.time(Profiler::Tag::Present);
 
     physics.stepTime = profiler.time(Profiler::Tag::Physics);

@@ -10,7 +10,9 @@
 #define AVARA3D_PROFILE_FRAMESTATSHISTORY_H
 
 #include <chrono>
+#include <cstdint>
 #include <deque>
+#include <optional>
 #include <tuple>
 
 #include "a3d/profile/FrameStats.h"
@@ -26,15 +28,15 @@ public:
 
     // [Internal Static Member Functions]
 
-    static void GetAverages(const FrameStatsHistory&  history,
-                            std::chrono::nanoseconds& frameInterval,
-                            std::chrono::nanoseconds& frame,
-                            std::chrono::nanoseconds& renderPrep,
-                            std::chrono::nanoseconds& renderSubmit,
-                            std::chrono::nanoseconds& gpuDraw,
-                            std::chrono::nanoseconds& physics,
-                            std::chrono::nanoseconds& appCpu,
-                            std::chrono::milliseconds averagingDuration);
+    static void GetAverages(const FrameStatsHistory&                 history,
+                            std::chrono::nanoseconds&                frameInterval,
+                            std::chrono::nanoseconds&                frame,
+                            std::chrono::nanoseconds&                renderPrep,
+                            std::chrono::nanoseconds&                renderSubmit,
+                            std::optional<std::chrono::nanoseconds>& gpuDraw,
+                            std::chrono::nanoseconds&                physics,
+                            std::chrono::nanoseconds&                appCpu,
+                            std::chrono::milliseconds                averagingDuration);
 
     // [Internal Lifecycle Functions]
 
@@ -42,7 +44,8 @@ public:
 
     // [Internal Member Functions]
 
-    void                                                       add(FrameStats stats);
+    void add(FrameStats stats);
+    void recordGpuDrawTime(std::uint64_t frameIndex, std::chrono::nanoseconds time);
 
     const std::deque<std::tuple<SteadyTimePoint, FrameStats>>& samples() const;
 

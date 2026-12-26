@@ -89,7 +89,8 @@ public:
                                            const RenderContext&       context,
                                            const Scene::DebugOptions& debugOptions,
                                            FrameStats&                stats,
-                                           Profiler&                  profiler)   = 0;
+                                           Profiler&                  profiler,
+                                           FrameStatsHistory&         statsHistory) = 0;
     virtual void                endFrame(const Scene&               scene,
                                          const RenderContext&       context,
                                          const Scene::DebugOptions& debugOptions,

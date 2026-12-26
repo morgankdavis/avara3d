@@ -14,26 +14,28 @@ namespace a3d {
 
 // [Public Static Member Functions]
 
-void FrameStatsHistory::GetAverages(const FrameStatsHistory& history,
-                                    chrono::nanoseconds&     frameInterval,
-                                    chrono::nanoseconds&     frame,
-                                    chrono::nanoseconds&     renderPrep,
-                                    chrono::nanoseconds&     renderSubmit,
-                                    chrono::nanoseconds&     gpuDraw,
-                                    chrono::nanoseconds&     physics,
-                                    chrono::nanoseconds&     appCpu,
-                                    chrono::milliseconds     averagingDuration) {
+void FrameStatsHistory::GetAverages(const FrameStatsHistory&       history,
+                                    chrono::nanoseconds&           frameInterval,
+                                    chrono::nanoseconds&           frame,
+                                    chrono::nanoseconds&           renderPrep,
+                                    chrono::nanoseconds&           renderSubmit,
+                                    optional<chrono::nanoseconds>& gpuDraw,
+                                    chrono::nanoseconds&           physics,
+                                    chrono::nanoseconds&           appCpu,
+                                    chrono::milliseconds           averagingDuration) {
 
     frameInterval = chrono::nanoseconds {0};
     frame = chrono::nanoseconds {0};
     renderPrep = chrono::nanoseconds {0};
     renderSubmit = chrono::nanoseconds {0};
-    gpuDraw = chrono::nanoseconds {0};
+    gpuDraw.reset();
     physics = chrono::nanoseconds {0};
     appCpu = chrono::nanoseconds {0};
 
     const SteadyTimePoint now = chrono::steady_clock::now();
 
+    chrono::nanoseconds gpuTotal {};
+    unsigned gpuCount = 0;
     unsigned intervalCount = 0;
     unsigned count = 0;
 
@@ -50,10 +52,14 @@ void FrameStatsHistory::GetAverages(const FrameStatsHistory& history,
             ++intervalCount;
         }
 
+        if (sample.rendering.gpuDrawTime) {
+            gpuTotal += *sample.rendering.gpuDrawTime;
+            ++gpuCount;
+        }
+
         frame += sample.frameTime;
         renderPrep += sample.rendering.prepTime;
         renderSubmit += sample.rendering.submitTime;
-        gpuDraw += sample.rendering.gpuDrawTime;
         physics += sample.physics.stepTime;
         appCpu += sample.application.totalTime;
 
@@ -64,11 +70,14 @@ void FrameStatsHistory::GetAverages(const FrameStatsHistory& history,
         frameInterval /= intervalCount;
     }
 
+    if (gpuCount > 0) {
+        gpuDraw = gpuTotal / gpuCount;
+    }
+
     if (count > 0) {
         frame /= count;
         renderPrep /= count;
         renderSubmit /= count;
-        gpuDraw /= count;
         physics /= count;
         appCpu /= count;
     }
@@ -91,6 +100,21 @@ void FrameStatsHistory::add(FrameStats stats) {
            //&& chrono::duration<float>(now - get<0>(_samples.front())).count() > _historyTime) {
            && ((now - get<0>(_samples.front())) > _historyTime)) {
         _samples.pop_front();
+    }
+}
+
+void FrameStatsHistory::recordGpuDrawTime(uint64_t frameIndex, chrono::nanoseconds time) {
+
+    // results usually arrive a few frames late. the original sample may have expired
+    for (auto it = _samples.rbegin(); it != _samples.rend(); ++it) {
+        auto& sample = get<1>(*it);
+        if (!sample.frameIndex || *sample.frameIndex > frameIndex) {
+            continue;
+        }
+        if (*sample.frameIndex == frameIndex) {
+            sample.rendering.gpuDrawTime = time;
+        }
+        break;
     }
 }
 

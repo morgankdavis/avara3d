@@ -10,7 +10,9 @@
 #define AVARA3D_PROFILING_OPENGLDRAWTIMER_H
 
 #include <chrono>
+#include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <vector>
 
 #include "a3d/render/backend/opengl/GLTypes.h"
@@ -20,6 +22,13 @@ namespace a3d {
 class OGLDrawTimer {
 
 public:
+    // [Internal Types]
+
+    struct Result {
+        std::uint64_t            frameIndex;
+        std::chrono::nanoseconds time;
+    };
+
     // [Internal Lifecycle Functions]
 
     explicit OGLDrawTimer(unsigned bufferedFrames);
@@ -34,9 +43,10 @@ public:
 
     // [Internal Member Functions]
 
-    bool                     initialize();
-    void                     begin();
-    std::chrono::nanoseconds end();
+    bool                  initialize();
+    std::optional<Result> poll();
+    void                  begin(std::uint64_t frameIndex);
+    void                  end();
 
 private:
     // [Private Types]
@@ -48,21 +58,17 @@ private:
         WebDisjointTimerQueryExt
     };
 
-    // [Private Member Functions]
-
-    bool                     resolveQuery(size_t index);
-
     // [Private Member Variables]
 
-    Mode                     _mode;
-    gl::enum_t               _queryTarget;
-    unsigned                 _bufferSize;
-    std::vector<unsigned>    _glQueries;
-    size_t                   _frame;
-    std::chrono::nanoseconds _lastTime;
-    std::vector<uint8_t>     _issued;
-    bool                     _active      = false;
-    bool                     _initialized = false;
+    Mode                       _mode;
+    gl::enum_t                 _queryTarget;
+    unsigned                   _bufferSize;
+    std::vector<unsigned>      _glQueries;
+    std::vector<std::uint64_t> _frameIndices;
+    std::size_t                _oldest {0};
+    std::size_t                _pending {0};
+    bool                       _active      = false;
+    bool                       _initialized = false;
 };
 
 } // namespace a3d

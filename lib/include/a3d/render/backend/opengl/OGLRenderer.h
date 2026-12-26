@@ -57,7 +57,8 @@ public:
                                              const RenderContext&       context,
                                              const Scene::DebugOptions& debugOptions,
                                              FrameStats&                stats,
-                                             Profiler&                  profiler) override;
+                                             Profiler&                  profiler,
+                                             FrameStatsHistory&         statsHistory) override;
     void                          endFrame(const Scene&               scene,
                                            const RenderContext&       context,
                                            const Scene::DebugOptions& debugOptions,

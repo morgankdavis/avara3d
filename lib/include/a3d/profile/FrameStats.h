@@ -89,8 +89,10 @@ struct RenderingStats {
 
     std::chrono::nanoseconds submitTime {};
     std::chrono::nanoseconds overlayTime {}; // ImGui setup, stats overlay and UI submission
-    std::chrono::nanoseconds gpuDrawTime {};
     std::chrono::nanoseconds presentTime {}; // wall time spent inside swapBuffers()
+
+    // filled in by the renderer when the GPU query completes
+    std::optional<std::chrono::nanoseconds> gpuDrawTime {};
 };
 
 struct PhysicsStats {

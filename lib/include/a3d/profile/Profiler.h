@@ -31,7 +31,6 @@ public:
         RenderResolve,
         RenderSubmit,
         Overlay,
-        GpuDraw,
         Present,
         Physics,
         Application,

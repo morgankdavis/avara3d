@@ -272,7 +272,7 @@ public:
                                             Scene::DebugOptions      debugOptions,
                                             FrameStats&              stats,
                                             Profiler&                profiler,
-                                            const FrameStatsHistory& statsHistory);
+                                            FrameStatsHistory&       statsHistory);
 
     const Material::Property&          backgroundContents() const;
 

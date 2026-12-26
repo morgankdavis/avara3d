@@ -120,6 +120,8 @@ namespace {
                        int          id,
                        bool         disabled);
 
+    void ImguiDrawGpuSamples(const vector<optional<float>>& samples, float scaleMax);
+
     bool ImguiDrawCheckbox(float       x,
                            float       y,
                            const char* text,
@@ -299,8 +301,8 @@ namespace {
 
         yPos += 4;
 
-        static float frameMsFAvg, renderPrepMsFAvg, renderSubmitMsFAvg, gpuDrawMsFAvg, physicsMsFAvg,
-            appCpuMsFAvg;
+        static float frameMsFAvg, renderPrepMsFAvg, renderSubmitMsFAvg, physicsMsFAvg, appCpuMsFAvg;
+        static optional<chrono::nanoseconds> gpuDrawNsAvg;
         static double fpsAvg = 0.0;
 
         static auto nextAverageUpdate = chrono::steady_clock::time_point {};
@@ -308,8 +310,8 @@ namespace {
         const auto now = chrono::steady_clock::now();
 
         if (now >= nextAverageUpdate) {
-            chrono::nanoseconds intervalNsAvg, frameNsAvg, renderPrepNsAvg, renderSubmitNsAvg, gpuDrawNsAvg,
-                physicsNsAvg, appCpuNsAvg;
+            chrono::nanoseconds intervalNsAvg, frameNsAvg, renderPrepNsAvg, renderSubmitNsAvg, physicsNsAvg,
+                appCpuNsAvg;
             FrameStatsHistory::GetAverages(statsHistory, intervalNsAvg, frameNsAvg, renderPrepNsAvg,
                                            renderSubmitNsAvg, gpuDrawNsAvg, physicsNsAvg, appCpuNsAvg,
                                            FRAME_STATS_AVERAGING_DURATION);
@@ -321,10 +323,6 @@ namespace {
             renderPrepMsFAvg = util::chrono::Milliseconds(renderPrepNsAvg);
             renderSubmitMsFAvg = util::chrono::Milliseconds(renderSubmitNsAvg);
 
-            if (gpuTimingAvailable) {
-                gpuDrawMsFAvg = util::chrono::Milliseconds(gpuDrawNsAvg);
-            }
-
             physicsMsFAvg = util::chrono::Milliseconds(physicsNsAvg);
             appCpuMsFAvg = util::chrono::Milliseconds(appCpuNsAvg);
 
@@ -335,7 +333,7 @@ namespace {
         static vector<float> physSamples;
         static vector<float> renderPrepSamples;
         static vector<float> renderSubmitSamples;
-        static vector<float> gpuDrawSamples;
+        static vector<optional<float>> gpuDrawSamples;
         static vector<float> appSamples;
         static vector<float> simulationStepSamples;
         static vector<float> simulationDiscardMarkers;
@@ -349,9 +347,7 @@ namespace {
             physSamples.resize(samples.size());
             renderPrepSamples.resize(samples.size());
             renderSubmitSamples.resize(samples.size());
-            if (gpuTimingAvailable) {
-                gpuDrawSamples.resize(samples.size());
-            }
+            gpuDrawSamples.assign(gpuTimingAvailable ? samples.size() : 0, nullopt);
             appSamples.resize(samples.size());
             simulationStepSamples.resize(samples.size());
             simulationDiscardMarkers.resize(samples.size());
@@ -362,8 +358,8 @@ namespace {
                 renderPrepSamples[i] = util::chrono::Milliseconds(sample.rendering.prepTime);
                 renderSubmitSamples[i] = util::chrono::Milliseconds(sample.rendering.submitTime);
                 physSamples[i] = util::chrono::Milliseconds(sample.physics.stepTime);
-                if (gpuTimingAvailable) {
-                    gpuDrawSamples[i] = util::chrono::Milliseconds(sample.rendering.gpuDrawTime);
+                if (gpuTimingAvailable && sample.rendering.gpuDrawTime) {
+                    gpuDrawSamples[i] = util::chrono::Milliseconds(*sample.rendering.gpuDrawTime);
                 }
                 appSamples[i] = util::chrono::Milliseconds(sample.application.totalTime);
                 simulationStepSamples[i] = static_cast<float>(sample.simulation.stepsThisUpdate);
@@ -429,14 +425,17 @@ namespace {
                       static_cast<int>(renderSubmitSamples.size()), 0, nullptr, nullptr, 0.0f, PLOT_Y_MIN,
                       PLOT_Y_MAX, 0, PLOT_OUTLINED, ++id, PLOT_HEIGHT_2 + PLOT_STR_Y_PAD, false);
 
-        ImguiDrawLabelValue(yPos, layout, "draw",
-                            (gpuTimingAvailable ? std::format("{:.2f}ms", gpuDrawMsFAvg) : ""), bodyFont,
-                            STATS_BODY_FONT_SIZE, PLOT_Y_PAD,
+        const auto drawText = gpuTimingAvailable && gpuDrawNsAvg
+                                  ? std::format("{:.2f}ms", util::chrono::Milliseconds(*gpuDrawNsAvg))
+                                  : "";
+        ImguiDrawLabelValue(yPos, layout, "draw", drawText, bodyFont, STATS_BODY_FONT_SIZE, PLOT_Y_PAD,
                             gpuTimingAvailable ? IM_COL32(255, 255, 255, 255) : IM_COL32(128, 128, 128, 255));
-        ImguiDrawPlot(X_POS, yPos, COLUMN_WIDTH, PLOT_HEIGHT_2, gpuDrawSamples.data(),
-                      static_cast<int>(gpuDrawSamples.size()), 0,
+        ImguiDrawPlot(X_POS, yPos, COLUMN_WIDTH, PLOT_HEIGHT_2, nullptr, 0, 0,
                       gpuTimingAvailable ? nullptr : "unavailable", &bodyFont, STATS_BODY_FONT_SIZE, PLOT_Y_MIN,
                       PLOT_Y_MAX, 0, PLOT_OUTLINED, ++id, PLOT_HEIGHT_2 + PLOT_STR_Y_PAD, !gpuTimingAvailable);
+        if (gpuTimingAvailable) {
+            ImguiDrawGpuSamples(gpuDrawSamples, PLOT_Y_MAX);
+        }
 
         ImguiDrawLabelValue(yPos, layout, "physics", std::format("{:.2f}ms", physicsMsFAvg), bodyFont,
                             STATS_BODY_FONT_SIZE, PLOT_Y_PAD);
@@ -767,6 +766,54 @@ namespace {
         PopStyleColor();
 
         EndDisabled();
+    }
+
+    void ImguiDrawGpuSamples(const vector<optional<float>>& samples, float scaleMax) {
+        using namespace ImGui;
+
+        if (samples.empty()) {
+            return;
+        }
+
+        // keep gaps in the timeline where a query has no result
+        const auto pad = GetStyle().FramePadding;
+        const auto origin = GetItemRectMin();
+        const auto size = GetItemRectSize();
+        const float width = size.x - 2.0f * pad.x;
+        const float height = size.y - 2.0f * pad.y;
+        const float step = samples.size() > 1 ? width / static_cast<float>(samples.size() - 1) : 0.0f;
+        auto* drawList = GetWindowDrawList();
+
+        const auto draw = [&](float offset, ImU32 color) {
+            float nextX = origin.x + pad.x + offset;
+            optional<ImVec2> previous;
+            for (size_t i = 0; i < samples.size(); ++i) {
+                if (!samples[i]) {
+                    previous.reset();
+                    continue;
+                }
+
+                const float x = origin.x + pad.x + offset + static_cast<float>(i) * step;
+                const bool last = i + 1 == samples.size() || !samples[i + 1];
+                if (x < nextX && !(previous && last)) {
+                    continue;
+                }
+
+                const float t = math::clamp(*samples[i] / scaleMax, 0.0f, 1.0f);
+                const ImVec2 point {x, origin.y + pad.y + offset + (1.0f - t) * height};
+                if (previous) {
+                    drawList->AddLine(*previous, point, color);
+                }
+                else if (last) {
+                    drawList->AddCircleFilled(point, 1.0f, color);
+                }
+                nextX = x + 1.0f;
+                previous = point;
+            }
+        };
+
+        draw(1.0f, IM_COL32(0, 0, 0, 255));
+        draw(0.0f, IM_COL32(255, 255, 255, 255));
     }
 
     bool ImguiDrawCheckbox(float       x,

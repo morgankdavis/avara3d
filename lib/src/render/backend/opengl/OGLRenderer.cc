@@ -354,10 +354,14 @@ void OGLRenderer::beginFrame(const Scene&               scene,
                              const RenderContext&       context,
                              const Scene::DebugOptions& debugOptions,
                              FrameStats&                stats,
-                             Profiler&                  profiler) {
+                             Profiler&                  profiler,
+                             FrameStatsHistory&         statsHistory) {
 
-    if (_glCapabilities.drawTimer) {
-        _drawTimer.begin();
+    if (_glCapabilities.drawTimer && stats.frameIndex) {
+        while (const auto result = _drawTimer.poll()) {
+            statsHistory.recordGpuDrawTime(result->frameIndex, result->time);
+        }
+        _drawTimer.begin(*stats.frameIndex);
     }
 
     prof::profile(profiler, Profiler::Tag::RenderSubmit, [&] {
@@ -417,7 +421,7 @@ void OGLRenderer::endFrame(const Scene&               scene,
     A3D_GL_CHECK();
 
     if (_glCapabilities.drawTimer) {
-        profiler.add(Profiler::Tag::GpuDraw, _drawTimer.end());
+        _drawTimer.end();
     }
 }
 

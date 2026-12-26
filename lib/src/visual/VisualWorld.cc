@@ -564,7 +564,7 @@ bool VisualWorld::draw(const Scene&             scene,
                        Scene::DebugOptions      debugOptions,
                        FrameStats&              stats,
                        Profiler&                profiler,
-                       const FrameStatsHistory& statsHistory) {
+                       FrameStatsHistory&       statsHistory) {
 
     prof::profile(profiler, Profiler::Tag::Render, [&] {
         if (!_renderContext) {
@@ -587,7 +587,7 @@ bool VisualWorld::draw(const Scene&             scene,
         }
 
         _renderContext->beginFrame(scene);
-        renderer->beginFrame(scene, *_renderContext, debugOptions, stats, profiler);
+        renderer->beginFrame(scene, *_renderContext, debugOptions, stats, profiler, statsHistory);
 
         if (auto didBeginFrame = didBeginFrameCallback()) {
             prof::profile(profiler, Profiler::Tag::Application, [&] {
