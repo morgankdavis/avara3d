@@ -360,16 +360,20 @@ void OGLRenderer::beginFrame(const Scene&               scene,
         _drawTimer.begin();
     }
 
-    _boundPipeline = nullptr;
+    prof::profile(profiler, Profiler::Tag::RenderSubmit, [&] {
+        _boundPipeline = nullptr;
 
-    const auto fbSize = context.framebufferSize();
+        const auto fbSize = context.framebufferSize();
 #ifdef A3D_GL_WEB
-    _webSceneTarget->prepare(static_cast<GLsizei>(fbSize.x), static_cast<GLsizei>(fbSize.y),
-                             context.defaultFramebuffer());
+        _webSceneTarget->prepare(static_cast<GLsizei>(fbSize.x), static_cast<GLsizei>(fbSize.y),
+                                 context.defaultFramebuffer());
 #endif
-    glViewport(0, 0, static_cast<GLsizei>(fbSize.x), static_cast<GLsizei>(fbSize.y));
+        glViewport(0, 0, static_cast<GLsizei>(fbSize.x), static_cast<GLsizei>(fbSize.y));
+    });
 
-    _imguiContext.beginFrame(context);
+    prof::profile(profiler, Profiler::Tag::Overlay, [&] {
+        _imguiContext.beginFrame(context);
+    });
 }
 
 void OGLRenderer::endFrame(const Scene&               scene,
@@ -382,23 +386,31 @@ void OGLRenderer::endFrame(const Scene&               scene,
     // give the overlay the latest completed memory snapshot
     stats.gpuResources.memory = _memoryTracker.stats();
 
-    _statsOverlay.draw(context, scene, stats, statsHistory, debugOptions, _capabilities.gpuTiming);
+    prof::profile(profiler, Profiler::Tag::Overlay, [&] {
+        _statsOverlay.draw(context, scene, stats, statsHistory, debugOptions, _capabilities.gpuTiming);
+    });
 
     // ImGui's WebGL backend doesn't manage WEBGL_polygon_mode state.
     // restore normal polygon rasterization before presenting the scene and drawing ImGui.
 #ifdef A3D_GL_WEB
-    if (_glCapabilities.polygonMode) {
-        glPolygonModeWEBGL(GL_FRONT_AND_BACK, GL_FILL_WEBGL);
-        glDisable(GL_POLYGON_OFFSET_LINE_WEBGL);
-    }
-    _webSceneTarget->present(context.defaultFramebuffer(), _fullscreenTriangleVao);
-    _boundPipeline = nullptr;
-#elif defined(A3D_GL_DESKTOP)
-    // ImGui supplies display-encoded colors, including the stats overlay.
-    glDisable(GL_FRAMEBUFFER_SRGB);
+    prof::profile(profiler, Profiler::Tag::RenderSubmit, [&] {
+        if (_glCapabilities.polygonMode) {
+            glPolygonModeWEBGL(GL_FRONT_AND_BACK, GL_FILL_WEBGL);
+            glDisable(GL_POLYGON_OFFSET_LINE_WEBGL);
+        }
+        _webSceneTarget->present(context.defaultFramebuffer(), _fullscreenTriangleVao);
+        _boundPipeline = nullptr;
+    });
 #endif
-    _imguiContext.endFrame();
-    syncImguiMemoryStats();
+
+    prof::profile(profiler, Profiler::Tag::Overlay, [&] {
+#ifdef A3D_GL_DESKTOP
+    // ImGui supplies display-encoded colors, including the stats overlay.
+        glDisable(GL_FRAMEBUFFER_SRGB);
+#endif
+        _imguiContext.endFrame();
+        syncImguiMemoryStats();
+    });
     // publish the final memory state for this completed frame
     stats.gpuResources.memory = _memoryTracker.stats();
 
@@ -489,7 +501,7 @@ void OGLRenderer::clear(const ClearCommand& cmd, const RenderContext& context) {
 
 void OGLRenderer::render(const PassAssembly& assembly, const FrameParams& frame) {
 
-    const auto drawPacket = prof::profile(frame.profiler, Profiler::Tag::RenderPrep, [&] {
+    const auto drawPacket = prof::profile(frame.profiler, Profiler::Tag::RenderResolve, [&] {
         return _resolver->resolve(assembly, frame);
     });
 

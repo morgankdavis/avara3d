@@ -54,7 +54,7 @@ void Profiler::add(const string& key, chrono::nanoseconds ns) noexcept {
 //     }
 // }
 
-chrono::nanoseconds Profiler::time(Tag tag) {
+chrono::nanoseconds Profiler::time(Tag tag) const {
     const auto index = static_cast<size_t>(tag);
     A3D_ASSERT(index < TAG_COUNT);
     return _taggedSamples[index];

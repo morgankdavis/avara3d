@@ -14,7 +14,6 @@
 #include <utility>
 
 #include "a3d/input/InputContext.h"
-#include "a3d/physics/PhysicsWorld.h"
 #include "a3d/profile/FrameStats.h"
 #include "a3d/profile/Profile.h"
 #include "a3d/scene/Scene.h"
@@ -293,11 +292,6 @@ bool Runner::update(TimePoint now) {
         stats.updateIndex = updateInfo.updateIndex;
         stats.frameInterval = chrono::duration_cast<chrono::nanoseconds>(interval);
 
-        auto& simulation = stats.simulation;
-        simulation.stepCount = _simulationStepCount;
-        simulation.time = _simulationTime;
-        simulation.totalDiscardedTime = _totalDiscardedSimulationTime;
-
         if (auto callback = updateCallback()) {
             prof::profile(_profiler, Profiler::Tag::Application, [&] {
                 callback(*this, updateInfo);
@@ -312,6 +306,7 @@ bool Runner::update(TimePoint now) {
 
         _scene.updateInput(inputInfo, _profiler);
 
+        auto& simulation = stats.simulation;
         simulation.timeStep = _timeStep;
         simulation.maxCatchUpSteps = _maxCatchUpSteps;
 
@@ -334,36 +329,19 @@ bool Runner::update(TimePoint now) {
                 }
             }
 
-            if (auto physicsWorld = _scene.physicsWorld()) {
-                const auto inventory = physicsWorld->inventory();
-                stats.physics.staticBodies = inventory.staticBodies;
-                stats.physics.dynamicBodies = inventory.dynamicBodies;
-                stats.physics.kinematicBodies = inventory.kinematicBodies;
-                stats.physics.activeContacts = inventory.activeContacts;
-                stats.physics.primitiveShapes = inventory.primitiveShapes;
-                stats.physics.boundingBoxShapes = inventory.boundingBoxShapes;
-                stats.physics.convexHullShapes = inventory.convexHullShapes;
-                stats.physics.concavePolyhedronShapes = inventory.concavePolyhedronShapes;
+            if (const auto* physicsWorld = _scene.physicsWorld()) {
+                stats.physics.collect(*physicsWorld);
             }
+        }
 
-            simulation.stepCount = _simulationStepCount;
-            simulation.time = _simulationTime;
-            simulation.totalDiscardedTime = _totalDiscardedSimulationTime;
+        collectSimulationStats(simulation);
 
-            if (_state == State::Running) {
-                renderFrame(updateInfo, stats);
-            }
+        if (_state == State::Running) {
+            renderFrame(updateInfo, stats);
         }
     });
 
-    stats.frameTime = _profiler.time(Profiler::Tag::Frame);
-    stats.rendering.prepTime = _profiler.time(Profiler::Tag::RenderPrep);
-    stats.rendering.submitTime = _profiler.time(Profiler::Tag::RenderSubmit);
-    stats.rendering.gpuDrawTime = _profiler.time(Profiler::Tag::GpuDraw);
-    stats.rendering.presentTime = _profiler.time(Profiler::Tag::Present);
-    stats.physics.stepTime = _profiler.time(Profiler::Tag::Physics);
-    stats.application.totalTime = _profiler.time(Profiler::Tag::Application);
-
+    stats.collect(_profiler);
     _frameStatsHistory.add(stats);
     _profiler.reset();
 
@@ -430,6 +408,12 @@ void Runner::executeSimulationStep() {
 
     _simulationTime = info.endTime;
     ++_simulationStepCount;
+}
+
+void Runner::collectSimulationStats(SimulationStats& stats) const {
+    stats.stepCount = _simulationStepCount;
+    stats.time = _simulationTime;
+    stats.totalDiscardedTime = _totalDiscardedSimulationTime;
 }
 
 bool Runner::renderFrame(const UpdateInfo& info, FrameStats& stats) {

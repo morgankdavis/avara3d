@@ -15,6 +15,9 @@
 
 namespace a3d {
 
+class PhysicsWorld;
+class Profiler;
+
 struct RenderMemoryStats {
 
     struct Usage {
@@ -74,13 +77,29 @@ struct SimulationStats {
 
 struct RenderingStats {
 
+    // wall time from entry to VisualWorld::draw() until just before swapBuffers()
+    std::chrono::nanoseconds renderTime {};
+
+    // sum of gather, assemble, sort and resolve
     std::chrono::nanoseconds prepTime {};
+    std::chrono::nanoseconds gatherTime {}; // includes view and projection setup
+    std::chrono::nanoseconds assembleTime {};
+    std::chrono::nanoseconds sortTime {};
+    std::chrono::nanoseconds resolveTime {};
+
     std::chrono::nanoseconds submitTime {};
+    std::chrono::nanoseconds overlayTime {}; // ImGui setup, stats overlay and UI submission
     std::chrono::nanoseconds gpuDrawTime {};
     std::chrono::nanoseconds presentTime {}; // wall time spent inside swapBuffers()
 };
 
 struct PhysicsStats {
+
+    // [Internal Member Functions]
+
+    void collect(const PhysicsWorld& world);
+
+    // [Internal Member Variables]
 
     std::chrono::nanoseconds stepTime {};
 
@@ -118,6 +137,12 @@ struct SceneStats {
 
 // cne sample per Runner update, including updates that do not render
 struct FrameStats {
+
+    // [Internal Member Functions]
+
+    void collect(const Profiler& profiler);
+
+    // [Internal Member Variables]
 
     std::uint64_t                updateIndex {0}; // zero-based Runner update
     std::optional<std::uint64_t> frameIndex {};   // zero-based rendered frame, if any

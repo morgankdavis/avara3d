@@ -12,7 +12,6 @@
 #include <cmath>
 #include <format>
 #include <stdexcept>
-#include <tuple>
 #include <utility>
 #include <variant>
 
@@ -567,82 +566,90 @@ bool VisualWorld::draw(const Scene&             scene,
                        Profiler&                profiler,
                        const FrameStatsHistory& statsHistory) {
 
-    if (!_renderContext) {
-        throw logic_error(std::format("No RenderContext attached to VisualWorld {:p}",
-                                      static_cast<void*>(this)));
-    }
+    prof::profile(profiler, Profiler::Tag::Render, [&] {
+        if (!_renderContext) {
+            throw logic_error(std::format("No RenderContext attached to VisualWorld {:p}",
+                                          static_cast<void*>(this)));
+        }
 
-    auto renderer = _renderContext->renderer();
-    if (!renderer) {
-        throw logic_error(std::format("No Renderer attached to RenderContext {:p}",
-                                      static_cast<void*>(_renderContext)));
-    }
+        auto renderer = _renderContext->renderer();
+        if (!renderer) {
+            throw logic_error(std::format("No Renderer attached to RenderContext {:p}",
+                                          static_cast<void*>(_renderContext)));
+        }
 
-    util::flow::once([&] {
-        firstDraw();
-    });
+        util::flow::once([&] {
+            firstDraw();
+        });
 
-    if (!renderer->capabilities().wireframeRendering) {
-        debugOptions &= ~Scene::DebugOptions::ShowMeshWireframes;
-    }
+        if (!renderer->capabilities().wireframeRendering) {
+            debugOptions &= ~Scene::DebugOptions::ShowMeshWireframes;
+        }
 
-    _renderContext->beginFrame(scene);
-
-    prof::profile(profiler, Profiler::Tag::RenderSubmit, [&] {
+        _renderContext->beginFrame(scene);
         renderer->beginFrame(scene, *_renderContext, debugOptions, stats, profiler);
-    });
 
-    if (auto didBeginFrame = didBeginFrameCallback()) {
-        prof::profile(profiler, Profiler::Tag::Application, [&] {
-            didBeginFrame(*this, info);
-        });
-    }
+        if (auto didBeginFrame = didBeginFrameCallback()) {
+            prof::profile(profiler, Profiler::Tag::Application, [&] {
+                didBeginFrame(*this, info);
+            });
+        }
 
-    auto pov = pointOfView().lock();
-    auto camera = pov ? pov->camera() : nullptr;
-    bool povValid = true;
+        auto pov = pointOfView().lock();
+        auto camera = pov ? pov->camera() : nullptr;
+        bool povValid = true;
 
-    if (!pov) {
-        log::e()("No point of view!");
-        povValid = false;
-    }
-    else if (pov->scene() != &scene) {
-        log::e()("Point of view not in our scene!");
-        povValid = false;
-    }
-    else if (!camera) {
-        log::e()("Point of view has no camera!");
-        povValid = false;
-    }
+        if (!pov) {
+            log::e()("No point of view!");
+            povValid = false;
+        }
+        else if (pov->scene() != &scene) {
+            log::e()("Point of view not in our scene!");
+            povValid = false;
+        }
+        else if (!camera) {
+            log::e()("Point of view has no camera!");
+            povValid = false;
+        }
 
-    if (povValid) {
+        if (povValid) {
 
-        auto [view, proj, assembly] = prof::profile(profiler, Profiler::Tag::RenderPrep, [&] {
-            auto v = inverse(pov->worldTransform());
-            auto p = camera->projection(_renderContext->framebufferSize());
-            auto sceneGlob = SceneGatherer::Gather(scene, v, physicsWorld, debugOptions, stats.scene,
-                                                   std::move(_meshOwners));
-            auto a = PassAssembler::Assemble(sceneGlob);
-            PassSorter::SortItems(a);
-            return std::tuple {v, p, std::move(a)};
-        });
+            Renderer::FrameParams params {*_renderContext, profiler};
 
-        Renderer::FrameParams params = {*_renderContext, profiler, view, proj, camera->contrast()};
-        renderer->render(assembly, params);
-        _meshOwners = std::move(assembly.meshes);
-    }
-    else {
-        _meshOwners.clear();
-        prof::profile(profiler, Profiler::Tag::RenderSubmit, [&] {
-            renderer->clear(Renderer::ClearCommand {}, *_renderContext);
-        });
-    }
+            // release the gathered item list before resolving the assembly
+            const auto prepareAssembly = [&] {
+                auto sceneGlob = prof::profile(profiler, Profiler::Tag::RenderGather, [&] {
+                    params.view = inverse(pov->worldTransform());
+                    params.proj = camera->projection(_renderContext->framebufferSize());
+                    return SceneGatherer::Gather(scene, params.view, physicsWorld, debugOptions, stats.scene,
+                                                 std::move(_meshOwners));
+                });
 
-    prof::profile(profiler, Profiler::Tag::RenderSubmit, [&] {
+                auto assembly = prof::profile(profiler, Profiler::Tag::RenderAssemble, [&] {
+                    return PassAssembler::Assemble(sceneGlob);
+                });
+
+                prof::profile(profiler, Profiler::Tag::RenderSort, [&] {
+                    PassSorter::SortItems(assembly);
+                });
+                return assembly;
+            };
+
+            auto assembly = prepareAssembly();
+            params.contrast = camera->contrast();
+            renderer->render(assembly, params);
+            _meshOwners = std::move(assembly.meshes);
+        }
+        else {
+            _meshOwners.clear();
+            prof::profile(profiler, Profiler::Tag::RenderSubmit, [&] {
+                renderer->clear(Renderer::ClearCommand {}, *_renderContext);
+            });
+        }
+
         renderer->endFrame(scene, *_renderContext, debugOptions, stats, profiler, statsHistory);
+        _renderContext->endFrame(scene);
     });
-
-    _renderContext->endFrame(scene);
 
     prof::profile(profiler, Profiler::Tag::Present, [&] {
         _renderContext->swapBuffers();

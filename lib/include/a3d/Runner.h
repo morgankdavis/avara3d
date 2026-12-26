@@ -251,6 +251,7 @@ private:
     void              advanceSimulation(const UpdateInfo& info, SimulationStats& stats);
     void              executePendingSimulationSteps(SimulationStats& stats);
     void              executeSimulationStep();
+    void              collectSimulationStats(SimulationStats& stats) const;
 
     bool              renderFrame(const UpdateInfo& info, FrameStats& stats);
 

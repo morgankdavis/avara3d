@@ -24,8 +24,13 @@ public:
 
     enum class Tag {
         Frame,
-        RenderPrep,
+        Render,
+        RenderGather,
+        RenderAssemble,
+        RenderSort,
+        RenderResolve,
         RenderSubmit,
+        Overlay,
         GpuDraw,
         Present,
         Physics,
@@ -52,7 +57,7 @@ public:
     // void                     subtract(Tag tag, std::chrono::nanoseconds ns); // ! untested
     // void                     subtract(const std::string& key, std::chrono::nanoseconds ns); // ! untested
 
-    std::chrono::nanoseconds time(Tag tag);
+    std::chrono::nanoseconds time(Tag tag) const;
     std::chrono::nanoseconds time(const std::string& key); // ! untested
 
     void                     reset();
