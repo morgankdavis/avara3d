@@ -614,7 +614,7 @@ bool VisualWorld::draw(const Scene&             scene,
 
         if (povValid) {
 
-            Renderer::FrameParams params {*_renderContext, profiler};
+            Renderer::FrameParams params {*_renderContext, profiler, stats.rendering};
 
             // release the gathered item list before resolving the assembly
             const auto prepareAssembly = [&] {

@@ -14,6 +14,22 @@ namespace a3d {
 
 // [Internal Member Functions]
 
+void RenderingStats::collect(const Profiler& profiler) {
+    renderTime = profiler.time(Profiler::Tag::Render);
+    gatherTime = profiler.time(Profiler::Tag::RenderGather);
+    assembleTime = profiler.time(Profiler::Tag::RenderAssemble);
+    sortTime = profiler.time(Profiler::Tag::RenderSort);
+    resolveTime = profiler.time(Profiler::Tag::RenderResolve);
+    prepTime = gatherTime + assembleTime + sortTime + resolveTime;
+    submitTime = profiler.time(Profiler::Tag::RenderSubmit);
+    panelTime = profiler.time(Profiler::Tag::Panel);
+    presentTime = profiler.time(Profiler::Tag::Present);
+}
+
+std::uint32_t RenderingStats::drawCalls() const {
+    return opaqueDrawCalls + maskDrawCalls + transparentDrawCalls + otherDrawCalls;
+}
+
 void PhysicsStats::collect(const PhysicsWorld& world) {
     const auto inventory = world.inventory();
     staticBodies = inventory.staticBodies;
@@ -52,17 +68,7 @@ void ApplicationStats::collect(const Profiler& profiler) {
 void FrameStats::collect(const Profiler& profiler) {
     frameTime = profiler.time(Profiler::Tag::Frame);
 
-    rendering.renderTime = profiler.time(Profiler::Tag::Render);
-    rendering.gatherTime = profiler.time(Profiler::Tag::RenderGather);
-    rendering.assembleTime = profiler.time(Profiler::Tag::RenderAssemble);
-    rendering.sortTime = profiler.time(Profiler::Tag::RenderSort);
-    rendering.resolveTime = profiler.time(Profiler::Tag::RenderResolve);
-    rendering.prepTime = rendering.gatherTime + rendering.assembleTime + rendering.sortTime
-                         + rendering.resolveTime;
-    rendering.submitTime = profiler.time(Profiler::Tag::RenderSubmit);
-    rendering.panelTime = profiler.time(Profiler::Tag::Panel);
-    rendering.presentTime = profiler.time(Profiler::Tag::Present);
-
+    rendering.collect(profiler);
     physics.stepTime = profiler.time(Profiler::Tag::Physics);
     application.collect(profiler);
 }

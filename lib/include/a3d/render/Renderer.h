@@ -19,6 +19,7 @@
 namespace a3d {
 
 struct FrameStats;
+struct RenderingStats;
 struct RenderMemoryStats;
 struct PassAssembly;
 
@@ -61,6 +62,7 @@ public:
     struct FrameParams {
         const RenderContext& context;
         Profiler&            profiler;
+        RenderingStats&      stats;
         math::mat4           view     = math::mat4(1.0f);
         math::mat4           proj     = math::mat4(1.0f);
         float                contrast = 0.0f;

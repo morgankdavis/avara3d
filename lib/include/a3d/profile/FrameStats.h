@@ -78,6 +78,14 @@ struct SimulationStats {
 
 struct RenderingStats {
 
+    // [Internal Member Functions]
+
+    void          collect(const Profiler& profiler);
+
+    std::uint32_t drawCalls() const;
+
+    // [Internal Member Variables]
+
     // wall time from entry to VisualWorld::draw() until just before swapBuffers()
     std::chrono::nanoseconds renderTime {};
 
@@ -94,6 +102,22 @@ struct RenderingStats {
 
     // filled in by the renderer when the GPU query completes
     std::optional<std::chrono::nanoseconds> gpuDrawTime {};
+
+    // scene submission only, excluding ImGui and the WebGL presentation draw
+    std::uint32_t opaqueDrawCalls {0};
+    std::uint32_t maskDrawCalls {0};
+    std::uint32_t transparentDrawCalls {0};
+    std::uint32_t otherDrawCalls {0}; // background, ground, wireframe and lines
+    std::uint64_t triangles {0};
+
+    // includes the first binding in each submission
+    std::uint32_t pipelineChanges {0};
+    std::uint32_t programChanges {0};
+    std::uint32_t textureBinds {0};
+
+    std::uint32_t culledItems {0}; // reserved for explicit visibility culling
+    std::uint32_t submittedItems {0}; // mesh items that issued a draw, including wireframe
+    std::uint32_t renderPasses {0}; // passes that issued at least one draw
 };
 
 struct PhysicsStats {

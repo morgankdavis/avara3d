@@ -13,6 +13,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <memory>
+#include <optional>
 #include <stdexcept>
 #include <utility>
 #include <variant>
@@ -556,14 +557,19 @@ void OGLRenderer::draw(const OGLDrawPacket& packet, const FrameParams& frame) {
         drawGround(*packet.groundPass, frame);
     }
 
+    using PassKind = PipelineDesc::PassKind;
+    auto& stats = frame.stats;
+
+    // the resolver keeps mesh items grouped by pass, even across pipeline changes
+    optional<PassKind> previousPass;
     const OGLMaterial* boundMaterial = nullptr;
     for (const auto& item : packet.items) {
         if (_boundPipeline != &item.pipeline) {
-            bindPipeline(item.pipeline);
+            bindPipeline(item.pipeline, stats);
             boundMaterial = nullptr;
         }
         if (item.material && item.material != boundMaterial) {
-            bindMaterial(*item.material);
+            bindMaterial(*item.material, stats);
             boundMaterial = item.material;
         }
 
@@ -574,7 +580,31 @@ void OGLRenderer::draw(const OGLDrawPacket& packet, const FrameParams& frame) {
             program.setUniform("normalMat", normalMat);
         }
         UploadMVP(program, item.source.model, frame.view, frame.proj);
-        drawElements(item.element);
+        if (!drawElements(item.element, stats)) {
+            continue;
+        }
+
+        ++stats.submittedItems;
+        const auto pass = item.pipeline.desc.passKind;
+        if (previousPass != pass) {
+            ++stats.renderPasses;
+            previousPass = pass;
+        }
+
+        switch (pass) {
+            case PassKind::Opaque:
+                ++stats.opaqueDrawCalls;
+                break;
+            case PassKind::Mask:
+                ++stats.maskDrawCalls;
+                break;
+            case PassKind::Transparent:
+                ++stats.transparentDrawCalls;
+                break;
+            default:
+                ++stats.otherDrawCalls;
+                break;
+        }
     }
 
     if (packet.linesPass) {
@@ -583,7 +613,7 @@ void OGLRenderer::draw(const OGLDrawPacket& packet, const FrameParams& frame) {
 }
 
 void OGLRenderer::drawBackground(const OGLDrawPacket::BackgroundPass& pass, const FrameParams& frame) {
-    bindPipeline(pass.pipeline);
+    bindPipeline(pass.pipeline, frame.stats);
     auto& program = pass.pipeline.program;
 
     const bool usesCubemap = pass.cubemap.texture != 0;
@@ -591,6 +621,7 @@ void OGLRenderer::drawBackground(const OGLDrawPacket::BackgroundPass& pass, cons
     if (usesCubemap) {
         program.bindTexture("cubeSampler", GL_TEXTURE_CUBE_MAP, GL_TEXTURE0, pass.cubemap.texture,
                             pass.cubemap.sampler, 0);
+        ++frame.stats.textureBinds;
     }
     else {
         program.setUniform("backgroundColor", pass.color);
@@ -599,11 +630,14 @@ void OGLRenderer::drawBackground(const OGLDrawPacket::BackgroundPass& pass, cons
 
     // Keep the background centered on the viewer.
     UploadMVP(program, mat4(1.0f), mat4(mat3(frame.view)), frame.proj);
-    drawElements(pass.element);
+    if (drawElements(pass.element, frame.stats)) {
+        ++frame.stats.otherDrawCalls;
+        ++frame.stats.renderPasses;
+    }
 }
 
 void OGLRenderer::drawGround(const OGLDrawPacket::GroundPass& pass, const FrameParams& frame) {
-    bindPipeline(pass.pipeline);
+    bindPipeline(pass.pipeline, frame.stats);
     auto& program = pass.pipeline.program;
 
     const auto& ground = pass.ground;
@@ -649,7 +683,7 @@ void OGLRenderer::drawGround(const OGLDrawPacket::GroundPass& pass, const FrameP
 
         program.setUniform("groundFillType", 1u);
 
-        bindMaterial(*pass.material);
+        bindMaterial(*pass.material, frame.stats);
     }
 
     const bool radialFadeEnabled = ground.radialFade.has_value();
@@ -673,19 +707,25 @@ void OGLRenderer::drawGround(const OGLDrawPacket::GroundPass& pass, const FrameP
     glBindVertexArray(_fullscreenTriangleVao);
     glDrawArrays(GL_TRIANGLES, 0, 3);
     glBindVertexArray(0);
+    ++frame.stats.otherDrawCalls;
+    ++frame.stats.triangles;
+    ++frame.stats.renderPasses;
 }
 
 void OGLRenderer::drawLines(const OGLDrawPacket::LinesPass& pass, const FrameParams& frame) {
-    bindPipeline(pass.pipeline);
+    bindPipeline(pass.pipeline, frame.stats);
     UploadMVP(pass.pipeline.program, pass.model, frame.view, frame.proj);
     glBindVertexArray(pass.vao);
     glDrawArrays(GL_LINES, 0, pass.vertexCount);
     glBindVertexArray(0);
+    ++frame.stats.otherDrawCalls;
+    ++frame.stats.renderPasses;
 }
 
-void OGLRenderer::bindPipeline(const OGLPipeline& pipeline) {
+void OGLRenderer::bindPipeline(const OGLPipeline& pipeline, RenderingStats& stats) {
     if (!_boundPipeline || &_boundPipeline->program != &pipeline.program) {
         pipeline.program.use();
+        ++stats.programChanges;
     }
 
     if (pipeline.desc.doubleSided) {
@@ -749,9 +789,10 @@ void OGLRenderer::bindPipeline(const OGLPipeline& pipeline) {
 #endif
 
     _boundPipeline = &pipeline;
+    ++stats.pipelineChanges;
 }
 
-void OGLRenderer::bindMaterial(const OGLMaterial& material) {
+void OGLRenderer::bindMaterial(const OGLMaterial& material, RenderingStats& stats) {
     auto& program = _boundPipeline->program;
 
     program.setUniform("specularExponent", material.specularExponent);
@@ -780,6 +821,7 @@ void OGLRenderer::bindMaterial(const OGLMaterial& material) {
             program.setUniform(transformName, property.uvTransform);
             program.bindTexture(samplerName, GL_TEXTURE_2D, GL_TEXTURE0 + unit, property.binding.texture,
                                 property.binding.sampler, unit);
+            ++stats.textureBinds;
         }
     };
 
@@ -793,16 +835,22 @@ void OGLRenderer::bindMaterial(const OGLMaterial& material) {
                   "emissionUVChannel", "emissionUVTransform");
 }
 
-void OGLRenderer::drawElements(const OGLMeshElement& element) {
+bool OGLRenderer::drawElements(const OGLMeshElement& element, RenderingStats& stats) {
     A3D_ASSERT(element.vao);
 
     glBindVertexArray(element.vao);
     if (element.indexCount > 0) {
         glDrawElements(GL_TRIANGLES, static_cast<GLsizei>(element.indexCount), element.indexType, nullptr);
+        stats.triangles += element.indexCount / 3u;
     }
     else if (element.vertexCount > 0) {
         glDrawArrays(GL_TRIANGLES, 0, static_cast<GLsizei>(element.vertexCount));
+        stats.triangles += element.vertexCount / 3u;
     }
+    else {
+        return false;
+    }
+    return true;
 }
 
 void OGLRenderer::syncImguiMemoryStats() {

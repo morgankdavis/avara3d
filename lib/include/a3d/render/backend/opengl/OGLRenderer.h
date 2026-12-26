@@ -90,9 +90,9 @@ private:
     void drawBackground(const OGLDrawPacket::BackgroundPass& pass, const FrameParams& frame);
     void drawGround(const OGLDrawPacket::GroundPass& pass, const FrameParams& frame);
     void drawLines(const OGLDrawPacket::LinesPass& pass, const FrameParams& frame);
-    void bindPipeline(const OGLPipeline& pipeline);
-    void bindMaterial(const OGLMaterial& material);
-    void drawElements(const OGLMeshElement& element);
+    void bindPipeline(const OGLPipeline& pipeline, RenderingStats& stats);
+    void bindMaterial(const OGLMaterial& material, RenderingStats& stats);
+    bool drawElements(const OGLMeshElement& element, RenderingStats& stats);
     void syncImguiMemoryStats();
 
     // [Private Member Variables]
