@@ -11,12 +11,18 @@
 
 #include <chrono>
 #include <cstdint>
+#include <memory>
 #include <optional>
+#include <string>
+#include <string_view>
+
+#include "a3d/Math.h"
 
 namespace a3d {
 
 class PhysicsWorld;
 class Profiler;
+class RenderContext;
 class Scene;
 
 struct RenderMemoryStats {
@@ -215,6 +221,39 @@ struct SceneStats {
     std::uint32_t cameras {0};
 };
 
+struct SystemStats {
+
+    // [Internal Types]
+
+    struct Graphics {
+        std::string renderer;
+        std::string version;
+        std::string vendor;
+        std::string gpu;
+    };
+
+    // [Internal Static Members]
+
+    // build target, including WebAssembly on the web
+    static const std::string_view platform;
+    static const std::string_view architecture;
+
+    // [Internal Member Functions]
+
+    void collect(const RenderContext& context);
+
+    // [Internal Member Variables]
+
+    // shared by all samples from the same renderer, empty on headless updates
+    std::shared_ptr<const Graphics> graphics {};
+
+    math::uvec2   windowSize {};      // logical viewport
+    math::uvec2   framebufferSize {}; // output pixels
+    math::uvec2   renderSize {};      // scene target pixels
+    std::uint32_t msaaSamples {0};    // actual scene samples, zero when disabled
+    bool          vSyncEnabled {false};
+};
+
 // cne sample per Runner update, including updates that do not render
 struct FrameStats {
 
@@ -239,6 +278,7 @@ struct FrameStats {
     ApplicationStats             application {};
     GPUResourceStats             gpuResources {};
     SceneStats                   scene {};
+    SystemStats                  system {};
 };
 
 } // namespace a3d

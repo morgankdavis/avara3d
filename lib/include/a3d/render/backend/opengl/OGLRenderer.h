@@ -10,7 +10,9 @@
 #define AVARA3D_RENDER_BACKEND_OPENGL_OGLRENDERER_H
 
 #include <memory>
+#include <optional>
 
+#include "a3d/profile/FrameStats.h"
 #include "a3d/render/Renderer.h"
 #include "a3d/render/backend/opengl/GLTypes.h"
 #include "a3d/render/backend/opengl/ImguiContext.h"
@@ -100,9 +102,12 @@ private:
     bool _isInitialized;
     OGLRenderer::Capabilities    _glCapabilities;
     Renderer::Capabilities       _capabilities;
+    SystemStats                  _system;
     OGLMemoryTracker             _memoryTracker;
 #ifdef A3D_GL_WEB
     std::unique_ptr<WebSceneTarget> _webSceneTarget;
+#else
+    std::optional<gl::uint_t>    _sampleFramebuffer;
 #endif
     OGLResourceCache             _resourceCache;
     const OGLPipeline*           _boundPipeline;

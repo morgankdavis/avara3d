@@ -70,7 +70,7 @@ namespace {
 
     // [Private Non-Member Prototypes]
 
-    void LogGLInfo();
+    shared_ptr<const SystemStats::Graphics> ReadGraphicsInfo();
 
     void UploadMVP(GLSLProgram& program, const mat4& model, const mat4& view, const mat4& proj);
     void UploadDrawUniforms(const PassAssembly::Item& item, GLSLProgram& program);
@@ -93,6 +93,7 @@ struct OGLRenderer::WebSceneTarget {
     GLsizei           width {};
     GLsizei           height {};
     GLsizei           samples {};
+    GLint             actualSamples {};
     GLuint            framebuffer {};
     GLuint            colorTexture {};
     GLuint            msaaFramebuffer {};
@@ -114,6 +115,7 @@ struct OGLRenderer::WebSceneTarget {
     }
 
     void release() {
+        actualSamples = 0;
         if (!framebuffer) {
             return;
         }
@@ -156,7 +158,6 @@ struct OGLRenderer::WebSceneTarget {
                 glRenderbufferStorage(GL_RENDERBUFFER, format, width, height);
             }
             glFramebufferRenderbuffer(GL_FRAMEBUFFER, attachment, GL_RENDERBUFFER, id);
-            GLint actualSamples = 0;
             glGetRenderbufferParameteriv(GL_RENDERBUFFER, GL_RENDERBUFFER_SAMPLES, &actualSamples);
             track(Namespace::Renderbuffer, id, actualSamples);
         };
@@ -264,9 +265,6 @@ bool OGLRenderer::InitGL(GLGetProcAddress getProcAddress) {
 #endif
 
     initialized = true;
-
-    LogGLInfo();
-
     return true;
 }
 
@@ -303,6 +301,11 @@ OGLRenderer::~OGLRenderer() {
 
 bool OGLRenderer::initialize(const RenderContext& context) {
     log::i();
+
+    _system.graphics = ReadGraphicsInfo();
+#ifndef A3D_GL_WEB
+    _sampleFramebuffer.reset();
+#endif
 
 #ifdef A3D_GL_DESKTOP
     _glCapabilities.polygonMode = true;
@@ -394,6 +397,8 @@ void OGLRenderer::endFrame(const Scene&               scene,
                            Profiler&                  profiler,
                            const FrameStatsHistory&   statsHistory) {
 
+    stats.system = _system;
+
     auto& resources = stats.gpuResources;
     _resourceCache.collect(resources);
     resources.programs = _resolver->programCount();
@@ -440,12 +445,28 @@ void OGLRenderer::endFrame(const Scene&               scene,
 
 void OGLRenderer::clear(const ClearCommand& cmd, const RenderContext& context) {
 
-    const auto fbSize = context.framebufferSize();
+    _system.collect(context);
+    const auto fbSize = _system.framebufferSize;
 #ifdef A3D_GL_WEB
     _webSceneTarget->bind();
+    _system.renderSize = {static_cast<uint32_t>(_webSceneTarget->width),
+                          static_cast<uint32_t>(_webSceneTarget->height)};
+    _system.msaaSamples = static_cast<uint32_t>(_webSceneTarget->actualSamples);
 #else
     // GLFW uses framebuffer 0. QOpenGLWidget supplies its own non-zero framebuffer.
-    glBindFramebuffer(GL_FRAMEBUFFER, context.defaultFramebuffer());
+    const auto framebuffer = context.defaultFramebuffer();
+    glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
+
+    // query the bound scene target on first use, replacement or resize
+    if (_sampleFramebuffer != framebuffer || _system.renderSize != fbSize) {
+        GLint samples = 0;
+        if (fbSize.x && fbSize.y) {
+            glGetIntegerv(GL_SAMPLES, &samples);
+        }
+        _sampleFramebuffer = framebuffer;
+        _system.renderSize = fbSize;
+        _system.msaaSamples = static_cast<uint32_t>(samples);
+    }
 #endif
 #ifdef A3D_GL_DESKTOP
     // Scene shaders and clear colors are linear. OpenGL encodes writes to sRGB attachments.
@@ -895,14 +916,28 @@ namespace {
 
     // [Private Non-Member Functions]
 
-    void LogGLInfo() {
-        const GLubyte* vendor = glGetString(GL_VENDOR);
-        const GLubyte* renderer = glGetString(GL_RENDERER);
-        const GLubyte* version = glGetString(GL_VERSION);
+    shared_ptr<const SystemStats::Graphics> ReadGraphicsInfo() {
+        const auto read = [](GLenum name) {
+            const auto* value = reinterpret_cast<const char*>(glGetString(name));
+            return value ? value : "";
+        };
 
-        log::i()("GL_VENDOR: {}", reinterpret_cast<const char*>(vendor));
-        log::i()("GL_RENDERER: {}", reinterpret_cast<const char*>(renderer));
-        log::i()("GL_VERSION: {}", reinterpret_cast<const char*>(version));
+        auto info = make_shared<SystemStats::Graphics>();
+#if defined(A3D_GL_WEB)
+        info->renderer = "webgl";
+#elif defined(A3D_GL_ES)
+        info->renderer = "opengl es";
+#else
+        info->renderer = "opengl";
+#endif
+        info->version = read(GL_VERSION);
+        info->vendor = read(GL_VENDOR);
+        info->gpu = read(GL_RENDERER);
+
+        log::i()("GL_VENDOR: {}", info->vendor);
+        log::i()("GL_RENDERER: {}", info->gpu);
+        log::i()("GL_VERSION: {}", info->version);
+        return info;
     }
 
     void UploadMVP(GLSLProgram& program, const mat4& model, const mat4& view, const mat4& proj) {
