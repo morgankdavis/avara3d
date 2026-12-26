@@ -104,7 +104,7 @@ unique_ptr<Scene> Scratch::init() {
 
         auto scene =
             make_unique<Scene>(std::move(visualWorld), std::move(physicsWorld), Window::InputContext());
-        scene->debugOptions(Scene::DebugOptions::ShowStatsOverlay | Scene::DebugOptions::ShowMeshBounds);
+        scene->debugOptions(Scene::DebugOptions::ShowStatsPanel | Scene::DebugOptions::ShowMeshBounds);
 
         auto groundNode = Node::NamedNode("Ground");
         groundNode->orientation(math::quaternion({1.0f, 0.0f, 0.0f}, radians(-90.0f)));
@@ -270,11 +270,11 @@ void Scratch::inputDidUpdate(Runner&                         runner,
         }
     }
     if (input.keyPressed(Key::I)) {
-        if (util::bitmask::contains(scene.debugOptions(), DebugOptions::ShowStatsOverlay)) {
-            scene.debugOptions(util::bitmask::remove(scene.debugOptions(), DebugOptions::ShowStatsOverlay));
+        if (util::bitmask::contains(scene.debugOptions(), DebugOptions::ShowStatsPanel)) {
+            scene.debugOptions(util::bitmask::remove(scene.debugOptions(), DebugOptions::ShowStatsPanel));
         }
         else {
-            scene.debugOptions(util::bitmask::add(scene.debugOptions(), DebugOptions::ShowStatsOverlay));
+            scene.debugOptions(util::bitmask::add(scene.debugOptions(), DebugOptions::ShowStatsPanel));
         }
     }
     if (input.keyPressed(Key::P)) {
@@ -456,7 +456,7 @@ void Scratch::frameDidBegin(Runner& runner, Scene& scene, VisualWorld&, const Vi
         return util::bitmask::contains(scene.debugOptions(), flag);
     };
     const int active = enabled(Debug::ShowMeshBounds) + enabled(Debug::ShowMeshWireframes)
-                       + enabled(Debug::ShowStatsOverlay);
+                       + enabled(Debug::ShowStatsPanel);
     if (panel.section("display", to_string(active) + " active",
                       {.collapsible = true, .initiallyExpanded = false, .showSummaryWhenExpanded = true})) {
         const auto debugToggle = [&](string_view label, Debug flag) {
@@ -470,7 +470,7 @@ void Scratch::frameDidBegin(Runner& runner, Scene& scene, VisualWorld&, const Vi
         panel.indent();
         debugToggle("mesh bounds", Debug::ShowMeshBounds);
         debugToggle("wireframe", Debug::ShowMeshWireframes);
-        debugToggle("stats", Debug::ShowStatsOverlay);
+        debugToggle("stats", Debug::ShowStatsPanel);
         panel.unindent();
     }
 

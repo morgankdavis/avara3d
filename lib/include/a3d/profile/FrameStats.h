@@ -63,6 +63,7 @@ struct SimulationStats {
     // all simulation times are in seconds
     double        timeStep {0.0};
     std::uint32_t maxCatchUpSteps {0};
+    double        timeScale {1.0};
 
     // completed simulation since the last reset
     std::uint64_t stepCount {0};
@@ -88,7 +89,7 @@ struct RenderingStats {
     std::chrono::nanoseconds resolveTime {};
 
     std::chrono::nanoseconds submitTime {};
-    std::chrono::nanoseconds overlayTime {}; // ImGui setup, stats overlay and UI submission
+    std::chrono::nanoseconds panelTime {}; // ImGui setup, stats panel and UI submission
     std::chrono::nanoseconds presentTime {}; // wall time spent inside swapBuffers()
 
     // filled in by the renderer when the GPU query completes
@@ -99,7 +100,10 @@ struct PhysicsStats {
 
     // [Internal Member Functions]
 
-    void collect(const PhysicsWorld& world);
+    void          collect(const PhysicsWorld& world);
+
+    std::uint32_t bodyCount() const;
+    std::uint32_t shapeCount() const;
 
     // [Internal Member Variables]
 
@@ -108,6 +112,7 @@ struct PhysicsStats {
     std::uint32_t            staticBodies {0};
     std::uint32_t            dynamicBodies {0};
     std::uint32_t            kinematicBodies {0};
+    std::uint32_t            sleepingBodies {0}; // subset of dynamicBodies
 
     std::uint32_t            primitiveShapes {0};
     std::uint32_t            boundingBoxShapes {0};

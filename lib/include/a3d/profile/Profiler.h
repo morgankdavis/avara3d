@@ -30,7 +30,7 @@ public:
         RenderSort,
         RenderResolve,
         RenderSubmit,
-        Overlay,
+        Panel,
         Present,
         Physics,
         Application,

@@ -108,7 +108,7 @@ std::unique_ptr<Scene> App::init() {
         scene->visualWorld(std::move(visualWorld));
         scene->physicsWorld(std::move(physicsWorld));
         scene->inputContext(Window::InputContext());
-        scene->debugOptions(Scene::DebugOptions::ShowStatsOverlay);
+        scene->debugOptions(Scene::DebugOptions::ShowStatsPanel);
 
         /*  root
                 environment

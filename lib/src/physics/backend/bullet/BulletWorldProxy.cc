@@ -716,10 +716,21 @@ PhysicsWorld::Inventory BulletWorldProxy::inventory() const {
 
     std::scoped_lock lock(_btMutex);
 
+    // Bullet also keeps kinematic bodies in its non-static list
+    unsigned sleepingBodies = 0;
+    const auto& bodies = _btWorld->getNonStaticRigidBodies();
+    for (int i = 0; i < bodies.size(); ++i) {
+        const auto* body = bodies[i];
+        if (!body->isStaticOrKinematicObject() && body->getActivationState() == ISLAND_SLEEPING) {
+            ++sleepingBodies;
+        }
+    }
+
     return {
         .staticBodies = _inventoryState.staticBodies,
         .dynamicBodies = _inventoryState.dynamicBodies,
         .kinematicBodies = _inventoryState.kinematicBodies,
+        .sleepingBodies = sleepingBodies,
         .primitiveShapes = static_cast<unsigned>(_inventoryState.primitiveShapeRefs.size()),
         .boundingBoxShapes = static_cast<unsigned>(_inventoryState.boundingBoxShapeRefs.size()),
         .convexHullShapes = static_cast<unsigned>(_inventoryState.convexHullShapeRefs.size()),

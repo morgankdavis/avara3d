@@ -78,7 +78,7 @@ unique_ptr<Scene> MatLights::init() {
 
         scene->visualWorld(std::move(visualWorld));
         scene->inputContext(std::move(Window::InputContext()));
-        scene->debugOptions(Scene::DebugOptions::ShowStatsOverlay);
+        scene->debugOptions(Scene::DebugOptions::ShowStatsPanel);
 
         auto ambientLight = make_shared<AmbientLight>(Color(0.05f));
         ambientLight->name("ambient");
@@ -239,11 +239,11 @@ void MatLights::inputDidUpdate(Runner&                         runner,
     }
 
     if (input->keyPressed(Key::I)) {
-        if (util::bitmask::contains(scene.debugOptions(), DebugOptions::ShowStatsOverlay)) {
-            scene.debugOptions(util::bitmask::remove(scene.debugOptions(), DebugOptions::ShowStatsOverlay));
+        if (util::bitmask::contains(scene.debugOptions(), DebugOptions::ShowStatsPanel)) {
+            scene.debugOptions(util::bitmask::remove(scene.debugOptions(), DebugOptions::ShowStatsPanel));
         }
         else {
-            scene.debugOptions(util::bitmask::add(scene.debugOptions(), DebugOptions::ShowStatsOverlay));
+            scene.debugOptions(util::bitmask::add(scene.debugOptions(), DebugOptions::ShowStatsPanel));
         }
     }
 

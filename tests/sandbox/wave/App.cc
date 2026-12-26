@@ -52,7 +52,7 @@ unique_ptr<Scene> App::init() {
                                   .haze = Atmosphere::Haze {.color = Color {"#0D234B"}, .density = 0.25f}});
 
     auto scene = make_unique<Scene>(std::move(world), nullptr, Window::InputContext());
-    scene->debugOptions(Scene::DebugOptions::ShowStatsOverlay);
+    scene->debugOptions(Scene::DebugOptions::ShowStatsPanel);
     const auto& root = scene->rootNode();
 
     auto camera = Node::CameraNode(make_shared<OrthographicCamera>(0.1f, 400.0f, 65.0f));
@@ -163,7 +163,7 @@ void App::frameDidBegin(Runner& runner, Scene& scene, VisualWorld&, const Visual
     //     }
     // }
 
-    constexpr auto stats = Scene::DebugOptions::ShowStatsOverlay;
+    constexpr auto stats = Scene::DebugOptions::ShowStatsPanel;
     const auto     options = scene.debugOptions();
     bool           enabled = util::bitmask::contains(options, stats);
     if (panel.toggle("stats", enabled, {.top = 6.0f})) {

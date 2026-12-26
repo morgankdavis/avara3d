@@ -131,7 +131,7 @@ unique_ptr<Scene> RigidBody::init() {
 
         auto scene =
             make_unique<Scene>(std::move(visualWorld), std::move(physicsWorld), Window::InputContext());
-        scene->debugOptions(Scene::DebugOptions::ShowStatsOverlay);
+        scene->debugOptions(Scene::DebugOptions::ShowStatsPanel);
 
         // ambient light
 
@@ -413,7 +413,7 @@ void RigidBody::inputDidUpdate(Runner&                         runner,
     }
 
     if (input.keyPressed(Key::I)) {
-        toggleDebugOption(DebugOptions::ShowStatsOverlay);
+        toggleDebugOption(DebugOptions::ShowStatsPanel);
     }
 
     if (input.keyPressed(Key::P)) {

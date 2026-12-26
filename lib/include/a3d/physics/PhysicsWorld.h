@@ -184,6 +184,7 @@ public:
         unsigned staticBodies {0};
         unsigned dynamicBodies {0};
         unsigned kinematicBodies {0};
+        unsigned sleepingBodies {0};
         unsigned primitiveShapes {0};
         unsigned boundingBoxShapes {0};
         unsigned convexHullShapes {0};

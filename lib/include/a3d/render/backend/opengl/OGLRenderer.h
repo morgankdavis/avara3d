@@ -20,7 +20,7 @@
 #include "a3d/render/backend/opengl/OGLLines.h"
 #include "a3d/render/backend/opengl/OGLMemoryTracker.h"
 #include "a3d/render/backend/opengl/OGLResourceCache.h"
-#include "a3d/render/backend/opengl/StatsOverlay.h"
+#include "a3d/render/backend/opengl/StatsPanel.h"
 
 namespace a3d {
 
@@ -111,7 +111,7 @@ private:
     OGLEnvironmentBuffer         _environmentBuffer;
     std::unique_ptr<OGLResolver> _resolver;
     ImguiContext                 _imguiContext;
-    StatsOverlay                 _statsOverlay;
+    StatsPanel                   _statsPanel;
     OGLDrawTimer                 _drawTimer;
 };
 

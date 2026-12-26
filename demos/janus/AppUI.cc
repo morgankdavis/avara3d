@@ -259,7 +259,7 @@ bool App::drawDemoPanel() {
         }
     };
 
-    debugToggle("stats", DebugOptions::ShowStatsOverlay);
+    debugToggle("stats", DebugOptions::ShowStatsPanel);
 
     bool defaultLighting = visualWorld.defaultLightingEnabled();
     if (panel.toggle("default lighting", defaultLighting)) {

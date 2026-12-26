@@ -19,11 +19,20 @@ void PhysicsStats::collect(const PhysicsWorld& world) {
     staticBodies = inventory.staticBodies;
     dynamicBodies = inventory.dynamicBodies;
     kinematicBodies = inventory.kinematicBodies;
+    sleepingBodies = inventory.sleepingBodies;
     primitiveShapes = inventory.primitiveShapes;
     boundingBoxShapes = inventory.boundingBoxShapes;
     convexHullShapes = inventory.convexHullShapes;
     concavePolyhedronShapes = inventory.concavePolyhedronShapes;
     activeContacts = inventory.activeContacts;
+}
+
+std::uint32_t PhysicsStats::bodyCount() const {
+    return staticBodies + dynamicBodies + kinematicBodies;
+}
+
+std::uint32_t PhysicsStats::shapeCount() const {
+    return primitiveShapes + boundingBoxShapes + convexHullShapes + concavePolyhedronShapes;
 }
 
 void FrameStats::collect(const Profiler& profiler) {
@@ -37,7 +46,7 @@ void FrameStats::collect(const Profiler& profiler) {
     rendering.prepTime = rendering.gatherTime + rendering.assembleTime + rendering.sortTime
                          + rendering.resolveTime;
     rendering.submitTime = profiler.time(Profiler::Tag::RenderSubmit);
-    rendering.overlayTime = profiler.time(Profiler::Tag::Overlay);
+    rendering.panelTime = profiler.time(Profiler::Tag::Panel);
     rendering.presentTime = profiler.time(Profiler::Tag::Present);
 
     physics.stepTime = profiler.time(Profiler::Tag::Physics);

@@ -63,7 +63,7 @@ unique_ptr<Scene> App::init() {
     world->ground(Ground {.fill = Material::DiffuseMaterial(Color {"#506987"})});
 
     auto scene = make_unique<Scene>(std::move(world), nullptr, Window::InputContext());
-    scene->debugOptions(Scene::DebugOptions::ShowStatsOverlay);
+    scene->debugOptions(Scene::DebugOptions::ShowStatsPanel);
     const auto& root = scene->rootNode();
 
     auto config = _controller.config();
@@ -209,7 +209,7 @@ void App::drawPanel(Scene& scene) {
     }
     panel.toggle("auto orbit", _autoOrbit, {.top = 6.0f});
     panel.toggle("fog", _fog);
-    constexpr auto stats = Scene::DebugOptions::ShowStatsOverlay;
+    constexpr auto stats = Scene::DebugOptions::ShowStatsPanel;
     const auto     options = scene.debugOptions();
     bool           enabled = util::bitmask::contains(options, stats);
     if (panel.toggle("stats", enabled)) {

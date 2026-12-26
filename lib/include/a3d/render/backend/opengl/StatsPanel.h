@@ -1,13 +1,13 @@
 //
-//  StatsOverlay.h
+//  StatsPanel.h
 //  avara3d
 //
 //  Created by Morgan Davis on 8/10/26.
 //  Copyright © 2026 Morgan K Davis. All rights reserved.
 //
 
-#ifndef AVARA3D_RENDER_BACKEND_OPENGL_STATSOVERLAY_H
-#define AVARA3D_RENDER_BACKEND_OPENGL_STATSOVERLAY_H
+#ifndef AVARA3D_RENDER_BACKEND_OPENGL_STATSPANEL_H
+#define AVARA3D_RENDER_BACKEND_OPENGL_STATSPANEL_H
 
 #include "a3d/scene/Scene.h"
 
@@ -21,20 +21,20 @@ class FrameStatsHistory;
 class ImguiContext;
 class RenderContext;
 
-class StatsOverlay {
+class StatsPanel {
 
 public:
     // [Internal Lifecycle Functions]
 
-    StatsOverlay();
+    StatsPanel();
 
-    StatsOverlay(const StatsOverlay&)            = delete;
-    StatsOverlay& operator=(const StatsOverlay&) = delete;
+    StatsPanel(const StatsPanel&)            = delete;
+    StatsPanel& operator=(const StatsPanel&) = delete;
 
-    StatsOverlay(StatsOverlay&&)            = delete;
-    StatsOverlay& operator=(StatsOverlay&&) = delete;
+    StatsPanel(StatsPanel&&)            = delete;
+    StatsPanel& operator=(StatsPanel&&) = delete;
 
-    ~StatsOverlay();
+    ~StatsPanel();
 
     // [Internal Member Functions]
 
@@ -56,4 +56,4 @@ private:
 
 } // namespace a3d
 
-#endif // AVARA3D_RENDER_BACKEND_OPENGL_STATSOVERLAY_H
+#endif // AVARA3D_RENDER_BACKEND_OPENGL_STATSPANEL_H

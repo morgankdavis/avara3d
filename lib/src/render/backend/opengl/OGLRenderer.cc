@@ -278,7 +278,7 @@ OGLRenderer::OGLRenderer():
     _lines {_memoryTracker},
     _environmentBuffer {_memoryTracker},
     _imguiContext {},
-    _statsOverlay {},
+    _statsPanel {},
     _drawTimer {DRAW_TIMER_BUFFER_SIZE} {}
 
 OGLRenderer::~OGLRenderer() {
@@ -335,7 +335,7 @@ bool OGLRenderer::initialize(const RenderContext& context) {
     _capabilities.gpuTiming = _glCapabilities.drawTimer;
 
     _imguiContext.startup(context);
-    _statsOverlay.initialize(_imguiContext);
+    _statsPanel.initialize(_imguiContext);
 
     _isInitialized = true;
 
@@ -375,7 +375,7 @@ void OGLRenderer::beginFrame(const Scene&               scene,
         glViewport(0, 0, static_cast<GLsizei>(fbSize.x), static_cast<GLsizei>(fbSize.y));
     });
 
-    prof::profile(profiler, Profiler::Tag::Overlay, [&] {
+    prof::profile(profiler, Profiler::Tag::Panel, [&] {
         _imguiContext.beginFrame(context);
     });
 }
@@ -387,11 +387,11 @@ void OGLRenderer::endFrame(const Scene&               scene,
                            Profiler&                  profiler,
                            const FrameStatsHistory&   statsHistory) {
 
-    // give the overlay the latest completed memory snapshot
+    // give the panel the latest completed memory snapshot
     stats.gpuResources.memory = _memoryTracker.stats();
 
-    prof::profile(profiler, Profiler::Tag::Overlay, [&] {
-        _statsOverlay.draw(context, scene, stats, statsHistory, debugOptions, _capabilities.gpuTiming);
+    prof::profile(profiler, Profiler::Tag::Panel, [&] {
+        _statsPanel.draw(context, scene, stats, statsHistory, debugOptions, _capabilities.gpuTiming);
     });
 
     // ImGui's WebGL backend doesn't manage WEBGL_polygon_mode state.
@@ -407,9 +407,9 @@ void OGLRenderer::endFrame(const Scene&               scene,
     });
 #endif
 
-    prof::profile(profiler, Profiler::Tag::Overlay, [&] {
+    prof::profile(profiler, Profiler::Tag::Panel, [&] {
 #ifdef A3D_GL_DESKTOP
-    // ImGui supplies display-encoded colors, including the stats overlay.
+        // ImGui supplies display-encoded colors, including the stats panel
         glDisable(GL_FRAMEBUFFER_SRGB);
 #endif
         _imguiContext.endFrame();

@@ -1,12 +1,12 @@
 //
-//  StatsOverlay.cc
+//  StatsPanel.cc
 //  avara3d
 //
 //  Created by Morgan Davis on 8/10/26.
 //  Copyright © 2026 Morgan K Davis. All rights reserved.
 //
 
-#include "a3d/render/backend/opengl/StatsOverlay.h"
+#include "a3d/render/backend/opengl/StatsPanel.h"
 
 #include <algorithm>
 #include <chrono>
@@ -65,14 +65,14 @@ namespace {
 
     // [Private Non-Member Prototypes]
 
-    void DrawOverlay(const RenderContext&     context,
-                     const Scene&             scene,
-                     FrameStats&              stats,
-                     const FrameStatsHistory& statsHistory,
-                     Scene::DebugOptions      debugOptions,
-                     bool                     gpuTimingAvailable,
-                     ImFont&                  titleFont,
-                     ImFont&                  bodyFont);
+    void DrawPanel(const RenderContext&     context,
+                   const Scene&             scene,
+                   FrameStats&              stats,
+                   const FrameStatsHistory& statsHistory,
+                   Scene::DebugOptions      debugOptions,
+                   bool                     gpuTimingAvailable,
+                   ImFont&                  titleFont,
+                   ImFont&                  bodyFont);
 
     void DrawHeader(ImFont& titleFont, ImFont& bodyFont, bool active, float& yPos_out, int& id_out);
 
@@ -86,9 +86,9 @@ namespace {
 
     void DrawDebugOptions(Scene& scene, ImFont& bodyFont); // TODO: remove?
 
-    void ImguiBeginOverlay(int id, bool allowsInput);
+    void ImguiBeginPanel(int id, bool allowsInput);
 
-    void ImguiEndOverlay();
+    void ImguiEndPanel();
 
     void ImguiDrawText(float x, float y, const char* text, ImFont& font, float size, ImU32 color, bool shadow);
 
@@ -110,9 +110,9 @@ namespace {
                        const float* values,
                        int          valuesCount,
                        int          valuesOffset,
-                       const char*  overlayText,
-                       ImFont*      overlayFont,
-                       float        overlayFontSize,
+                       const char*  plotText,
+                       ImFont*      plotFont,
+                       float        plotFontSize,
                        float        scaleMin,
                        float        scaleMax,
                        int          stride,
@@ -158,9 +158,9 @@ namespace {
                        const float* values,
                        int          valuesCount,
                        int          valuesOffset,
-                       const char*  overlayText,
-                       ImFont*      overlayFont,
-                       float        overlayFontSize,
+                       const char*  plotText,
+                       ImFont*      plotFont,
+                       float        plotFontSize,
                        float        scaleMin,
                        float        scaleMax,
                        int          stride,
@@ -175,15 +175,15 @@ namespace {
 
 // [Internal Lifecycle Functions]
 
-StatsOverlay::StatsOverlay():
+StatsPanel::StatsPanel():
     _titleImFont {nullptr},
     _bodyImFont {nullptr} {}
 
-StatsOverlay::~StatsOverlay() = default;
+StatsPanel::~StatsPanel() = default;
 
 // [Internal Member Functions]
 
-void StatsOverlay::initialize(ImguiContext& context) {
+void StatsPanel::initialize(ImguiContext& context) {
 
     _bodyImFont = context.defaultFont();
 
@@ -191,46 +191,46 @@ void StatsOverlay::initialize(ImguiContext& context) {
         throw runtime_error("ImguiContext has no default UI font.");
     }
 
-    auto overlayTitleFont = util::fs::FontAt(STATS_TITLE_FONT);
+    auto panelTitleFont = util::fs::FontAt(STATS_TITLE_FONT);
 
-    if (overlayTitleFont && overlayTitleFont->buffer() && overlayTitleFont->buffer()->size()) {
-        _titleImFont = context.addFont(std::move(*overlayTitleFont));
+    if (panelTitleFont && panelTitleFont->buffer() && panelTitleFont->buffer()->size()) {
+        _titleImFont = context.addFont(std::move(*panelTitleFont));
     }
     else {
         throw runtime_error(std::format("Unable to load font: {}", STATS_TITLE_FONT));
     }
 }
 
-void StatsOverlay::draw(const RenderContext&     context,
-                        const Scene&             scene,
-                        FrameStats&              stats,
-                        const FrameStatsHistory& statsHistory,
-                        Scene::DebugOptions      debugOptions,
-                        bool                     gpuTimingAvailable) {
+void StatsPanel::draw(const RenderContext&     context,
+                      const Scene&             scene,
+                      FrameStats&              stats,
+                      const FrameStatsHistory& statsHistory,
+                      Scene::DebugOptions      debugOptions,
+                      bool                     gpuTimingAvailable) {
 
-    DrawOverlay(context, scene, stats, statsHistory, debugOptions, gpuTimingAvailable, *_titleImFont,
-                *_bodyImFont);
+    DrawPanel(context, scene, stats, statsHistory, debugOptions, gpuTimingAvailable, *_titleImFont,
+              *_bodyImFont);
 }
 
 namespace {
 
     // [Private Non-Member Functions]
 
-    void DrawOverlay(const RenderContext&     context,
-                     const Scene&             scene,
-                     FrameStats&              stats,
-                     const FrameStatsHistory& statsHistory,
-                     Scene::DebugOptions      debugOptions,
-                     bool                     gpuTimingAvailable,
-                     ImFont&                  titleFont,
-                     ImFont&                  bodyFont) {
+    void DrawPanel(const RenderContext&     context,
+                   const Scene&             scene,
+                   FrameStats&              stats,
+                   const FrameStatsHistory& statsHistory,
+                   Scene::DebugOptions      debugOptions,
+                   bool                     gpuTimingAvailable,
+                   ImFont&                  titleFont,
+                   ImFont&                  bodyFont) {
 
-        ImguiBeginOverlay(0, false);
+        ImguiBeginPanel(0, false);
         //DrawDebugOptions(const_cast<Scene&>(scene), bodyFont); // TODO: const_cast CHEATING
 
         float yPos = 0;
         int   id = 0;
-        bool  showStats = util::bitmask::contains(debugOptions, Scene::DebugOptions::ShowStatsOverlay);
+        bool  showStats = util::bitmask::contains(debugOptions, Scene::DebugOptions::ShowStatsPanel);
 
         DrawHeader(titleFont, bodyFont, showStats, yPos, id);
 
@@ -238,7 +238,7 @@ namespace {
             DrawStats(stats, statsHistory, context, gpuTimingAvailable, bodyFont, yPos, id);
         }
 
-        ImguiEndOverlay();
+        ImguiEndPanel();
     }
 
     void DrawHeader(ImFont& titleFont, ImFont& bodyFont, bool active, float& yPos_out, int& id_out) {
@@ -472,9 +472,8 @@ namespace {
         yPos += STAT_LINE_STEP / 2.0f;
 
         const auto& physics = stats.physics;
-        const auto  bodies = physics.dynamicBodies + physics.kinematicBodies + physics.staticBodies;
-        ImguiDrawLabelValue(yPos, bulkLayout, "phys bodies", std::format("{}", bodies), bodyFont,
-                            STATS_BODY_FONT_SIZE, STAT_LINE_STEP);
+        ImguiDrawLabelValue(yPos, bulkLayout, "phys bodies", std::format("{}", physics.bodyCount()),
+                            bodyFont, STATS_BODY_FONT_SIZE, STAT_LINE_STEP);
         ImguiDrawLabelValueIndented(yPos, bulkLayout, "static", std::format("{}", physics.staticBodies),
                                     bodyFont, STATS_BODY_FONT_SIZE, INDENT_WIDTH, STAT_LINE_STEP);
         ImguiDrawLabelValueIndented(yPos, bulkLayout, "dynamic", std::format("{}", physics.dynamicBodies),
@@ -484,10 +483,8 @@ namespace {
 
         yPos += STAT_LINE_STEP / 2.0f;
 
-        const auto shapes = physics.primitiveShapes + physics.concavePolyhedronShapes
-                            + physics.boundingBoxShapes + physics.convexHullShapes;
-        ImguiDrawLabelValue(yPos, bulkLayout, "phys shapes", std::format("{}", shapes), bodyFont,
-                            STATS_BODY_FONT_SIZE, STAT_LINE_STEP);
+        ImguiDrawLabelValue(yPos, bulkLayout, "phys shapes", std::format("{}", physics.shapeCount()),
+                            bodyFont, STATS_BODY_FONT_SIZE, STAT_LINE_STEP);
         ImguiDrawLabelValueIndented(yPos, bulkLayout, "primitive", std::format("{}", physics.primitiveShapes),
                                     bodyFont, STATS_BODY_FONT_SIZE, INDENT_WIDTH, STAT_LINE_STEP);
         ImguiDrawLabelValueIndented(yPos, bulkLayout, "bbox", std::format("{}", physics.boundingBoxShapes),
@@ -526,13 +523,13 @@ namespace {
 #endif
 
         yPos = 12.0;
-        static bool stats = util::bitmask::contains(debugOptions, DebugOptions::ShowStatsOverlay);
+        static bool stats = util::bitmask::contains(debugOptions, DebugOptions::ShowStatsPanel);
         if (ImguiDrawCheckbox(xPos, yPos, "stats", stats, bodyFont, STATS_BODY_FONT_SIZE, false, ++id)) {
             if (stats) {
-                scene.debugOptions(util::bitmask::add(debugOptions, DebugOptions::ShowStatsOverlay));
+                scene.debugOptions(util::bitmask::add(debugOptions, DebugOptions::ShowStatsPanel));
             }
             else {
-                scene.debugOptions(util::bitmask::remove(debugOptions, DebugOptions::ShowStatsOverlay));
+                scene.debugOptions(util::bitmask::remove(debugOptions, DebugOptions::ShowStatsPanel));
             }
         }
 
@@ -610,7 +607,7 @@ namespace {
         }
     }
 
-    void ImguiBeginOverlay(int id, bool allowsInput) {
+    void ImguiBeginPanel(int id, bool allowsInput) {
         using namespace ImGui;
 
         ImGuiIO&         io = GetIO();
@@ -624,10 +621,10 @@ namespace {
 
         SetNextWindowPos(ImVec2(0, 0), ImGuiCond_Always);
         SetNextWindowSize(io.DisplaySize, ImGuiCond_Always);
-        Begin(("##overlay" + std::to_string(id)).c_str(), nullptr, flags);
+        Begin(("##stats_panel_" + std::to_string(id)).c_str(), nullptr, flags);
     }
 
-    void ImguiEndOverlay() {
+    void ImguiEndPanel() {
 
         ImGui::End();
     }
@@ -707,9 +704,9 @@ namespace {
                        const float* values,
                        int          valuesCount,
                        int          valuesOffset,
-                       const char*  overlayText,
-                       ImFont*      overlayFont,
-                       float        overlayFontSize,
+                       const char*  plotText,
+                       ImFont*      plotFont,
+                       float        plotFontSize,
                        float        scaleMin,
                        float        scaleMax,
                        int          stride,
@@ -741,20 +738,20 @@ namespace {
         PlotLines(("##plot" + std::to_string(id)).c_str(), values, valuesCount, valuesOffset, nullptr, scaleMin,
                   scaleMax, ImVec2(w, h), plotStride);
 
-        // overlay text
-        if (overlayText != nullptr && overlayText[0] != '\0') {
-            ImFont* font = overlayFont != nullptr ? overlayFont : GetFont();
+        // plot text
+        if (plotText != nullptr && plotText[0] != '\0') {
+            ImFont* font = plotFont != nullptr ? plotFont : GetFont();
 
             ImDrawList* drawList = GetWindowDrawList();
 
-            const ImVec2 textSize = font->CalcTextSizeA(overlayFontSize, math::F32_MAX, 0.0f, overlayText);
+            const ImVec2 textSize = font->CalcTextSizeA(plotFontSize, math::F32_MAX, 0.0f, plotText);
 
             const float textX = x + (w - textSize.x) * 0.5f;
             const float textY = y + (h - textSize.y) * 0.5f - 1.0f;
 
-            drawList->AddText(font, overlayFontSize,
+            drawList->AddText(font, plotFontSize,
                               ImVec2(math::floor(textX + 0.5f), math::floor(textY + 0.5f)),
-                              IM_COL32(128, 128, 128, 255), overlayText);
+                              IM_COL32(128, 128, 128, 255), plotText);
         }
 
         if (outlined) {
@@ -963,9 +960,9 @@ namespace {
                        const float* values,
                        int          valuesCount,
                        int          valuesOffset,
-                       const char*  overlayText,
-                       ImFont*      overlayFont,
-                       float        overlayFontSize,
+                       const char*  plotText,
+                       ImFont*      plotFont,
+                       float        plotFontSize,
                        float        scaleMin,
                        float        scaleMax,
                        int          stride,
@@ -973,7 +970,7 @@ namespace {
                        int          id,
                        float        lineStep,
                        bool         disabled) {
-        ImguiDrawPlot(x, y, w, h, values, valuesCount, valuesOffset, overlayText, overlayFont, overlayFontSize,
+        ImguiDrawPlot(x, y, w, h, values, valuesCount, valuesOffset, plotText, plotFont, plotFontSize,
                       scaleMin, scaleMax, stride, outlined, id, disabled);
         y += lineStep;
     }

@@ -58,7 +58,7 @@ unique_ptr<Scene> InputCam::init() {
         auto scene = util::fs::SceneAt("import_test/import_test.gltf");
         scene->visualWorld(std::move(visualWorld));
         scene->inputContext(Window::InputContext());
-        scene->debugOptions(Scene::DebugOptions::ShowStatsOverlay);
+        scene->debugOptions(Scene::DebugOptions::ShowStatsPanel);
 
         auto cameraConfig = _cameraController.config();
         cameraConfig.moveSpeed = math::max(scene->extent());

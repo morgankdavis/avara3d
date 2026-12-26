@@ -19,7 +19,7 @@
 namespace a3d::ui {
 
 /**
- * @brief Transient immediate-mode overlay panel for application controls and status.
+ * @brief transient immediate-mode panel for application controls and status
  *
  * Construct a Panel during Application::frameDidBegin(), emit its contents,
  * and allow it to be destroyed before returning from the callback. The id

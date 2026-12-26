@@ -230,9 +230,8 @@ void ImguiContext::endFrame() {
 
     makeCurrent();
 
-    // the StatsOverlay currently uses a full-viewport imgui window. keep its
-    // existing input-pass-through behavior when no actual widget is hovered or
-    // active.
+    // StatsPanel uses a full-viewport ImGui window. let mouse input pass through
+    // when no widget is hovered or active
 
     if (!(ImGui::IsAnyItemHovered() || ImGui::IsAnyItemActive())) {
         ImGui::GetIO().WantCaptureMouse = false;

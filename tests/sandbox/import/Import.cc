@@ -80,7 +80,7 @@ unique_ptr<Scene> Import::init() {
         scene->rootNode()->addChild(importLightsCamerasRoot);
         scene->rootNode()->addChild(importMeshRoot);
 
-        scene->debugOptions(Scene::DebugOptions::ShowStatsOverlay);
+        scene->debugOptions(Scene::DebugOptions::ShowStatsPanel);
 
         _window->center();
         _window->open();

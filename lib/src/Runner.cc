@@ -309,6 +309,7 @@ bool Runner::update(TimePoint now) {
         auto& simulation = stats.simulation;
         simulation.timeStep = _timeStep;
         simulation.maxCatchUpSteps = _maxCatchUpSteps;
+        simulation.timeScale = _timeScale;
 
         if (_state == State::Running) {
 
