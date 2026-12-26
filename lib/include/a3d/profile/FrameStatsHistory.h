@@ -13,7 +13,6 @@
 #include <cstdint>
 #include <deque>
 #include <optional>
-#include <tuple>
 
 #include "a3d/profile/FrameStats.h"
 
@@ -26,17 +25,35 @@ public:
 
     using SteadyTimePoint = std::chrono::time_point<std::chrono::steady_clock>;
 
-    // [Internal Static Member Functions]
+    struct Sample {
+        SteadyTimePoint completedAt;
+        FrameStats      stats;
+    };
 
-    static void GetAverages(const FrameStatsHistory&                 history,
-                            std::chrono::nanoseconds&                frameInterval,
-                            std::chrono::nanoseconds&                frame,
-                            std::chrono::nanoseconds&                renderPrep,
-                            std::chrono::nanoseconds&                renderSubmit,
-                            std::optional<std::chrono::nanoseconds>& gpuDraw,
-                            std::chrono::nanoseconds&                physics,
-                            std::chrono::nanoseconds&                appCpu,
-                            std::chrono::milliseconds                averagingDuration);
+    struct Averages {
+
+        double fps() const;
+
+        // per update, excluding the first update's missing interval
+        std::chrono::nanoseconds frameInterval {};
+        std::chrono::nanoseconds frameTime {};
+        std::chrono::nanoseconds physicsStepTime {};
+        ApplicationStats         application {};
+
+        // per rendered frame
+        std::chrono::nanoseconds renderTime {};
+        std::chrono::nanoseconds prepTime {};
+        std::chrono::nanoseconds gatherTime {};
+        std::chrono::nanoseconds assembleTime {};
+        std::chrono::nanoseconds sortTime {};
+        std::chrono::nanoseconds resolveTime {};
+        std::chrono::nanoseconds submitTime {};
+        std::chrono::nanoseconds panelTime {};
+        std::chrono::nanoseconds presentTime {};
+
+        // only frames with completed GPU queries contribute
+        std::optional<std::chrono::nanoseconds> gpuDrawTime {};
+    };
 
     // [Internal Lifecycle Functions]
 
@@ -44,16 +61,19 @@ public:
 
     // [Internal Member Functions]
 
-    void add(FrameStats stats);
-    void recordGpuDrawTime(std::uint64_t frameIndex, std::chrono::nanoseconds time);
+    void                      add(const FrameStats& stats);
+    void                      recordGpuDrawTime(std::uint64_t frameIndex, std::chrono::nanoseconds time);
 
-    const std::deque<std::tuple<SteadyTimePoint, FrameStats>>& samples() const;
+    const std::deque<Sample>& samples() const;
+
+    // the window ends at the latest completed update
+    Averages                  averages(std::chrono::milliseconds window) const;
 
 private:
     // [Private Member Variables]
 
-    std::chrono::milliseconds                           _historyTime;
-    std::deque<std::tuple<SteadyTimePoint, FrameStats>> _samples;
+    std::chrono::milliseconds _historyTime;
+    std::deque<Sample>        _samples;
 };
 
 } // namespace a3d

@@ -9,15 +9,13 @@
 #ifndef AVARA3D_RENDER_BACKEND_OPENGL_STATSPANEL_H
 #define AVARA3D_RENDER_BACKEND_OPENGL_STATSPANEL_H
 
+#include "a3d/profile/FrameStatsHistory.h"
 #include "a3d/scene/Scene.h"
 
 struct ImFont;
 
 namespace a3d {
 
-struct FrameStats;
-
-class FrameStatsHistory;
 class ImguiContext;
 class RenderContext;
 
@@ -52,6 +50,9 @@ private:
 
     ImFont* _titleImFont;
     ImFont* _bodyImFont;
+
+    FrameStatsHistory::Averages        _averages {};
+    FrameStatsHistory::SteadyTimePoint _nextAverageUpdate {};
 };
 
 } // namespace a3d

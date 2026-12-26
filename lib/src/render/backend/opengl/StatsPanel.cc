@@ -17,7 +17,6 @@
 #include <optional>
 #include <string>
 #include <string_view>
-#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -63,22 +62,15 @@ namespace {
         float gap; // min gap between label and value
     };
 
-    // [Private Non-Member Prototypes]
+    using Averages = FrameStatsHistory::Averages;
 
-    void DrawPanel(const RenderContext&     context,
-                   const Scene&             scene,
-                   FrameStats&              stats,
-                   const FrameStatsHistory& statsHistory,
-                   Scene::DebugOptions      debugOptions,
-                   bool                     gpuTimingAvailable,
-                   ImFont&                  titleFont,
-                   ImFont&                  bodyFont);
+    // [Private Non-Member Prototypes]
 
     void DrawHeader(ImFont& titleFont, ImFont& bodyFont, bool active, float& yPos_out, int& id_out);
 
     void DrawStats(FrameStats&              stats,
                    const FrameStatsHistory& statsHistory,
-                   const RenderContext&     context,
+                   const Averages&          averages,
                    bool                     gpuTimingAvailable,
                    ImFont&                  bodyFont,
                    float                    yPos,
@@ -201,45 +193,36 @@ void StatsPanel::initialize(ImguiContext& context) {
     }
 }
 
-void StatsPanel::draw(const RenderContext&     context,
-                      const Scene&             scene,
+void StatsPanel::draw(const RenderContext&,
+                      const Scene&,
                       FrameStats&              stats,
                       const FrameStatsHistory& statsHistory,
                       Scene::DebugOptions      debugOptions,
                       bool                     gpuTimingAvailable) {
 
-    DrawPanel(context, scene, stats, statsHistory, debugOptions, gpuTimingAvailable, *_titleImFont,
-              *_bodyImFont);
+    ImguiBeginPanel(0, false);
+
+    float      yPos = 0;
+    int        id = 0;
+    const bool showStats = util::bitmask::contains(debugOptions, Scene::DebugOptions::ShowStatsPanel);
+    DrawHeader(*_titleImFont, *_bodyImFont, showStats, yPos, id);
+
+    if (showStats) {
+        const auto now = chrono::steady_clock::now();
+        if (now >= _nextAverageUpdate) {
+            _averages = statsHistory.averages(FRAME_STATS_AVERAGING_DURATION);
+            _nextAverageUpdate = now + FRAME_STATS_AVERAGE_UPDATE_INTERVAL;
+        }
+
+        DrawStats(stats, statsHistory, _averages, gpuTimingAvailable, *_bodyImFont, yPos, id);
+    }
+
+    ImguiEndPanel();
 }
 
 namespace {
 
     // [Private Non-Member Functions]
-
-    void DrawPanel(const RenderContext&     context,
-                   const Scene&             scene,
-                   FrameStats&              stats,
-                   const FrameStatsHistory& statsHistory,
-                   Scene::DebugOptions      debugOptions,
-                   bool                     gpuTimingAvailable,
-                   ImFont&                  titleFont,
-                   ImFont&                  bodyFont) {
-
-        ImguiBeginPanel(0, false);
-        //DrawDebugOptions(const_cast<Scene&>(scene), bodyFont); // TODO: const_cast CHEATING
-
-        float yPos = 0;
-        int   id = 0;
-        bool  showStats = util::bitmask::contains(debugOptions, Scene::DebugOptions::ShowStatsPanel);
-
-        DrawHeader(titleFont, bodyFont, showStats, yPos, id);
-
-        if (showStats) {
-            DrawStats(stats, statsHistory, context, gpuTimingAvailable, bodyFont, yPos, id);
-        }
-
-        ImguiEndPanel();
-    }
 
     void DrawHeader(ImFont& titleFont, ImFont& bodyFont, bool active, float& yPos_out, int& id_out) {
         using namespace ImGui;
@@ -276,7 +259,7 @@ namespace {
 
     void DrawStats(FrameStats&              stats,
                    const FrameStatsHistory& statsHistory,
-                   const RenderContext&     context,
+                   const Averages&          averages,
                    bool                     gpuTimingAvailable,
                    ImFont&                  bodyFont,
                    float                    yPos,
@@ -301,34 +284,6 @@ namespace {
 
         yPos += 4;
 
-        static float frameMsFAvg, renderPrepMsFAvg, renderSubmitMsFAvg, physicsMsFAvg, appCpuMsFAvg;
-        static optional<chrono::nanoseconds> gpuDrawNsAvg;
-        static double fpsAvg = 0.0;
-
-        static auto nextAverageUpdate = chrono::steady_clock::time_point {};
-
-        const auto now = chrono::steady_clock::now();
-
-        if (now >= nextAverageUpdate) {
-            chrono::nanoseconds intervalNsAvg, frameNsAvg, renderPrepNsAvg, renderSubmitNsAvg, physicsNsAvg,
-                appCpuNsAvg;
-            FrameStatsHistory::GetAverages(statsHistory, intervalNsAvg, frameNsAvg, renderPrepNsAvg,
-                                           renderSubmitNsAvg, gpuDrawNsAvg, physicsNsAvg, appCpuNsAvg,
-                                           FRAME_STATS_AVERAGING_DURATION);
-
-            const double intervalSeconds = util::chrono::Seconds(intervalNsAvg);
-            fpsAvg = intervalSeconds > 0.0 ? 1.0 / intervalSeconds : 0.0;
-
-            frameMsFAvg = util::chrono::Milliseconds(frameNsAvg);
-            renderPrepMsFAvg = util::chrono::Milliseconds(renderPrepNsAvg);
-            renderSubmitMsFAvg = util::chrono::Milliseconds(renderSubmitNsAvg);
-
-            physicsMsFAvg = util::chrono::Milliseconds(physicsNsAvg);
-            appCpuMsFAvg = util::chrono::Milliseconds(appCpuNsAvg);
-
-            nextAverageUpdate = now + FRAME_STATS_AVERAGE_UPDATE_INTERVAL;
-        }
-
         static vector<float> frameSamples;
         static vector<float> physSamples;
         static vector<float> renderPrepSamples;
@@ -341,7 +296,7 @@ namespace {
         static size_t         frame = 0;
         static const unsigned SKIP_FRAMES = 2;
         if (!((frame++) % SKIP_FRAMES)) {
-            auto& samples = statsHistory.samples();
+            const auto& samples = statsHistory.samples();
 
             frameSamples.resize(samples.size());
             physSamples.resize(samples.size());
@@ -353,7 +308,7 @@ namespace {
             simulationDiscardMarkers.resize(samples.size());
 
             for (size_t i = 0; i < samples.size(); ++i) {
-                const auto& sample = get<1>(samples[i]);
+                const auto& sample = samples[i].stats;
                 frameSamples[i] = util::chrono::Milliseconds(sample.frameTime);
                 renderPrepSamples[i] = util::chrono::Milliseconds(sample.rendering.prepTime);
                 renderSubmitSamples[i] = util::chrono::Milliseconds(sample.rendering.submitTime);
@@ -371,9 +326,15 @@ namespace {
         static const std::locale numberLocale("en_US.UTF-8");
 
         yPos += TOP_PADDING;
-        auto rateValue = std::format(numberLocale, "{:.0Lf}fps", fpsAvg);
+        const auto formatTime = [](chrono::nanoseconds time) {
+            return std::format("{:.2f}ms", util::chrono::Milliseconds(time));
+        };
+
+        const double fps = averages.fps();
+        const auto   rateValue = fps > 0.0 && fps < 1.0 ? std::format(numberLocale, "{:.2Lf}fps", fps)
+                                                        : std::format(numberLocale, "{:.0Lf}fps", fps);
         ImguiDrawLabelValue(yPos, layout, "", rateValue, bodyFont, STATS_BODY_FONT_SIZE, 15);
-        auto frameValue = std::format("{:.2f}ms", frameMsFAvg);
+        const auto frameValue = formatTime(averages.frameTime);
         ImguiDrawLabelValue(yPos, layout, "frame", frameValue, bodyFont, STATS_BODY_FONT_SIZE, PLOT_Y_PAD);
         ImguiDrawPlot(X_POS, yPos, COLUMN_WIDTH, PLOT_HEIGHT_1, frameSamples.data(),
                       static_cast<int>(frameSamples.size()), 0, nullptr, nullptr, 0.0f, PLOT_Y_MIN, PLOT_Y_MAX,
@@ -413,21 +374,20 @@ namespace {
         ImguiDrawLabelValue(yPos, layout, "time step", std::format("1/{:.0f}s", 1.0 / simulation.timeStep),
                             bodyFont, STATS_BODY_FONT_SIZE, STAT_LINE_STEP + PLOT_STR_Y_PAD);
 
-        ImguiDrawLabelValue(yPos, layout, "render prep", std::format("{:.2f}ms", renderPrepMsFAvg), bodyFont,
+        ImguiDrawLabelValue(yPos, layout, "render prep", formatTime(averages.prepTime), bodyFont,
                             STATS_BODY_FONT_SIZE, PLOT_Y_PAD);
         ImguiDrawPlot(X_POS, yPos, COLUMN_WIDTH, PLOT_HEIGHT_2, renderPrepSamples.data(),
                       static_cast<int>(renderPrepSamples.size()), 0, nullptr, nullptr, 0.0f, PLOT_Y_MIN,
                       PLOT_Y_MAX, 0, PLOT_OUTLINED, ++id, PLOT_HEIGHT_2 + PLOT_STR_Y_PAD, false);
 
-        ImguiDrawLabelValue(yPos, layout, "render sub", std::format("{:.2f}ms", renderSubmitMsFAvg), bodyFont,
+        ImguiDrawLabelValue(yPos, layout, "render sub", formatTime(averages.submitTime), bodyFont,
                             STATS_BODY_FONT_SIZE, PLOT_Y_PAD);
         ImguiDrawPlot(X_POS, yPos, COLUMN_WIDTH, PLOT_HEIGHT_2, renderSubmitSamples.data(),
                       static_cast<int>(renderSubmitSamples.size()), 0, nullptr, nullptr, 0.0f, PLOT_Y_MIN,
                       PLOT_Y_MAX, 0, PLOT_OUTLINED, ++id, PLOT_HEIGHT_2 + PLOT_STR_Y_PAD, false);
 
-        const auto drawText = gpuTimingAvailable && gpuDrawNsAvg
-                                  ? std::format("{:.2f}ms", util::chrono::Milliseconds(*gpuDrawNsAvg))
-                                  : "";
+        const auto drawText =
+            gpuTimingAvailable && averages.gpuDrawTime ? formatTime(*averages.gpuDrawTime) : "";
         ImguiDrawLabelValue(yPos, layout, "draw", drawText, bodyFont, STATS_BODY_FONT_SIZE, PLOT_Y_PAD,
                             gpuTimingAvailable ? IM_COL32(255, 255, 255, 255) : IM_COL32(128, 128, 128, 255));
         ImguiDrawPlot(X_POS, yPos, COLUMN_WIDTH, PLOT_HEIGHT_2, nullptr, 0, 0,
@@ -437,14 +397,14 @@ namespace {
             ImguiDrawGpuSamples(gpuDrawSamples, PLOT_Y_MAX);
         }
 
-        ImguiDrawLabelValue(yPos, layout, "physics", std::format("{:.2f}ms", physicsMsFAvg), bodyFont,
+        ImguiDrawLabelValue(yPos, layout, "physics", formatTime(averages.physicsStepTime), bodyFont,
                             STATS_BODY_FONT_SIZE, PLOT_Y_PAD);
         ImguiDrawPlot(X_POS, yPos, COLUMN_WIDTH, PLOT_HEIGHT_2, physSamples.data(),
                       static_cast<int>(physSamples.size()), 0, nullptr, nullptr, 0.0f, PLOT_Y_MIN, PLOT_Y_MAX,
                       0, PLOT_OUTLINED, ++id, PLOT_HEIGHT_2 + PLOT_STR_Y_PAD, false);
 
-        ImguiDrawLabelValue(yPos, layout, "application", std::format("{:.2f}ms", appCpuMsFAvg), bodyFont,
-                            STATS_BODY_FONT_SIZE, PLOT_Y_PAD);
+        ImguiDrawLabelValue(yPos, layout, "application", formatTime(averages.application.totalTime),
+                            bodyFont, STATS_BODY_FONT_SIZE, PLOT_Y_PAD);
         ImguiDrawPlot(X_POS, yPos, COLUMN_WIDTH, PLOT_HEIGHT_2, appSamples.data(),
                       static_cast<int>(appSamples.size()), 0, nullptr, nullptr, 0.0f, PLOT_Y_MIN, PLOT_Y_MAX, 0,
                       PLOT_OUTLINED, ++id, 0, false);
