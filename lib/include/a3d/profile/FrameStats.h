@@ -124,7 +124,23 @@ struct PhysicsStats {
 
 struct ApplicationStats {
 
+    // [Internal Member Functions]
+
+    void collect(const Profiler& profiler);
+
+    // [Internal Member Variables]
+
     std::chrono::nanoseconds totalTime {};
+
+    // accumulated across all callback invocations in this update
+    std::chrono::nanoseconds runnerUpdateTime {};
+    std::chrono::nanoseconds inputDidUpdateTime {};
+    std::chrono::nanoseconds sceneWillStepTime {};
+    std::chrono::nanoseconds sceneDidStepTime {};
+    std::chrono::nanoseconds frameDidBeginTime {};
+    std::chrono::nanoseconds contactDidBeginTime {};
+    std::chrono::nanoseconds contactDidContinueTime {};
+    std::chrono::nanoseconds contactDidEndTime {};
 };
 
 struct GPUResourceStats {

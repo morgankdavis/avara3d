@@ -175,27 +175,31 @@ void PhysicsWorld::step(double deltaTime, Profiler& profiler) {
         return;
     }
 
-    prof::profile(profiler, Profiler::Tag::Application, [&] {
-        for (const auto& event : contactEvents) {
-            switch (event.type) {
-                case PhysicsWorldProxy::ContactEventType::Begin:
-                    if (_didBeginContactCallback) {
+    for (const auto& event : contactEvents) {
+        switch (event.type) {
+            case PhysicsWorldProxy::ContactEventType::Begin:
+                if (_didBeginContactCallback) {
+                    prof::profile(profiler, Profiler::Tag::ContactDidBegin, [&] {
                         _didBeginContactCallback(*this, event.contact);
-                    }
-                    break;
-                case PhysicsWorldProxy::ContactEventType::Continue:
-                    if (_didContinueContactCallback) {
+                    });
+                }
+                break;
+            case PhysicsWorldProxy::ContactEventType::Continue:
+                if (_didContinueContactCallback) {
+                    prof::profile(profiler, Profiler::Tag::ContactDidContinue, [&] {
                         _didContinueContactCallback(*this, event.contact);
-                    }
-                    break;
-                case PhysicsWorldProxy::ContactEventType::End:
-                    if (_didEndContactCallback) {
+                    });
+                }
+                break;
+            case PhysicsWorldProxy::ContactEventType::End:
+                if (_didEndContactCallback) {
+                    prof::profile(profiler, Profiler::Tag::ContactDidEnd, [&] {
                         _didEndContactCallback(*this, event.contact);
-                    }
-                    break;
-            }
+                    });
+                }
+                break;
         }
-    });
+    }
 }
 
 PhysicsWorld::Inventory PhysicsWorld::inventory() const {

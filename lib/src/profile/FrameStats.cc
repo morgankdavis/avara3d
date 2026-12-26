@@ -35,6 +35,20 @@ std::uint32_t PhysicsStats::shapeCount() const {
     return primitiveShapes + boundingBoxShapes + convexHullShapes + concavePolyhedronShapes;
 }
 
+void ApplicationStats::collect(const Profiler& profiler) {
+    runnerUpdateTime = profiler.time(Profiler::Tag::RunnerUpdate);
+    inputDidUpdateTime = profiler.time(Profiler::Tag::InputDidUpdate);
+    sceneWillStepTime = profiler.time(Profiler::Tag::SceneWillStep);
+    sceneDidStepTime = profiler.time(Profiler::Tag::SceneDidStep);
+    frameDidBeginTime = profiler.time(Profiler::Tag::FrameDidBegin);
+    contactDidBeginTime = profiler.time(Profiler::Tag::ContactDidBegin);
+    contactDidContinueTime = profiler.time(Profiler::Tag::ContactDidContinue);
+    contactDidEndTime = profiler.time(Profiler::Tag::ContactDidEnd);
+
+    totalTime = runnerUpdateTime + inputDidUpdateTime + sceneWillStepTime + sceneDidStepTime
+                + frameDidBeginTime + contactDidBeginTime + contactDidContinueTime + contactDidEndTime;
+}
+
 void FrameStats::collect(const Profiler& profiler) {
     frameTime = profiler.time(Profiler::Tag::Frame);
 
@@ -50,7 +64,7 @@ void FrameStats::collect(const Profiler& profiler) {
     rendering.presentTime = profiler.time(Profiler::Tag::Present);
 
     physics.stepTime = profiler.time(Profiler::Tag::Physics);
-    application.totalTime = profiler.time(Profiler::Tag::Application);
+    application.collect(profiler);
 }
 
 } // namespace a3d

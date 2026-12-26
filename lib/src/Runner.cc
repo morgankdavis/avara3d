@@ -293,7 +293,7 @@ bool Runner::update(TimePoint now) {
         stats.frameInterval = chrono::duration_cast<chrono::nanoseconds>(interval);
 
         if (auto callback = updateCallback()) {
-            prof::profile(_profiler, Profiler::Tag::Application, [&] {
+            prof::profile(_profiler, Profiler::Tag::RunnerUpdate, [&] {
                 callback(*this, updateInfo);
             });
         }

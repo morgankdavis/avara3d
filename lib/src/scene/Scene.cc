@@ -287,7 +287,7 @@ void Scene::updateInput(const InputContext::UpdateInfo& info, Profiler& profiler
     _inputContext->update(info);
 
     if (auto callback = _inputContext->didUpdateCallback()) {
-        prof::profile(profiler, Profiler::Tag::Application, [&] {
+        prof::profile(profiler, Profiler::Tag::InputDidUpdate, [&] {
             callback(*_inputContext, info);
         });
     }
@@ -296,7 +296,7 @@ void Scene::updateInput(const InputContext::UpdateInfo& info, Profiler& profiler
 void Scene::stepSimulation(const StepInfo& info, Profiler& profiler) {
 
     if (auto callback = willStepCallback()) {
-        prof::profile(profiler, Profiler::Tag::Application, [&] {
+        prof::profile(profiler, Profiler::Tag::SceneWillStep, [&] {
             callback(*this, info);
         });
     }
@@ -306,7 +306,7 @@ void Scene::stepSimulation(const StepInfo& info, Profiler& profiler) {
     }
 
     if (auto callback = didStepCallback()) {
-        prof::profile(profiler, Profiler::Tag::Application, [&] {
+        prof::profile(profiler, Profiler::Tag::SceneDidStep, [&] {
             callback(*this, info);
         });
     }

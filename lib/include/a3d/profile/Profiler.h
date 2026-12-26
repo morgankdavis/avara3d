@@ -33,7 +33,14 @@ public:
         Panel,
         Present,
         Physics,
-        Application,
+        RunnerUpdate,
+        InputDidUpdate,
+        SceneWillStep,
+        SceneDidStep,
+        FrameDidBegin,
+        ContactDidBegin,
+        ContactDidContinue,
+        ContactDidEnd,
         Count ///< Number of timing tags. Keep this last.
     };
 

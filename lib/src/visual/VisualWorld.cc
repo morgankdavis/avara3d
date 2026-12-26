@@ -590,7 +590,7 @@ bool VisualWorld::draw(const Scene&             scene,
         renderer->beginFrame(scene, *_renderContext, debugOptions, stats, profiler, statsHistory);
 
         if (auto didBeginFrame = didBeginFrameCallback()) {
-            prof::profile(profiler, Profiler::Tag::Application, [&] {
+             prof::profile(profiler, Profiler::Tag::FrameDidBegin, [&] {
                 didBeginFrame(*this, info);
             });
         }
