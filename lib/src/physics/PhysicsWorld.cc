@@ -175,30 +175,41 @@ void PhysicsWorld::step(double deltaTime, Profiler& profiler) {
         return;
     }
 
-    for (const auto& event : contactEvents) {
-        switch (event.type) {
-            case PhysicsWorldProxy::ContactEventType::Begin:
-                if (_didBeginContactCallback) {
-                    prof::profile(profiler, Profiler::Tag::ContactDidBegin, [&] {
-                        _didBeginContactCallback(*this, event.contact);
-                    });
+    // time consecutive events of the same type together without reordering them
+    auto first = contactEvents.begin();
+    const auto end = contactEvents.end();
+    while (first != end) {
+        const auto type = first->type;
+        auto last = first + 1;
+        while (last != end && last->type == type) {
+            ++last;
+        }
+
+        const auto dispatch = [&](const auto& callback, Profiler::Tag tag) {
+            if (!callback) {
+                return;
+            }
+
+            prof::profile(profiler, tag, [&] {
+                // a callback can replace or unregister itself during dispatch
+                for (auto event = first; event != last && callback; ++event) {
+                    callback(*this, event->contact);
                 }
+            });
+        };
+
+        switch (type) {
+            case PhysicsWorldProxy::ContactEventType::Begin:
+                dispatch(_didBeginContactCallback, Profiler::Tag::ContactDidBegin);
                 break;
             case PhysicsWorldProxy::ContactEventType::Continue:
-                if (_didContinueContactCallback) {
-                    prof::profile(profiler, Profiler::Tag::ContactDidContinue, [&] {
-                        _didContinueContactCallback(*this, event.contact);
-                    });
-                }
+                dispatch(_didContinueContactCallback, Profiler::Tag::ContactDidContinue);
                 break;
             case PhysicsWorldProxy::ContactEventType::End:
-                if (_didEndContactCallback) {
-                    prof::profile(profiler, Profiler::Tag::ContactDidEnd, [&] {
-                        _didEndContactCallback(*this, event.contact);
-                    });
-                }
+                dispatch(_didEndContactCallback, Profiler::Tag::ContactDidEnd);
                 break;
         }
+        first = last;
     }
 }
 
