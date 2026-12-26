@@ -19,6 +19,7 @@
 namespace a3d {
 
 class Mesh;
+class OGLEnvironmentBuffer;
 struct OGLLines;
 
 class OGLResolver {
@@ -26,10 +27,10 @@ class OGLResolver {
 public:
     // [Internal Lifecycle Functions]
 
-    OGLResolver(OGLResourceCache& cache,
-                OGLLines&         lines,
-                bool              polygonModeSupported,
-                gl::uint_t        environmentBinding);
+    OGLResolver(OGLResourceCache&     cache,
+                OGLLines&             lines,
+                OGLEnvironmentBuffer& environmentBuffer,
+                bool                  polygonModeSupported);
 
     // [Internal Member Functions]
 
@@ -49,6 +50,7 @@ private:
 
     OGLResourceCache&          _cache;
     OGLLines&                  _lines;
+    OGLEnvironmentBuffer&      _environmentBuffer;
     std::shared_ptr<Mesh>      _backgroundMesh;
     GLSLProgram                _skyboxProgram {"skybox"};
     GLSLProgram                _groundProgram {"ground"};

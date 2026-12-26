@@ -16,6 +16,7 @@
 #include "a3d/render/backend/opengl/ImguiContext.h"
 #include "a3d/render/backend/opengl/OGLDrawPacket.h"
 #include "a3d/render/backend/opengl/OGLDrawTimer.h"
+#include "a3d/render/backend/opengl/OGLEnvironmentBuffer.h"
 #include "a3d/render/backend/opengl/OGLLines.h"
 #include "a3d/render/backend/opengl/OGLMemoryTracker.h"
 #include "a3d/render/backend/opengl/OGLResourceCache.h"
@@ -84,7 +85,6 @@ private:
 
     // [Private Member Functions]
 
-    void uploadEnvironment(const OGLDrawPacket::Environment& environment);
     void draw(const OGLDrawPacket& packet, const FrameParams& frame);
     void drawBackground(const OGLDrawPacket::BackgroundPass& pass, const FrameParams& frame);
     void drawGround(const OGLDrawPacket::GroundPass& pass, const FrameParams& frame);
@@ -99,19 +99,19 @@ private:
     bool _isInitialized;
     OGLRenderer::Capabilities    _glCapabilities;
     Renderer::Capabilities       _capabilities;
-    unsigned                     _glEnvironmentUBO;
-    std::unique_ptr<OGLResolver> _resolver;
     OGLMemoryTracker             _memoryTracker;
 #ifdef A3D_GL_WEB
     std::unique_ptr<WebSceneTarget> _webSceneTarget;
 #endif
-    OGLResourceCache   _resourceCache;
-    const OGLPipeline* _boundPipeline;
-    gl::uint_t         _fullscreenTriangleVao;
-    OGLLines           _lines;
-    ImguiContext       _imguiContext;
-    StatsOverlay       _statsOverlay;
-    OGLDrawTimer       _drawTimer;
+    OGLResourceCache             _resourceCache;
+    const OGLPipeline*           _boundPipeline;
+    gl::uint_t                   _fullscreenTriangleVao;
+    OGLLines                     _lines;
+    OGLEnvironmentBuffer         _environmentBuffer;
+    std::unique_ptr<OGLResolver> _resolver;
+    ImguiContext                 _imguiContext;
+    StatsOverlay                 _statsOverlay;
+    OGLDrawTimer                 _drawTimer;
 };
 
 } // namespace a3d

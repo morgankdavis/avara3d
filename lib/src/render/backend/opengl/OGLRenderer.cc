@@ -59,8 +59,6 @@ namespace {
 
     // [Private Constants]
 
-    const GLuint ENV_BINDING_POINT {0};
-
     constexpr bool ENABLE_GPU_TIMING {true};
     // ring buffer size for GL timing queries
     const unsigned DRAW_TIMER_BUFFER_SIZE {4};
@@ -274,11 +272,11 @@ OGLRenderer::OGLRenderer():
     _isInitialized {false},
     _glCapabilities {},
     _capabilities {},
-    _glEnvironmentUBO {0},
     _resourceCache {_memoryTracker},
     _boundPipeline {nullptr},
     _fullscreenTriangleVao {},
     _lines {_memoryTracker},
+    _environmentBuffer {_memoryTracker},
     _imguiContext {},
     _statsOverlay {},
     _drawTimer {DRAW_TIMER_BUFFER_SIZE} {}
@@ -288,15 +286,6 @@ OGLRenderer::~OGLRenderer() {
 
     if (_fullscreenTriangleVao != 0) {
         glDeleteVertexArrays(1, &_fullscreenTriangleVao);
-    }
-
-    if (_glEnvironmentUBO != 0) {
-        _memoryTracker.removeAllocation({
-            OGLMemoryTracker::ObjectNamespace::Buffer,
-            _glEnvironmentUBO,
-        });
-
-        glDeleteBuffers(1, &_glEnvironmentUBO);
     }
 
     _lines.destroy();
@@ -333,31 +322,14 @@ bool OGLRenderer::initialize(const RenderContext& context) {
 #endif
     _capabilities.wireframeRendering = _glCapabilities.polygonMode;
 
+    _environmentBuffer.initialize();
     _resolver =
-        make_unique<OGLResolver>(_resourceCache, _lines, _glCapabilities.polygonMode, ENV_BINDING_POINT);
+        make_unique<OGLResolver>(_resourceCache, _lines, _environmentBuffer, _glCapabilities.polygonMode);
 
     glGenVertexArrays(1, &_fullscreenTriangleVao);
     if (!_fullscreenTriangleVao) {
         throw runtime_error("Couldn't create fullscreen vertex array.");
     }
-
-    constexpr auto environmentSize = sizeof(OGLDrawPacket::Environment);
-    GLint          maxSize = 0;
-    glGetIntegerv(GL_MAX_UNIFORM_BLOCK_SIZE, &maxSize);
-    A3D_ASSERT(environmentSize <= (size_t) maxSize);
-
-    glGenBuffers(1, &_glEnvironmentUBO);
-    glBindBuffer(GL_UNIFORM_BUFFER, _glEnvironmentUBO);
-    glBufferData(GL_UNIFORM_BUFFER, environmentSize, nullptr, GL_DYNAMIC_DRAW);
-
-    _memoryTracker.setAllocation(
-        {
-            OGLMemoryTracker::ObjectNamespace::Buffer,
-            _glEnvironmentUBO,
-        },
-        OGLMemoryTracker::Source::A3D, OGLMemoryTracker::Category::UniformBuffer, environmentSize);
-
-    glBindBufferBase(GL_UNIFORM_BUFFER, ENV_BINDING_POINT, _glEnvironmentUBO);
 
     _glCapabilities.drawTimer = ENABLE_GPU_TIMING && _drawTimer.initialize();
     _capabilities.gpuTiming = _glCapabilities.drawTimer;
@@ -522,7 +494,6 @@ void OGLRenderer::render(const PassAssembly& assembly, const FrameParams& frame)
     });
 
     prof::profile(frame.profiler, Profiler::Tag::RenderSubmit, [&] {
-        uploadEnvironment(drawPacket.environment);
         draw(drawPacket, frame);
     });
 }
@@ -558,27 +529,6 @@ Image OGLRenderer::snapshot(const RenderContext& context) const {
 }
 
 // [Private Member Functions]
-
-void OGLRenderer::uploadEnvironment(const OGLDrawPacket::Environment& environment) {
-    glBindBuffer(GL_UNIFORM_BUFFER, _glEnvironmentUBO);
-
-#ifdef A3D_GL_WEB
-    glBufferSubData(GL_UNIFORM_BUFFER, 0, sizeof(environment), &environment);
-#else
-    void* dst = glMapBufferRange(GL_UNIFORM_BUFFER, 0, sizeof(environment),
-                                 GL_MAP_WRITE_BIT | GL_MAP_INVALIDATE_BUFFER_BIT);
-
-    if (!dst) {
-        throw runtime_error("Couldn't map environment uniform buffer.");
-    }
-
-    memcpy(dst, &environment, sizeof(environment));
-
-    if (glUnmapBuffer(GL_UNIFORM_BUFFER) == GL_FALSE) {
-        throw runtime_error("Environment uniform buffer contents became invalid.");
-    }
-#endif
-}
 
 void OGLRenderer::draw(const OGLDrawPacket& packet, const FrameParams& frame) {
     clear(Renderer::ClearCommand {}, frame.context);

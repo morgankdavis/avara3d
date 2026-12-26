@@ -20,6 +20,7 @@
 #include "a3d/mesh/Mesh.h"
 #include "a3d/mesh/primitive/Box.h"
 #include "a3d/render/backend/opengl/gl.h"
+#include "a3d/render/backend/opengl/OGLEnvironmentBuffer.h"
 #include "a3d/render/backend/opengl/OGLLines.h"
 #include "a3d/scene/Node.h"
 #include "a3d/util/Enum.h"
@@ -39,7 +40,7 @@ namespace {
     // [Private Non-Member Prototypes]
 
     const OGLMeshElement& ResolveElement(const OGLMesh& mesh, uint32_t elementIndex, const PipelineDesc& desc);
-    void                  ResolveEnvironment(OGLDrawPacket::Environment&      out,
+    void                  ResolveEnvironment(OGLEnvironmentBuffer::Block&     out,
                                              const PassAssembly::Environment& environment,
                                              const Renderer::FrameParams&     frame);
 
@@ -47,22 +48,23 @@ namespace {
 
 // [Internal Lifecycle Functions]
 
-OGLResolver::OGLResolver(OGLResourceCache& cache,
-                         OGLLines&         lines,
-                         bool              polygonModeSupported,
-                         gl::uint_t        environmentBinding):
+OGLResolver::OGLResolver(OGLResourceCache&     cache,
+                         OGLLines&             lines,
+                         OGLEnvironmentBuffer& environmentBuffer,
+                         bool                  polygonModeSupported):
     _cache {cache},
     _lines {lines},
+    _environmentBuffer {environmentBuffer},
     _backgroundMesh {Box::Mesh(1.0f, 1.0f, 1.0f)} {
 
     if (polygonModeSupported) {
         _wireframeProgram.emplace("wireframe");
     }
 
-    const auto bindEnvironment = [environmentBinding](GLSLProgram& program) {
+    const auto bindEnvironment = [](GLSLProgram& program) {
         const GLuint index = glGetUniformBlockIndex(program.glID(), "EnvironmentBlock");
         if (index != GL_INVALID_INDEX) {
-            glUniformBlockBinding(program.glID(), index, environmentBinding);
+            glUniformBlockBinding(program.glID(), index, OGLEnvironmentBuffer::BINDING_POINT);
         }
     };
     bindEnvironment(_skyboxProgram);
@@ -77,12 +79,14 @@ OGLResolver::OGLResolver(OGLResourceCache& cache,
 
 OGLDrawPacket OGLResolver::resolve(const PassAssembly& assembly, const Renderer::FrameParams& frame) {
 
-    // gather has dropped the previous frame's unused mesh owners
+    // release expired resources before allocating new ones
     _cache.releaseExpiredResources();
 
     OGLDrawPacket packet;
 
-    ResolveEnvironment(packet.environment, assembly.environment, frame);
+    OGLEnvironmentBuffer::Block environment {};
+    ResolveEnvironment(environment, assembly.environment, frame);
+    _environmentBuffer.upload(environment);
 
     const auto& background = assembly.backgroundPass;
     const auto  resolveBackground = [&](const vec4& color, OGLTextureBinding cubemap) {
@@ -221,10 +225,10 @@ namespace {
         return element;
     }
 
-    void ResolveEnvironment(OGLDrawPacket::Environment&      out,
+    void ResolveEnvironment(OGLEnvironmentBuffer::Block&     out,
                             const PassAssembly::Environment& environment,
                             const Renderer::FrameParams&     frame) {
-        using Environment = OGLDrawPacket::Environment;
+        using Environment = OGLEnvironmentBuffer::Block;
 
         out.viewPosition_world = translation(inverse(frame.view));
         out.contrast = frame.contrast;
