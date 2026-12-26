@@ -22,6 +22,7 @@
 namespace a3d {
 
 struct FrameStats;
+struct SimulationStats;
 
 class Scene;
 
@@ -247,8 +248,8 @@ private:
     void              start(TimePoint now);
     bool              update(TimePoint now);
 
-    void              advanceSimulation(const UpdateInfo& info, FrameStats& stats);
-    void              executePendingSimulationSteps(FrameStats& stats);
+    void              advanceSimulation(const UpdateInfo& info, SimulationStats& stats);
+    void              executePendingSimulationSteps(SimulationStats& stats);
     void              executeSimulationStep();
 
     bool              renderFrame(const UpdateInfo& info, FrameStats& stats);

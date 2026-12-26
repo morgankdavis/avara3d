@@ -232,7 +232,7 @@ public:
 
     // [Internal Member Functions]
 
-    void                              pollEvents(Profiler& profiler);
+    void                              pollEvents();
     void                              updateInput(const InputContext::UpdateInfo& info, Profiler& profiler);
     void                              stepSimulation(const StepInfo& info, Profiler& profiler);
 

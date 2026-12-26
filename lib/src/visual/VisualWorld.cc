@@ -27,6 +27,7 @@
 #include "a3d/mesh/PrimitiveTopology.h"
 #include "a3d/mesh/VertexAccess.h"
 #include "a3d/physics/PhysicsWorld.h"
+#include "a3d/profile/FrameStats.h"
 #include "a3d/profile/Profile.h"
 #include "a3d/render/PassAssembler.h"
 #include "a3d/render/PassAssembly.h"
@@ -585,9 +586,7 @@ bool VisualWorld::draw(const Scene&             scene,
         debugOptions &= ~Scene::DebugOptions::ShowMeshWireframes;
     }
 
-    prof::profile(profiler, Profiler::Tag::EngineCpu, [&] {
-        _renderContext->beginFrame(scene);
-    });
+    _renderContext->beginFrame(scene);
 
     prof::profile(profiler, Profiler::Tag::RenderSubmit, [&] {
         renderer->beginFrame(scene, *_renderContext, debugOptions, stats, profiler);
@@ -621,8 +620,8 @@ bool VisualWorld::draw(const Scene&             scene,
         auto [view, proj, assembly] = prof::profile(profiler, Profiler::Tag::RenderPrep, [&] {
             auto v = inverse(pov->worldTransform());
             auto p = camera->projection(_renderContext->framebufferSize());
-            auto sceneGlob =
-                SceneGatherer::Gather(scene, v, physicsWorld, debugOptions, stats, std::move(_meshOwners));
+            auto sceneGlob = SceneGatherer::Gather(scene, v, physicsWorld, debugOptions, stats.scene,
+                                                   std::move(_meshOwners));
             auto a = PassAssembler::Assemble(sceneGlob);
             PassSorter::SortItems(a);
             return std::tuple {v, p, std::move(a)};
@@ -643,9 +642,7 @@ bool VisualWorld::draw(const Scene&             scene,
         renderer->endFrame(scene, *_renderContext, debugOptions, stats, profiler, statsHistory);
     });
 
-    prof::profile(profiler, Profiler::Tag::EngineCpu, [&] {
-        _renderContext->endFrame(scene);
-    });
+    _renderContext->endFrame(scene);
 
     prof::profile(profiler, Profiler::Tag::Present, [&] {
         _renderContext->swapBuffers();

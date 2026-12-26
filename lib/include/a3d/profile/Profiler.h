@@ -24,10 +24,9 @@ public:
 
     enum class Tag {
         Frame,
-        EngineCpu,
         RenderPrep,
         RenderSubmit,
-        RenderGpu,
+        GpuDraw,
         Present,
         Physics,
         Application,

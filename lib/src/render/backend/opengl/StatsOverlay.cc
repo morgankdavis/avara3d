@@ -299,9 +299,9 @@ namespace {
 
         yPos += 4;
 
-        static chrono::nanoseconds frameNsAvg, renderPrepNsAvg, renderSubmitNsAvg, renderGpuNsAvg, physicsNsAvg,
+        static chrono::nanoseconds frameNsAvg, renderPrepNsAvg, renderSubmitNsAvg, gpuDrawNsAvg, physicsNsAvg,
             appCpuNsAvg;
-        static float frameMsFAvg, renderPrepMsFAvg, renderSubmitMsFAvg, renderGpuMsFAvg, physicsMsFAvg,
+        static float frameMsFAvg, renderPrepMsFAvg, renderSubmitMsFAvg, gpuDrawMsFAvg, physicsMsFAvg,
             appCpuMsFAvg;
         static float fpsAvg = 0;
 
@@ -311,7 +311,7 @@ namespace {
 
         if (now >= nextAverageUpdate) {
             FrameStatsHistory::GetAverages(statsHistory, frameNsAvg, renderPrepNsAvg, renderSubmitNsAvg,
-                                           renderGpuNsAvg, physicsNsAvg, appCpuNsAvg,
+                                           gpuDrawNsAvg, physicsNsAvg, appCpuNsAvg,
                                            FRAME_STATS_AVERAGING_DURATION);
 
             frameMsFAvg = util::chrono::Milliseconds(frameNsAvg);
@@ -319,7 +319,7 @@ namespace {
             renderSubmitMsFAvg = util::chrono::Milliseconds(renderSubmitNsAvg);
 
             if (gpuTimingAvailable) {
-                renderGpuMsFAvg = util::chrono::Milliseconds(renderGpuNsAvg);
+                gpuDrawMsFAvg = util::chrono::Milliseconds(gpuDrawNsAvg);
             }
 
             physicsMsFAvg = util::chrono::Milliseconds(physicsNsAvg);
@@ -336,7 +336,7 @@ namespace {
         static vector<float> physSamples;
         static vector<float> renderPrepSamples;
         static vector<float> renderSubmitSamples;
-        static vector<float> renderGpuSamples;
+        static vector<float> gpuDrawSamples;
         static vector<float> appSamples;
         static vector<float> simulationStepSamples;
         static vector<float> simulationDiscardMarkers;
@@ -351,24 +351,24 @@ namespace {
             renderPrepSamples.resize(samples.size());
             renderSubmitSamples.resize(samples.size());
             if (gpuTimingAvailable) {
-                renderGpuSamples.resize(samples.size());
+                gpuDrawSamples.resize(samples.size());
             }
             appSamples.resize(samples.size());
             simulationStepSamples.resize(samples.size());
             simulationDiscardMarkers.resize(samples.size());
 
             for (size_t i = 0; i < samples.size(); ++i) {
-                auto sample = get<1>(samples[i]);
+                const auto& sample = get<1>(samples[i]);
                 frameSamples[i] = util::chrono::Milliseconds(sample.frameTime);
-                renderPrepSamples[i] = util::chrono::Milliseconds(sample.renderPrepTime);
-                renderSubmitSamples[i] = util::chrono::Milliseconds(sample.renderSubmitTime);
-                physSamples[i] = util::chrono::Milliseconds(sample.physicsTime);
+                renderPrepSamples[i] = util::chrono::Milliseconds(sample.rendering.prepTime);
+                renderSubmitSamples[i] = util::chrono::Milliseconds(sample.rendering.submitTime);
+                physSamples[i] = util::chrono::Milliseconds(sample.physics.stepTime);
                 if (gpuTimingAvailable) {
-                    renderGpuSamples[i] = util::chrono::Milliseconds(sample.renderGpuTime);
+                    gpuDrawSamples[i] = util::chrono::Milliseconds(sample.rendering.gpuDrawTime);
                 }
-                appSamples[i] = util::chrono::Milliseconds(sample.applicationTime);
-                simulationStepSamples[i] = static_cast<float>(sample.simulationStepsThisUpdate);
-                simulationDiscardMarkers[i] = sample.discardedSimulationTime > 0.0 ? 1.0f : 0.0f;
+                appSamples[i] = util::chrono::Milliseconds(sample.application.totalTime);
+                simulationStepSamples[i] = static_cast<float>(sample.simulation.stepsThisUpdate);
+                simulationDiscardMarkers[i] = sample.simulation.discardedTime > 0.0 ? 1.0f : 0.0f;
             }
         }
 
@@ -384,38 +384,38 @@ namespace {
                       static_cast<int>(frameSamples.size()), 0, nullptr, nullptr, 0.0f, PLOT_Y_MIN, PLOT_Y_MAX,
                       0, PLOT_OUTLINED, ++id, PLOT_HEIGHT_1 + PLOT_STR_Y_PAD, false);
 
-        const bool discardedSteps = stats.discardedSimulationTime > 0.0;
-        const auto discardedStepCount =
-            discardedSteps && stats.simulationTimeStep > 0.0
-                ? static_cast<std::uint64_t>(std::llround(stats.discardedSimulationTime
-                                                          / stats.simulationTimeStep))
+        const auto& simulation = stats.simulation;
+        const bool  discardedSteps = simulation.discardedTime > 0.0;
+        const auto  discardedStepCount =
+            discardedSteps && simulation.timeStep > 0.0
+                ? static_cast<std::uint64_t>(std::llround(simulation.discardedTime / simulation.timeStep))
                 : 0;
         ImguiDrawLabelValue(yPos, layout, "simulation",
                             discardedSteps ? std::format("-{} steps", discardedStepCount)
-                                           : std::format("{} steps", stats.simulationStepsThisUpdate),
+                                           : std::format("{} steps", simulation.stepsThisUpdate),
                             bodyFont, STATS_BODY_FONT_SIZE, PLOT_Y_PAD, IM_COL32(255, 255, 255, 255),
                             discardedSteps ? IM_COL32(255, 48, 48, 255) : IM_COL32(255, 255, 255, 255));
         ImguiDrawSimulationPlot(X_POS, yPos, COLUMN_WIDTH, PLOT_HEIGHT_2, simulationStepSamples.data(),
                                 simulationDiscardMarkers.data(), static_cast<int>(simulationStepSamples.size()),
-                                math::max(1.0f, static_cast<float>(stats.maxCatchUpSteps)), ++id,
+                                math::max(1.0f, static_cast<float>(simulation.maxCatchUpSteps)), ++id,
                                 PLOT_HEIGHT_2 + PLOT_STR_Y_PAD);
 
         const auto formatDiscardedTime = [](double seconds) {
             return seconds >= 1.0 ? std::format("{:.2f}s", seconds) : std::format("{:.2f}ms", seconds * 1000.0);
         };
-        ImguiDrawLabelValue(yPos, layout, "discarded", formatDiscardedTime(stats.totalDiscardedSimulationTime),
+        ImguiDrawLabelValue(yPos, layout, "discarded", formatDiscardedTime(simulation.totalDiscardedTime),
                             bodyFont, STATS_BODY_FONT_SIZE, STAT_LINE_STEP, IM_COL32(255, 255, 255, 255),
-                            stats.totalDiscardedSimulationTime > 0.0 ? IM_COL32(255, 48, 48, 255)
-                                                                     : IM_COL32(255, 255, 255, 255));
+                            simulation.totalDiscardedTime > 0.0 ? IM_COL32(255, 48, 48, 255)
+                                                                : IM_COL32(255, 255, 255, 255));
 
         ImguiDrawLabelValue(yPos, layout, "step #",
-                            std::format(numberLocale, "{:L}", stats.simulationStepCount), bodyFont,
+                            std::format(numberLocale, "{:L}", simulation.stepCount), bodyFont,
                             STATS_BODY_FONT_SIZE, STAT_LINE_STEP);
 
-        ImguiDrawLabelValue(yPos, layout, "sim time", std::format("{:.2f}s", stats.simulationTime), bodyFont,
+        ImguiDrawLabelValue(yPos, layout, "sim time", std::format("{:.2f}s", simulation.time), bodyFont,
                             STATS_BODY_FONT_SIZE, STAT_LINE_STEP);
 
-        ImguiDrawLabelValue(yPos, layout, "time step", std::format("1/{:.0f}s", 1.0 / stats.simulationTimeStep),
+        ImguiDrawLabelValue(yPos, layout, "time step", std::format("1/{:.0f}s", 1.0 / simulation.timeStep),
                             bodyFont, STATS_BODY_FONT_SIZE, STAT_LINE_STEP + PLOT_STR_Y_PAD);
 
         ImguiDrawLabelValue(yPos, layout, "render prep", std::format("{:.2f}ms", renderPrepMsFAvg), bodyFont,
@@ -431,11 +431,11 @@ namespace {
                       PLOT_Y_MAX, 0, PLOT_OUTLINED, ++id, PLOT_HEIGHT_2 + PLOT_STR_Y_PAD, false);
 
         ImguiDrawLabelValue(yPos, layout, "draw",
-                            (gpuTimingAvailable ? std::format("{:.2f}ms", renderGpuMsFAvg) : ""), bodyFont,
+                            (gpuTimingAvailable ? std::format("{:.2f}ms", gpuDrawMsFAvg) : ""), bodyFont,
                             STATS_BODY_FONT_SIZE, PLOT_Y_PAD,
                             gpuTimingAvailable ? IM_COL32(255, 255, 255, 255) : IM_COL32(128, 128, 128, 255));
-        ImguiDrawPlot(X_POS, yPos, COLUMN_WIDTH, PLOT_HEIGHT_2, renderGpuSamples.data(),
-                      static_cast<int>(renderGpuSamples.size()), 0,
+        ImguiDrawPlot(X_POS, yPos, COLUMN_WIDTH, PLOT_HEIGHT_2, gpuDrawSamples.data(),
+                      static_cast<int>(gpuDrawSamples.size()), 0,
                       gpuTimingAvailable ? nullptr : "unavailable", &bodyFont, STATS_BODY_FONT_SIZE, PLOT_Y_MIN,
                       PLOT_Y_MAX, 0, PLOT_OUTLINED, ++id, PLOT_HEIGHT_2 + PLOT_STR_Y_PAD, !gpuTimingAvailable);
 
@@ -454,52 +454,55 @@ namespace {
         yPos += 34;
 
         ImguiStatsTextLayout bulkLayout = layout;
+        const auto&          scene = stats.scene;
 
-        ImguiDrawLabelValue(yPos, bulkLayout, "nodes", std::format("{}", stats.nodes), bodyFont,
+        ImguiDrawLabelValue(yPos, bulkLayout, "nodes", std::format("{}", scene.nodes), bodyFont,
                             STATS_BODY_FONT_SIZE, STAT_LINE_STEP);
-        ImguiDrawLabelValue(yPos, bulkLayout, "meshes", std::format("{}", stats.meshes), bodyFont,
+        ImguiDrawLabelValue(yPos, bulkLayout, "meshes", std::format("{}", scene.meshInstances), bodyFont,
                             STATS_BODY_FONT_SIZE, STAT_LINE_STEP);
-        // ImguiDrawLabelValue(yPos, bulkLayout, "elements", std::format("{}", stats.elements), bodyFont,
+        // ImguiDrawLabelValue(yPos, bulkLayout, "elements", std::format("{}", scene.elements), bodyFont,
         //                     STATS_BODY_FONT_SIZE, STAT_LINE_STEP);
         ImguiDrawLabelValue(yPos, bulkLayout, "polygons",
-                            std::format("{:.1f}k", float(stats.polygons) / 1000.0f), bodyFont,
+                            std::format("{:.1f}k", float(scene.triangles) / 1000.0f), bodyFont,
                             STATS_BODY_FONT_SIZE, STAT_LINE_STEP);
-        ImguiDrawLabelValue(yPos, bulkLayout, "lights", std::format("{}", stats.lights), bodyFont,
+        ImguiDrawLabelValue(yPos, bulkLayout, "lights", std::format("{}", scene.lights), bodyFont,
                             STATS_BODY_FONT_SIZE, STAT_LINE_STEP);
-        ImguiDrawLabelValue(yPos, bulkLayout, "gpu memory", FormatMemorySize(stats.renderMemory.totalBytes()),
-                            bodyFont, STATS_BODY_FONT_SIZE, STAT_LINE_STEP);
+        ImguiDrawLabelValue(yPos, bulkLayout, "gpu memory",
+                            FormatMemorySize(stats.gpuResources.memory.totalBytes()), bodyFont,
+                            STATS_BODY_FONT_SIZE, STAT_LINE_STEP);
 
         yPos += STAT_LINE_STEP / 2.0f;
 
-        ImguiDrawLabelValue(yPos, bulkLayout, "phys bodies",
-                            std::format("{}", stats.dynamicBodies + stats.kinematicBodies + stats.staticBodies),
-                            bodyFont, STATS_BODY_FONT_SIZE, STAT_LINE_STEP);
-        ImguiDrawLabelValueIndented(yPos, bulkLayout, "static", std::format("{}", stats.staticBodies), bodyFont,
-                                    STATS_BODY_FONT_SIZE, INDENT_WIDTH, STAT_LINE_STEP);
-        ImguiDrawLabelValueIndented(yPos, bulkLayout, "dynamic", std::format("{}", stats.dynamicBodies),
+        const auto& physics = stats.physics;
+        const auto  bodies = physics.dynamicBodies + physics.kinematicBodies + physics.staticBodies;
+        ImguiDrawLabelValue(yPos, bulkLayout, "phys bodies", std::format("{}", bodies), bodyFont,
+                            STATS_BODY_FONT_SIZE, STAT_LINE_STEP);
+        ImguiDrawLabelValueIndented(yPos, bulkLayout, "static", std::format("{}", physics.staticBodies),
                                     bodyFont, STATS_BODY_FONT_SIZE, INDENT_WIDTH, STAT_LINE_STEP);
-        ImguiDrawLabelValueIndented(yPos, bulkLayout, "kinematic", std::format("{}", stats.kinematicBodies),
+        ImguiDrawLabelValueIndented(yPos, bulkLayout, "dynamic", std::format("{}", physics.dynamicBodies),
+                                    bodyFont, STATS_BODY_FONT_SIZE, INDENT_WIDTH, STAT_LINE_STEP);
+        ImguiDrawLabelValueIndented(yPos, bulkLayout, "kinematic", std::format("{}", physics.kinematicBodies),
                                     bodyFont, STATS_BODY_FONT_SIZE, INDENT_WIDTH, STAT_LINE_STEP);
 
         yPos += STAT_LINE_STEP / 2.0f;
 
-        ImguiDrawLabelValue(yPos, bulkLayout, "phys shapes",
-                            std::format("{}", stats.primitiveShapes + stats.concavePolyhedronShapes
-                                                  + stats.boundingBoxShapes + stats.convexHullShapes),
-                            bodyFont, STATS_BODY_FONT_SIZE, STAT_LINE_STEP);
-        ImguiDrawLabelValueIndented(yPos, bulkLayout, "primitive", std::format("{}", stats.primitiveShapes),
+        const auto shapes = physics.primitiveShapes + physics.concavePolyhedronShapes
+                            + physics.boundingBoxShapes + physics.convexHullShapes;
+        ImguiDrawLabelValue(yPos, bulkLayout, "phys shapes", std::format("{}", shapes), bodyFont,
+                            STATS_BODY_FONT_SIZE, STAT_LINE_STEP);
+        ImguiDrawLabelValueIndented(yPos, bulkLayout, "primitive", std::format("{}", physics.primitiveShapes),
                                     bodyFont, STATS_BODY_FONT_SIZE, INDENT_WIDTH, STAT_LINE_STEP);
-        ImguiDrawLabelValueIndented(yPos, bulkLayout, "bbox", std::format("{}", stats.boundingBoxShapes),
+        ImguiDrawLabelValueIndented(yPos, bulkLayout, "bbox", std::format("{}", physics.boundingBoxShapes),
                                     bodyFont, STATS_BODY_FONT_SIZE, INDENT_WIDTH, STAT_LINE_STEP);
-        ImguiDrawLabelValueIndented(yPos, bulkLayout, "convex", std::format("{}", stats.convexHullShapes),
+        ImguiDrawLabelValueIndented(yPos, bulkLayout, "convex", std::format("{}", physics.convexHullShapes),
                                     bodyFont, STATS_BODY_FONT_SIZE, INDENT_WIDTH, STAT_LINE_STEP);
         ImguiDrawLabelValueIndented(yPos, bulkLayout, "concave",
-                                    std::format("{}", stats.concavePolyhedronShapes), bodyFont,
+                                    std::format("{}", physics.concavePolyhedronShapes), bodyFont,
                                     STATS_BODY_FONT_SIZE, INDENT_WIDTH, STAT_LINE_STEP);
 
         yPos += STAT_LINE_STEP / 2.0f;
 
-        ImguiDrawLabelValue(yPos, bulkLayout, "contacts", std::format("{}", stats.activeContacts), bodyFont,
+        ImguiDrawLabelValue(yPos, bulkLayout, "contacts", std::format("{}", physics.activeContacts), bodyFont,
                             STATS_BODY_FONT_SIZE, STAT_LINE_STEP);
     }
 

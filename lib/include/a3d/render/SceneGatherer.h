@@ -17,8 +17,8 @@
 
 namespace a3d {
 
-struct FrameStats;
 struct SceneGlob;
+struct SceneStats;
 
 class Mesh;
 class PhysicsWorld;
@@ -33,7 +33,7 @@ public:
                             const math::mat4&                    view,
                             const PhysicsWorld*                  physicsWorld,
                             const Scene::DebugOptions&           debugOptions,
-                            FrameStats&                          stats,
+                            SceneStats&                          stats,
                             std::vector<std::shared_ptr<Mesh>>&& meshes = {});
 };
 

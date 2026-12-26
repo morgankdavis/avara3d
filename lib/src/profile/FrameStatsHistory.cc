@@ -18,7 +18,7 @@ void FrameStatsHistory::GetAverages(const FrameStatsHistory& history,
                                     chrono::nanoseconds&     frame,
                                     chrono::nanoseconds&     renderPrep,
                                     chrono::nanoseconds&     renderSubmit,
-                                    chrono::nanoseconds&     renderGpu,
+                                    chrono::nanoseconds&     gpuDraw,
                                     chrono::nanoseconds&     physics,
                                     chrono::nanoseconds&     appCpu,
                                     chrono::milliseconds     averagingDuration) {
@@ -26,7 +26,7 @@ void FrameStatsHistory::GetAverages(const FrameStatsHistory& history,
     frame = chrono::nanoseconds {0};
     renderPrep = chrono::nanoseconds {0};
     renderSubmit = chrono::nanoseconds {0};
-    renderGpu = chrono::nanoseconds {0};
+    gpuDraw = chrono::nanoseconds {0};
     physics = chrono::nanoseconds {0};
     appCpu = chrono::nanoseconds {0};
 
@@ -43,11 +43,11 @@ void FrameStatsHistory::GetAverages(const FrameStatsHistory& history,
         }
 
         frame += sample.frameTime;
-        renderPrep += sample.renderPrepTime;
-        renderSubmit += sample.renderSubmitTime;
-        renderGpu += sample.renderGpuTime;
-        physics += sample.physicsTime;
-        appCpu += sample.applicationTime;
+        renderPrep += sample.rendering.prepTime;
+        renderSubmit += sample.rendering.submitTime;
+        gpuDraw += sample.rendering.gpuDrawTime;
+        physics += sample.physics.stepTime;
+        appCpu += sample.application.totalTime;
 
         ++count;
     }
@@ -56,7 +56,7 @@ void FrameStatsHistory::GetAverages(const FrameStatsHistory& history,
         frame /= count;
         renderPrep /= count;
         renderSubmit /= count;
-        renderGpu /= count;
+        gpuDraw /= count;
         physics /= count;
         appCpu /= count;
     }

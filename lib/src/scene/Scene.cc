@@ -269,13 +269,11 @@ void Scene::didStepCallback(DidStepCallback callback) {
 
 // [Internal Member Functions]
 
-void Scene::pollEvents(Profiler& profiler) {
+void Scene::pollEvents() {
 
     if (_visualWorld) {
         if (auto renderContext = _visualWorld->renderContext()) {
-            prof::profile(profiler, Profiler::Tag::EngineCpu, [&] {
-                renderContext->pollEvents();
-            });
+            renderContext->pollEvents();
         }
     }
 }
@@ -286,9 +284,7 @@ void Scene::updateInput(const InputContext::UpdateInfo& info, Profiler& profiler
         return;
     }
 
-    prof::profile(profiler, Profiler::Tag::EngineCpu, [&] {
-        _inputContext->update(info);
-    });
+    _inputContext->update(info);
 
     if (auto callback = _inputContext->didUpdateCallback()) {
         prof::profile(profiler, Profiler::Tag::Application, [&] {

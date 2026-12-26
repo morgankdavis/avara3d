@@ -11,6 +11,7 @@
 
 #include <chrono>
 #include <cstdint>
+#include <optional>
 
 namespace a3d {
 
@@ -54,39 +55,34 @@ struct RenderMemoryStats {
     }
 };
 
-struct FrameStats {
+struct SimulationStats {
 
-    std::chrono::nanoseconds frameTime {};
-    std::chrono::nanoseconds engineCpuTime {};
-    std::chrono::nanoseconds renderPrepTime {};
-    std::chrono::nanoseconds renderSubmitTime {};
-    std::chrono::nanoseconds renderGpuTime {};
+    // all simulation times are in seconds
+    double        timeStep {0.0};
+    std::uint32_t maxCatchUpSteps {0};
+
+    // completed simulation since the last reset
+    std::uint64_t stepCount {0};
+    double        time {0.0};
+
+    std::uint32_t stepsThisUpdate {0};
+
+    // time discarded after bounded catch-up, in whole time steps
+    double        discardedTime {0.0};
+    double        totalDiscardedTime {0.0};
+};
+
+struct RenderingStats {
+
+    std::chrono::nanoseconds prepTime {};
+    std::chrono::nanoseconds submitTime {};
+    std::chrono::nanoseconds gpuDrawTime {};
     std::chrono::nanoseconds presentTime {};
-    std::chrono::nanoseconds physicsTime {};
-    std::chrono::nanoseconds applicationTime {};
+};
 
-    RenderMemoryStats        renderMemory {};
+struct PhysicsStats {
 
-    // fixed simulation configuration
-    double                   simulationTimeStep {0.0};
-    std::uint32_t            maxCatchUpSteps {0};
-
-    // cumulative completed simulation
-    std::uint64_t            simulationStepCount {0};
-    double                   simulationTime {0.0};
-
-    // simulation steps completed during this Runner update
-    std::uint32_t            simulationStepsThisUpdate {0};
-
-    // complete fixed-step simulation debt discarded after bounded catch-up
-    double                   discardedSimulationTime {0.0};
-    double                   totalDiscardedSimulationTime {0.0};
-
-    std::uint32_t            nodes {0};
-    std::uint32_t            meshes {0};
-    std::uint32_t            elements {0};
-    std::uint32_t            polygons {0};
-    std::uint32_t            lights {0};
+    std::chrono::nanoseconds stepTime {};
 
     std::uint32_t            staticBodies {0};
     std::uint32_t            dynamicBodies {0};
@@ -98,6 +94,41 @@ struct FrameStats {
     std::uint32_t            concavePolyhedronShapes {0};
 
     std::uint32_t            activeContacts {0};
+};
+
+struct ApplicationStats {
+
+    std::chrono::nanoseconds totalTime {};
+};
+
+struct GPUResourceStats {
+
+    RenderMemoryStats memory {};
+};
+
+// counts collected during scene gathering
+struct SceneStats {
+
+    std::uint32_t nodes {0};
+    std::uint32_t meshInstances {0};
+    std::uint32_t elements {0};
+    std::uint32_t triangles {0};
+    std::uint32_t lights {0};
+};
+
+// cne sample per Runner update, including updates that do not render
+struct FrameStats {
+
+    std::uint64_t                updateIndex {0}; // zero-based Runner update
+    std::optional<std::uint64_t> frameIndex {};   // zero-based rendered frame, if any
+    std::chrono::nanoseconds     frameTime {};
+
+    SimulationStats              simulation {};
+    RenderingStats               rendering {};
+    PhysicsStats                 physics {};
+    ApplicationStats             application {};
+    GPUResourceStats             gpuResources {};
+    SceneStats                   scene {};
 };
 
 } // namespace a3d

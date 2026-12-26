@@ -30,7 +30,7 @@ public:
                             std::chrono::nanoseconds& frame,
                             std::chrono::nanoseconds& renderPrep,
                             std::chrono::nanoseconds& renderSubmit,
-                            std::chrono::nanoseconds& renderGpu,
+                            std::chrono::nanoseconds& gpuDraw,
                             std::chrono::nanoseconds& physics,
                             std::chrono::nanoseconds& appCpu,
                             std::chrono::milliseconds averagingDuration);

@@ -380,12 +380,12 @@ void OGLRenderer::endFrame(const Scene&               scene,
                            const FrameStatsHistory&   statsHistory) {
 
     // give the overlay the latest completed memory snapshot
-    stats.renderMemory = _memoryTracker.stats();
+    stats.gpuResources.memory = _memoryTracker.stats();
 
     _statsOverlay.draw(context, scene, stats, statsHistory, debugOptions, _capabilities.gpuTiming);
 
     // ImGui's WebGL backend doesn't manage WEBGL_polygon_mode state.
-    // Restore normal polygon rasterization before presenting the scene and drawing ImGui.
+    // restore normal polygon rasterization before presenting the scene and drawing ImGui.
 #ifdef A3D_GL_WEB
     if (_glCapabilities.polygonMode) {
         glPolygonModeWEBGL(GL_FRONT_AND_BACK, GL_FILL_WEBGL);
@@ -400,12 +400,12 @@ void OGLRenderer::endFrame(const Scene&               scene,
     _imguiContext.endFrame();
     syncImguiMemoryStats();
     // publish the final memory state for this completed frame
-    stats.renderMemory = _memoryTracker.stats();
+    stats.gpuResources.memory = _memoryTracker.stats();
 
     A3D_GL_CHECK();
 
     if (_glCapabilities.drawTimer) {
-        profiler.add(Profiler::Tag::RenderGpu, _drawTimer.end());
+        profiler.add(Profiler::Tag::GpuDraw, _drawTimer.end());
     }
 }
 

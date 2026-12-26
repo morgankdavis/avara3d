@@ -288,9 +288,12 @@ bool Runner::update(TimePoint now) {
     ++_updateCount;
 
     FrameStats stats {};
-    stats.simulationStepCount = _simulationStepCount;
-    stats.simulationTime = _simulationTime;
-    stats.totalDiscardedSimulationTime = _totalDiscardedSimulationTime;
+    stats.updateIndex = updateInfo.updateIndex;
+
+    auto& simulation = stats.simulation;
+    simulation.stepCount = _simulationStepCount;
+    simulation.time = _simulationTime;
+    simulation.totalDiscardedTime = _totalDiscardedSimulationTime;
 
     prof::profile(_profiler, Profiler::Tag::Frame, [&] {
         if (_state == State::Running) {
@@ -301,7 +304,7 @@ bool Runner::update(TimePoint now) {
             }
         }
 
-        _scene.pollEvents(_profiler);
+        _scene.pollEvents();
 
         const InputContext::UpdateInfo inputInfo {.updateIndex = updateInfo.updateIndex,
                                                   .elapsedTime = updateInfo.elapsedTime,
@@ -309,8 +312,8 @@ bool Runner::update(TimePoint now) {
 
         _scene.updateInput(inputInfo, _profiler);
 
-        stats.simulationTimeStep = _timeStep;
-        stats.maxCatchUpSteps = _maxCatchUpSteps;
+        simulation.timeStep = _timeStep;
+        simulation.maxCatchUpSteps = _maxCatchUpSteps;
 
         if (_state == State::Running) {
 
@@ -321,33 +324,31 @@ bool Runner::update(TimePoint now) {
                     // during the requested batch sets this again and interrupts
                     // the local snapshot
                     _skipNextUpdateDelta = false;
-                    executePendingSimulationSteps(stats);
+                    executePendingSimulationSteps(simulation);
                 }
                 else if (_skipNextUpdateDelta) {
                     _skipNextUpdateDelta = false;
                 }
                 else {
-                    advanceSimulation(updateInfo, stats);
+                    advanceSimulation(updateInfo, simulation);
                 }
             }
 
-            prof::profile(_profiler, Profiler::Tag::EngineCpu, [&] {
-                if (auto physicsWorld = _scene.physicsWorld()) {
-                    const auto inventory = physicsWorld->inventory();
-                    stats.staticBodies = inventory.staticBodies;
-                    stats.dynamicBodies = inventory.dynamicBodies;
-                    stats.kinematicBodies = inventory.kinematicBodies;
-                    stats.activeContacts = inventory.activeContacts;
-                    stats.primitiveShapes = inventory.primitiveShapes;
-                    stats.boundingBoxShapes = inventory.boundingBoxShapes;
-                    stats.convexHullShapes = inventory.convexHullShapes;
-                    stats.concavePolyhedronShapes = inventory.concavePolyhedronShapes;
-                }
-            });
+            if (auto physicsWorld = _scene.physicsWorld()) {
+                const auto inventory = physicsWorld->inventory();
+                stats.physics.staticBodies = inventory.staticBodies;
+                stats.physics.dynamicBodies = inventory.dynamicBodies;
+                stats.physics.kinematicBodies = inventory.kinematicBodies;
+                stats.physics.activeContacts = inventory.activeContacts;
+                stats.physics.primitiveShapes = inventory.primitiveShapes;
+                stats.physics.boundingBoxShapes = inventory.boundingBoxShapes;
+                stats.physics.convexHullShapes = inventory.convexHullShapes;
+                stats.physics.concavePolyhedronShapes = inventory.concavePolyhedronShapes;
+            }
 
-            stats.simulationStepCount = _simulationStepCount;
-            stats.simulationTime = _simulationTime;
-            stats.totalDiscardedSimulationTime = _totalDiscardedSimulationTime;
+            simulation.stepCount = _simulationStepCount;
+            simulation.time = _simulationTime;
+            simulation.totalDiscardedTime = _totalDiscardedSimulationTime;
 
             if (_state == State::Running) {
                 renderFrame(updateInfo, stats);
@@ -356,13 +357,12 @@ bool Runner::update(TimePoint now) {
     });
 
     stats.frameTime = _profiler.time(Profiler::Tag::Frame);
-    stats.engineCpuTime = _profiler.time(Profiler::Tag::EngineCpu);
-    stats.renderPrepTime = _profiler.time(Profiler::Tag::RenderPrep);
-    stats.renderSubmitTime = _profiler.time(Profiler::Tag::RenderSubmit);
-    stats.renderGpuTime = _profiler.time(Profiler::Tag::RenderGpu);
-    stats.presentTime = _profiler.time(Profiler::Tag::Present);
-    stats.physicsTime = _profiler.time(Profiler::Tag::Physics);
-    stats.applicationTime = _profiler.time(Profiler::Tag::Application);
+    stats.rendering.prepTime = _profiler.time(Profiler::Tag::RenderPrep);
+    stats.rendering.submitTime = _profiler.time(Profiler::Tag::RenderSubmit);
+    stats.rendering.gpuDrawTime = _profiler.time(Profiler::Tag::GpuDraw);
+    stats.rendering.presentTime = _profiler.time(Profiler::Tag::Present);
+    stats.physics.stepTime = _profiler.time(Profiler::Tag::Physics);
+    stats.application.totalTime = _profiler.time(Profiler::Tag::Application);
 
     _frameStatsHistory.add(stats);
     _profiler.reset();
@@ -370,11 +370,11 @@ bool Runner::update(TimePoint now) {
     return _state == State::Running;
 }
 
-void Runner::advanceSimulation(const UpdateInfo& info, FrameStats& stats) {
+void Runner::advanceSimulation(const UpdateInfo& info, SimulationStats& stats) {
 
     _simulationTimeAccumulator += info.deltaTime * _timeScale;
 
-    while (_simulationTimeAccumulator >= _timeStep && stats.simulationStepsThisUpdate < _maxCatchUpSteps
+    while (_simulationTimeAccumulator >= _timeStep && stats.stepsThisUpdate < _maxCatchUpSteps
            && _state == State::Running && !_simulationPaused && !_simulationClockSuspended
            && !_skipNextUpdateDelta) {
 
@@ -389,26 +389,26 @@ void Runner::advanceSimulation(const UpdateInfo& info, FrameStats& stats) {
             _simulationTimeAccumulator -= timeStep;
         }
 
-        ++stats.simulationStepsThisUpdate;
+        ++stats.stepsThisUpdate;
     }
 
     if (_state == State::Running && !_simulationClockSuspended
-        && stats.simulationStepsThisUpdate >= _maxCatchUpSteps && _simulationTimeAccumulator >= _timeStep) {
+        && stats.stepsThisUpdate >= _maxCatchUpSteps && _simulationTimeAccumulator >= _timeStep) {
         const double remainder = fmod(_simulationTimeAccumulator, _timeStep);
-        stats.discardedSimulationTime = _simulationTimeAccumulator - remainder;
-        _totalDiscardedSimulationTime += stats.discardedSimulationTime;
+        stats.discardedTime = _simulationTimeAccumulator - remainder;
+        _totalDiscardedSimulationTime += stats.discardedTime;
         _simulationTimeAccumulator = remainder;
     }
 }
 
-void Runner::executePendingSimulationSteps(FrameStats& stats) {
+void Runner::executePendingSimulationSteps(SimulationStats& stats) {
 
     const auto pendingStepCount = std::exchange(_pendingSimulationSteps, std::uint64_t {0});
 
     for (uint64_t i = 0; i < pendingStepCount; ++i) {
 
         executeSimulationStep();
-        ++stats.simulationStepsThisUpdate;
+        ++stats.stepsThisUpdate;
 
         if (_state != State::Running || !_simulationPaused || _simulationClockSuspended
             || _skipNextUpdateDelta) {
@@ -446,8 +446,10 @@ bool Runner::renderFrame(const UpdateInfo& info, FrameStats& stats) {
                                               .simulationTime = _simulationTime,
                                               .simulationStepCount = _simulationStepCount};
 
+    stats.frameIndex = renderInfo.frameIndex;
     if (!visualWorld->draw(_scene, _scene.physicsWorld(), renderInfo, _scene.debugOptions(), stats, _profiler,
                            _frameStatsHistory)) {
+        stats.frameIndex.reset();
         return false;
     }
 

@@ -52,7 +52,7 @@ SceneGlob SceneGatherer::Gather(const Scene&               scene,
                                 const math::mat4&          view,
                                 const PhysicsWorld*        physicsWorld,
                                 const Scene::DebugOptions& debugOptions,
-                                FrameStats&                stats,
+                                SceneStats&                stats,
                                 vector<shared_ptr<Mesh>>&& meshes) {
 
     static const Material defaultMaterial = Material::DefaultMaterial();
@@ -167,10 +167,10 @@ SceneGlob SceneGatherer::Gather(const Scene&               scene,
 
                 ++stats.elements;
                 if (element->indexCount() > 0) {
-                    stats.polygons += element->indexCount() / 3u;
+                    stats.triangles += element->indexCount() / 3u;
                 }
                 else {
-                    stats.polygons += element->vertexCount() / 3u;
+                    stats.triangles += element->vertexCount() / 3u;
                 }
             }
 
@@ -207,7 +207,7 @@ SceneGlob SceneGatherer::Gather(const Scene&               scene,
                                                      HIGHLIGHT_BOX_COLOR);
             }
 
-            ++stats.meshes;
+            ++stats.meshInstances;
         }
 
         if (n->light()) {
