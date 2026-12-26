@@ -8,17 +8,15 @@
 
 #include "a3d/render/backend/opengl/StatsPanel.h"
 
-#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <format>
-#include <locale>
-#include <optional>
+#include <span>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <utility>
-#include <vector>
 
 #include <imgui/imgui.h>
 
@@ -26,11 +24,10 @@
 #include "a3d/BuildInfo.h"
 #include "a3d/Font.h"
 #include "a3d/Math.h"
-#include "a3d/log/Log.h"
 #include "a3d/profile/FrameStats.h"
 #include "a3d/profile/FrameStatsHistory.h"
 #include "a3d/render/backend/opengl/ImguiContext.h"
-#include "a3d/render/context/RenderContext.h"
+#include "a3d/ui/Panel.h"
 #include "a3d/util/Bitmask.h"
 #include "a3d/util/Chrono.h"
 #include "a3d/util/Filesystem.h"
@@ -42,128 +39,388 @@ using namespace std;
 namespace a3d {
 namespace {
 
+    using ui::Panel;
+    using Averages    = FrameStatsHistory::Averages;
+    using PlotSamples = StatsPanel::PlotSamples;
+
     // [Private Constants]
 
-    const std::string STATS_TITLE_FONT {"Neuropol Nova Xp.ttf"};
-    const float       STATS_TITLE_FONT_SIZE {21.0};
-    const float       STATS_BODY_FONT_SIZE {15.0};
+    constexpr float STATS_WIDTH {280.0f};
+    constexpr float STATS_INSET {12.0f};
+    constexpr float STATS_TITLE_FONT_SIZE {21.0f};
+    constexpr float STATS_BODY_FONT_SIZE {15.0f};
+    const string    STATS_TITLE_FONT {"Neuropol Nova Xp.ttf"};
 
-    // duration of sample history to average over
-    constexpr std::chrono::milliseconds FRAME_STATS_AVERAGING_DURATION {250};
+    constexpr chrono::milliseconds FRAME_STATS_AVERAGING_DURATION {250};
+    constexpr chrono::milliseconds FRAME_STATS_AVERAGE_UPDATE_INTERVAL {100};
 
-    // how often to recompute the frame stats
-    constexpr std::chrono::milliseconds FRAME_STATS_AVERAGE_UPDATE_INTERVAL {100};
+    // [Private Non-Member Functions]
 
-    // [Private Types]
+    string FormatCount(uint64_t count) {
+        // keep grouping consistent on targets without an installed US locale
+        auto text = std::to_string(count);
+        for (size_t i = text.size(); i > 3; i -= 3) {
+            text.insert(i - 3, 1, ',');
+        }
+        return text;
+    }
 
-    struct ImguiStatsTextLayout {
-        float xLeft;
-        float xRight;
-        float gap; // min gap between label and value
-    };
+    string FormatTriangles(uint64_t count) {
+        if (count >= 1000000) {
+            return std::format("{:.1f}M", count / 1000000.0);
+        }
+        if (count >= 1000) {
+            return std::format("{:.1f}k", count / 1000.0);
+        }
+        return FormatCount(count);
+    }
 
-    using Averages = FrameStatsHistory::Averages;
+    string FormatTime(chrono::nanoseconds time) {
+        return std::format("{:.2f}ms", util::chrono::Milliseconds(time));
+    }
 
-    // [Private Non-Member Prototypes]
+    string FormatSimulationTime(double seconds) {
+        if (seconds < 60.0) {
+            return std::format("{:.2f}s", seconds);
+        }
 
-    void DrawHeader(ImFont& titleFont, ImFont& bodyFont, bool active, float& yPos_out, int& id_out);
+        const auto elapsed = static_cast<uint64_t>(seconds);
+        if (elapsed < 3600) {
+            return std::format("{}:{:02}", elapsed / 60, elapsed % 60);
+        }
+        return std::format("{}:{:02}:{:02}", elapsed / 3600, elapsed / 60 % 60, elapsed % 60);
+    }
 
-    void DrawStats(FrameStats&              stats,
-                   const FrameStatsHistory& statsHistory,
-                   const Averages&          averages,
-                   bool                     gpuTimingAvailable,
-                   ImFont&                  bodyFont,
-                   float                    yPos,
-                   int                      id);
+    string FormatMemorySize(uint64_t bytes) {
+        constexpr double KB = 1024.0;
+        constexpr double MB = KB * 1024.0;
+        constexpr double GB = MB * 1024.0;
 
-    void DrawDebugOptions(Scene& scene, ImFont& bodyFont); // TODO: remove?
+        if (bytes >= GB) {
+            return std::format("{:.1f}GB", bytes / GB);
+        }
+        if (bytes >= MB) {
+            return std::format("{:.1f}MB", bytes / MB);
+        }
+        if (bytes >= KB) {
+            return std::format("{:.1f}KB", bytes / KB);
+        }
+        return std::format("{}B", bytes);
+    }
 
-    void ImguiBeginPanel(int id, bool allowsInput);
+    void DrawBrand(ImFont& titleFont, ImFont& bodyFont, bool active) {
 
-    void ImguiEndPanel();
+        static const auto build = [] {
+            const auto& info = BuildInfo::Info();
+            const auto  version = info.version();
+            return std::format("v{}.{}.{} build {}\n{}", version.major, version.minor, version.patch,
+                               info.number(), util::string::Lowercase(BuildInfo::TypeString(info.type())));
+        }();
 
-    void ImguiDrawText(float x, float y, const char* text, ImFont& font, float size, ImU32 color, bool shadow);
+        // reserve space inside the panel so both fonts share its position and clip rectangle
+        const auto line = [active](ImFont& font, float size, const char* text) {
+            ImGui::PushFont(&font, size);
+            const auto pos = ImGui::GetCursorScreenPos();
+            ImGui::Dummy({1.0f, ImGui::CalcTextSize(text).y});
+            auto* list = ImGui::GetWindowDrawList();
+            if (active) {
+                list->AddText({pos.x + 1.0f, pos.y + 1.0f}, IM_COL32(0, 0, 0, 255), text);
+            }
+            list->AddText(pos, IM_COL32(255, 255, 255, active ? 255 : 89), text);
+            ImGui::PopFont();
+        };
 
-    void ImguiDrawSimulationPlot(float        x,
-                                 float&       y,
-                                 float        w,
-                                 float        h,
-                                 const float* stepValues,
-                                 const float* discardMarkers,
-                                 int          valuesCount,
-                                 float        scaleMax,
-                                 int          id,
-                                 float        lineStep);
+        line(titleFont, STATS_TITLE_FONT_SIZE, "avara3d");
+        line(bodyFont, STATS_BODY_FONT_SIZE, build.c_str());
+    }
 
-    void ImguiDrawPlot(float        x,
-                       float        y,
-                       float        w,
-                       float        h,
-                       const float* values,
-                       int          valuesCount,
-                       int          valuesOffset,
-                       const char*  plotText,
-                       ImFont*      plotFont,
-                       float        plotFontSize,
-                       float        scaleMin,
-                       float        scaleMax,
-                       int          stride,
-                       bool         outlined,
-                       int          id,
-                       bool         disabled);
+    void DrawTiming(Panel&              panel,
+                    string_view         label,
+                    span<const float>   samples,
+                    chrono::nanoseconds average,
+                    float               height = 24.0f) {
 
-    void ImguiDrawGpuSamples(const vector<optional<float>>& samples, float scaleMax);
+        // preserve the familiar 17ms scale and leave headroom for slower frames
+        const float ms = static_cast<float>(util::chrono::Milliseconds(average));
+        panel.plot(samples, {.label = label,
+                             .value = FormatTime(average),
+                             .height = height,
+                             .minimum = 0.0f,
+                             .maximum = math::max(17.0f, ms * 1.2f)});
+    }
 
-    bool ImguiDrawCheckbox(float       x,
-                           float       y,
-                           const char* text,
-                           bool&       checked,
-                           ImFont&     font,
-                           float       size,
-                           bool        disabled,
-                           int         id);
+    void DrawSimulation(Panel& panel, const SimulationStats& sim, const PlotSamples& plots) {
 
-    void ImguiDrawLabelValue(float&                      y,
-                             const ImguiStatsTextLayout& layout,
-                             const char*                 label,
-                             const std::string&          value,
-                             ImFont&                     font,
-                             float                       fontSize,
-                             float                       lineStep,
-                             ImU32                       color = IM_COL32(255, 255, 255, 255),
-                             std::optional<ImU32>        valueColor = std::nullopt);
+        panel.indent();
+        panel.plot(plots.steps, {.label = "steps",
+                                 .value = FormatCount(sim.stepsThisUpdate),
+                                 .height = 24.0f,
+                                 .minimum = 0.0f,
+                                 .maximum = math::max(1.0f, static_cast<float>(sim.maxCatchUpSteps)),
+                                 .markers = plots.discardMarkers,
+                                 .stepped = true});
 
-    void ImguiDrawLabelValueIndented(float&                      y,
-                                     const ImguiStatsTextLayout& layout,
-                                     const char*                 label,
-                                     const std::string&          value,
-                                     ImFont&                     font,
-                                     float                       fontSize,
-                                     float                       indentPx,
-                                     float                       lineStep,
-                                     ImU32                       color = IM_COL32(255, 255, 255, 255));
+        const double discarded = sim.totalDiscardedTime;
+        panel.value("discarded", discarded >= 1.0 ? std::format("{:.2f}s", discarded)
+                                                  : std::format("{:.2f}ms", discarded * 1000.0));
+        panel.value("step #", FormatCount(sim.stepCount));
+        panel.value("sim time", FormatSimulationTime(sim.time));
+        panel.value("time step", sim.timeStep > 0.0 ? std::format("1/{:.5g}s", 1.0 / sim.timeStep) : "off");
+        panel.value("time scale", sim.timeScale == std::floor(sim.timeScale)
+                                      ? std::format("{:.1f}x", sim.timeScale)
+                                      : std::format("{:.4g}x", sim.timeScale));
+        panel.unindent();
+    }
 
-    void ImguiDrawPlot(float        x,
-                       float&       y,
-                       float        w,
-                       float        h,
-                       const float* values,
-                       int          valuesCount,
-                       int          valuesOffset,
-                       const char*  plotText,
-                       ImFont*      plotFont,
-                       float        plotFontSize,
-                       float        scaleMin,
-                       float        scaleMax,
-                       int          stride,
-                       bool         outlined,
-                       int          id,
-                       float        lineStep,
-                       bool         disabled);
+    void DrawRendering(Panel&                panel,
+                       const RenderingStats& stats,
+                       const Averages&       avg,
+                       const PlotSamples&    plots,
+                       bool                  gpuTimingAvailable) {
 
-    string FormatMemorySize(uint64_t bytes);
+        panel.indent();
+        DrawTiming(panel, "render", plots.renderTime, avg.renderTime);
+        DrawTiming(panel, "prep", plots.prepTime, avg.prepTime);
+        panel.indent();
+        panel.value("gather", FormatTime(avg.gatherTime));
+        panel.value("assemble", FormatTime(avg.assembleTime));
+        panel.value("sort", FormatTime(avg.sortTime));
+        panel.value("resolve", FormatTime(avg.resolveTime));
+        panel.unindent();
+
+        panel.spacer(4.0f);
+        DrawTiming(panel, "submit", plots.submitTime, avg.submitTime);
+        if (gpuTimingAvailable && avg.gpuDrawTime) {
+            DrawTiming(panel, "draw", plots.gpuDrawTime, *avg.gpuDrawTime);
+        }
+        else {
+            panel.plot(plots.gpuDrawTime, {.label = "draw",
+                                           .value = gpuTimingAvailable ? "pending" : "unavailable",
+                                           .height = 24.0f,
+                                           .minimum = 0.0f,
+                                           .maximum = 17.0f});
+        }
+        DrawTiming(panel, "panel", plots.panelTime, avg.panelTime);
+        DrawTiming(panel, "present", plots.presentTime, avg.presentTime);
+
+        panel.value("draw calls", FormatCount(stats.drawCalls()));
+        panel.indent();
+        panel.value("opaque", FormatCount(stats.opaqueDrawCalls));
+        panel.value("mask", FormatCount(stats.maskDrawCalls));
+        panel.value("transparent", FormatCount(stats.transparentDrawCalls));
+        panel.value("other", FormatCount(stats.otherDrawCalls));
+        panel.unindent();
+        panel.value("triangles", FormatTriangles(stats.triangles));
+        panel.value("pipeline changes", FormatCount(stats.pipelineChanges));
+        panel.value("program changes", FormatCount(stats.programChanges));
+        panel.value("texture binds", FormatCount(stats.textureBinds));
+        panel.value("culled items", FormatCount(stats.culledItems));
+        panel.value("submitted items", FormatCount(stats.submittedItems));
+        panel.value("render passes", FormatCount(stats.renderPasses));
+        panel.unindent();
+    }
+
+    void DrawPhysics(Panel& panel, const PhysicsStats& stats, const Averages& avg, const PlotSamples& plots) {
+
+        panel.indent();
+        DrawTiming(panel, "step", plots.physicsStepTime, avg.physicsStepTime);
+        panel.value("bodies", FormatCount(stats.bodyCount()));
+        panel.indent();
+        panel.value("static", FormatCount(stats.staticBodies));
+        panel.value("dynamic", FormatCount(stats.dynamicBodies));
+        panel.value("kinematic", FormatCount(stats.kinematicBodies));
+        panel.unindent();
+        panel.value("shapes", FormatCount(stats.shapeCount()));
+        panel.indent();
+        panel.value("primitive", FormatCount(stats.primitiveShapes));
+        panel.value("bounding box", FormatCount(stats.boundingBoxShapes));
+        panel.value("convex", FormatCount(stats.convexHullShapes));
+        panel.value("concave", FormatCount(stats.concavePolyhedronShapes));
+        panel.unindent();
+        panel.value("sleeping bodies", FormatCount(stats.sleepingBodies));
+        panel.value("contacts", FormatCount(stats.activeContacts));
+        panel.unindent();
+    }
+
+    void DrawApplication(Panel& panel, const ApplicationStats& avg, const PlotSamples& plots) {
+
+        panel.indent();
+        DrawTiming(panel, "application", plots.applicationTime, avg.totalTime);
+        panel.value("runner update", FormatTime(avg.runnerUpdateTime));
+        panel.value("input did update", FormatTime(avg.inputDidUpdateTime));
+        panel.value("scene will step", FormatTime(avg.sceneWillStepTime));
+        panel.value("scene did step", FormatTime(avg.sceneDidStepTime));
+        panel.value("frame did begin", FormatTime(avg.frameDidBeginTime));
+        panel.value("contact did begin", FormatTime(avg.contactDidBeginTime));
+        panel.value("contact did continue", FormatTime(avg.contactDidContinueTime));
+        panel.value("contact did end", FormatTime(avg.contactDidEndTime));
+        panel.unindent();
+    }
+
+    void DrawResources(Panel&                  panel,
+                       const GPUResourceStats& stats,
+                       const PlotSamples&      plots,
+                       string_view             current) {
+
+        panel.indent();
+        panel.value("meshes", FormatCount(stats.meshes));
+        panel.value("elements", FormatCount(stats.elements));
+        panel.value("textures", FormatCount(stats.textures));
+        panel.value("samplers", FormatCount(stats.samplers));
+        panel.value("pipelines", FormatCount(stats.pipelines));
+        panel.value("programs", FormatCount(stats.programs));
+        panel.value("render targets", FormatCount(stats.renderTargets));
+
+        panel.spacer(6.0f);
+        const auto usage = stats.memory.totalUsage();
+        panel.value("vertex buffers", FormatMemorySize(usage.vertexBufferBytes));
+        panel.value("index buffers", FormatMemorySize(usage.indexBufferBytes));
+        panel.value("textures", FormatMemorySize(usage.textureBytes));
+        panel.value("render targets", FormatMemorySize(usage.renderTargetBytes));
+        panel.value("uniforms", FormatMemorySize(usage.uniformBufferBytes));
+        panel.value("other", FormatMemorySize(usage.otherBytes));
+
+        panel.spacer(6.0f);
+        panel.plot(plots.gpuMemoryMiB, {.label = "current",
+                                        .value = current,
+                                        .height = 24.0f,
+                                        .minimum = 0.0f});
+        panel.value("peak", FormatMemorySize(stats.memory.peakTotalBytes));
+
+        panel.spacer(6.0f);
+        panel.value("created", FormatCount(stats.created));
+        panel.value("released", FormatCount(stats.released));
+        panel.value("uploaded", FormatMemorySize(stats.uploadedBytes));
+        panel.unindent();
+    }
+
+    void DrawScene(Panel& panel, const SceneStats& stats, string_view nodes) {
+
+        panel.indent();
+        panel.value("nodes", nodes);
+        panel.value("unique meshes", FormatCount(stats.uniqueMeshes));
+        panel.value("mesh instances", FormatCount(stats.meshInstances));
+        panel.value("elements", FormatCount(stats.elements));
+        panel.value("triangles", FormatTriangles(stats.triangles));
+
+        panel.spacer(6.0f);
+        panel.value("lights", FormatCount(stats.lights));
+        panel.indent();
+        panel.value("ambient", FormatCount(stats.ambientLights));
+        panel.value("point", FormatCount(stats.pointLights));
+        panel.value("spot", FormatCount(stats.spotLights));
+        panel.value("directional", FormatCount(stats.directionalLights));
+        panel.unindent();
+
+        panel.spacer(6.0f);
+        panel.value("cameras", FormatCount(stats.cameras));
+        panel.unindent();
+    }
+
+    void DrawSystem(Panel& panel, const SystemStats& stats, const SystemStats::Graphics& graphics) {
+
+        panel.indent();
+        const auto field = [&](string_view label, string_view value) {
+            if (value.empty()) {
+                value = "unavailable";
+            }
+            // long driver strings need a separate wrapping line
+            const float width = ImGui::CalcTextSize(label.data(), label.data() + label.size()).x
+                                + ImGui::CalcTextSize(value.data(), value.data() + value.size()).x;
+            if (width + 20.0f <= ImGui::GetContentRegionAvail().x) {
+                panel.value(label, value);
+            }
+            else {
+                panel.text(label);
+                panel.indent();
+                panel.text(value);
+                panel.unindent();
+            }
+        };
+        field("platform", SystemStats::platform);
+        field("architecture", SystemStats::architecture);
+        field("renderer", graphics.renderer);
+        field("version", graphics.version);
+        field("vendor", graphics.vendor);
+        field("gpu", graphics.gpu);
+
+        panel.spacer(6.0f);
+        const auto size = [](math::uvec2 dimensions) {
+            return std::format("{}×{}", dimensions.x, dimensions.y);
+        };
+        panel.value("window", size(stats.windowSize));
+        panel.value("framebuffer", size(stats.framebufferSize));
+        panel.value("render size", size(stats.renderSize));
+        panel.value("msaa", stats.msaaSamples > 1 ? std::format("{}x", stats.msaaSamples) : "off");
+        panel.value("vsync", stats.vSyncEnabled ? "on" : "off");
+        panel.unindent();
+    }
 
 } // namespace
+
+// [Internal Member Functions]
+
+void StatsPanel::PlotSamples::collect(const FrameStatsHistory& history,
+                                      const Sections&          sections,
+                                      bool                     gpuTimingAvailable) {
+
+    constexpr float BYTES_PER_MIB = 1024.0f * 1024.0f;
+
+    const auto& samples = history.samples();
+    const auto  count = samples.size();
+    const auto  renderCount = sections.rendering ? count : 0;
+
+    frameTime.resize(count);
+    steps.resize(sections.simulation ? count : 0);
+    discardMarkers.resize(steps.size());
+    physicsStepTime.resize(sections.physics ? count : 0);
+    applicationTime.resize(sections.application ? count : 0);
+    renderTime.resize(renderCount);
+    prepTime.resize(renderCount);
+    submitTime.resize(renderCount);
+    gpuDrawTime.resize(gpuTimingAvailable ? renderCount : 0);
+    panelTime.resize(renderCount);
+    presentTime.resize(renderCount);
+    gpuMemoryMiB.resize(sections.gpuResources ? count : 0);
+
+    const auto ms = [](chrono::nanoseconds time) {
+        return static_cast<float>(util::chrono::Milliseconds(time));
+    };
+
+    for (size_t i = 0; i < count; ++i) {
+        const auto& stats = samples[i].stats;
+        frameTime[i] = ms(stats.frameTime);
+
+        if (sections.simulation) {
+            steps[i] = static_cast<float>(stats.simulation.stepsThisUpdate);
+            discardMarkers[i] = stats.simulation.discardedTime > 0.0 ? 1.0f : 0.0f;
+        }
+        if (sections.physics) {
+            physicsStepTime[i] = ms(stats.physics.stepTime);
+        }
+        if (sections.application) {
+            applicationTime[i] = ms(stats.application.totalTime);
+        }
+
+        const bool rendered = stats.frameIndex.has_value();
+        if (sections.rendering) {
+            const auto& rendering = stats.rendering;
+            renderTime[i] = rendered ? ms(rendering.renderTime) : F32_QUIET_NAN;
+            prepTime[i] = rendered ? ms(rendering.prepTime) : F32_QUIET_NAN;
+            submitTime[i] = rendered ? ms(rendering.submitTime) : F32_QUIET_NAN;
+            panelTime[i] = rendered ? ms(rendering.panelTime) : F32_QUIET_NAN;
+            presentTime[i] = rendered ? ms(rendering.presentTime) : F32_QUIET_NAN;
+
+            if (gpuTimingAvailable) {
+                gpuDrawTime[i] = rendered && rendering.gpuDrawTime ? ms(*rendering.gpuDrawTime) : F32_QUIET_NAN;
+            }
+        }
+        if (sections.gpuResources) {
+            const auto& memory = stats.gpuResources.memory;
+            gpuMemoryMiB[i] = rendered ? static_cast<float>(memory.totalBytes()) / BYTES_PER_MIB : F32_QUIET_NAN;
+        }
+    }
+}
 
 // [Internal Lifecycle Functions]
 
@@ -200,759 +457,105 @@ void StatsPanel::draw(const RenderContext&,
                       Scene::DebugOptions      debugOptions,
                       bool                     gpuTimingAvailable) {
 
-    ImguiBeginPanel(0, false);
-
-    float      yPos = 0;
-    int        id = 0;
     const bool showStats = util::bitmask::contains(debugOptions, Scene::DebugOptions::ShowStatsPanel);
-    DrawHeader(*_titleImFont, *_bodyImFont, showStats, yPos, id);
+    const auto viewport = ImGui::GetIO().DisplaySize;
+    const float width = math::clamp(viewport.x - 2.0f * STATS_INSET, 1.0f, STATS_WIDTH);
+    float bodyTop = 0.0f;
 
-    if (showStats) {
+    // use a separate, input-transparent panel to keep the header fixed while the sections scroll
+    {
+        ui::Panel header("a3d.stats.header", {.width = width,
+                                             .padding = {.top = 4.0f, .left = STATS_INSET},
+                                             .anchor = Panel::Anchor::TopLeft,
+                                             .interactive = false});
+        DrawBrand(*_titleImFont, *_bodyImFont, showStats);
+        if (!showStats) {
+            _refreshPlots = true;
+            _nextAverageUpdate = {};
+            return;
+        }
+
         const auto now = chrono::steady_clock::now();
         if (now >= _nextAverageUpdate) {
             _averages = statsHistory.averages(FRAME_STATS_AVERAGING_DURATION);
             _nextAverageUpdate = now + FRAME_STATS_AVERAGE_UPDATE_INTERVAL;
         }
 
-        DrawStats(stats, statsHistory, _averages, gpuTimingAvailable, *_bodyImFont, yPos, id);
+        // refresh every other visible frame and immediately when the panel opens
+        const bool hadGpuTiming = !_plots.gpuDrawTime.empty();
+        const bool timingChanged = _sections.rendering && hadGpuTiming != gpuTimingAvailable;
+        if (_refreshPlots || _plots.frameTime.empty() || timingChanged) {
+            _plots.collect(statsHistory, _sections, gpuTimingAvailable);
+            _refreshPlots = false;
+        }
+        else {
+            _refreshPlots = true;
+        }
+
+        const double fps = _averages.fps();
+        const auto   rate = fps > 0.0 && fps < 1.0 ? std::format("{:.2f}", fps)
+                                                  : FormatCount(static_cast<uint64_t>(std::llround(fps)));
+        header.value("", rate + "fps", {.top = 6.0f});
+        DrawTiming(header, "frame", _plots.frameTime, _averages.frameTime, 34.0f);
+        bodyTop = ImGui::GetCursorScreenPos().y;
     }
 
-    ImguiEndPanel();
+    if (bodyTop + STATS_INSET >= viewport.y) {
+        return;
+    }
+
+    ui::Panel panel("a3d.stats", {.width = width,
+                                  .padding = {.top = bodyTop, .bottom = STATS_INSET, .left = STATS_INSET},
+                                  .anchor = Panel::Anchor::TopLeft});
+
+    // keep all ten body plots within a 16-bit draw list even without texture-backed lines
+    auto& flags = ImGui::GetWindowDrawList()->Flags;
+    if (sizeof(ImDrawIdx) == 2 && !(flags & ImDrawListFlags_AllowVtxOffset)
+        && !(flags & ImDrawListFlags_AntiAliasedLinesUseTex)) {
+        flags &= ~ImDrawListFlags_AntiAliasedLines;
+    }
+
+    const auto plotSection = [&](string_view label, string_view summary, bool& expanded) {
+        const bool wasExpanded = expanded;
+        if (!panel.section(label, summary, expanded)) {
+            return false;
+        }
+        if (!wasExpanded) {
+            // populate the newly opened plots immediately from the retained history
+            _plots.collect(statsHistory, _sections, gpuTimingAvailable);
+        }
+        return true;
+    };
+
+    const auto steps = stats.simulation.stepsThisUpdate;
+    if (plotSection("simulation", std::format("{} step{}", steps, steps == 1 ? "" : "s"), _sections.simulation)) {
+        DrawSimulation(panel, stats.simulation, _plots);
+    }
+    if (plotSection("rendering", FormatTime(_averages.renderTime), _sections.rendering)) {
+        DrawRendering(panel, stats.rendering, _averages, _plots, gpuTimingAvailable);
+    }
+    if (plotSection("physics", FormatTime(_averages.physicsStepTime), _sections.physics)) {
+        DrawPhysics(panel, stats.physics, _averages, _plots);
+    }
+    if (plotSection("application", FormatTime(_averages.application.totalTime), _sections.application)) {
+        DrawApplication(panel, _averages.application, _plots);
+    }
+
+    const auto current = FormatMemorySize(stats.gpuResources.memory.totalBytes());
+    if (plotSection("gpu resources", current, _sections.gpuResources)) {
+        DrawResources(panel, stats.gpuResources, _plots, current);
+    }
+
+    const auto nodes = FormatCount(stats.scene.nodes);
+    if (panel.section("scene", nodes + (stats.scene.nodes == 1 ? " node" : " nodes"), _sections.scene)) {
+        DrawScene(panel, stats.scene, nodes);
+    }
+
+    static const SystemStats::Graphics unavailable {};
+    const auto& graphics = stats.system.graphics ? *stats.system.graphics : unavailable;
+    if (panel.section("system", graphics.renderer, _sections.system)) {
+        DrawSystem(panel, stats.system, graphics);
+    }
 }
 
-namespace {
-
-    // [Private Non-Member Functions]
-
-    void DrawHeader(ImFont& titleFont, ImFont& bodyFont, bool active, float& yPos_out, int& id_out) {
-        using namespace ImGui;
-
-        //ShowMetricsWindow();
-
-        static const float X_POS = 12.0;
-
-        float yPos = 0;
-        int   id = 0;
-
-        ImGuiIO& io = GetIO();
-        auto     fonts = io.Fonts->Fonts;
-
-        auto color = active ? IM_COL32(255, 255, 255, 255)
-                            : IM_COL32(255, 255, 255, static_cast<uint8_t>(math::round(0.35f * 255.0f)));
-
-        yPos += 4;
-        ImguiDrawText(X_POS, yPos, "avara3d", titleFont, STATS_TITLE_FONT_SIZE, color, active);
-
-        static const auto& buildInfo = BuildInfo::Info();
-        static auto        version = buildInfo.version();
-        static auto buildStr = std::format("v{}.{}.{} build {}\n"
-                                           "{}\n"
-                                           "\n",
-                                           version.major, version.minor, version.patch, buildInfo.number(),
-                                           util::string::Lowercase(BuildInfo::TypeString(buildInfo.type())));
-        yPos += 24;
-        ImguiDrawText(X_POS, yPos, buildStr.c_str(), bodyFont, STATS_BODY_FONT_SIZE, color, active);
-
-        yPos_out = yPos;
-        id_out = id;
-    }
-
-    void DrawStats(FrameStats&              stats,
-                   const FrameStatsHistory& statsHistory,
-                   const Averages&          averages,
-                   bool                     gpuTimingAvailable,
-                   ImFont&                  bodyFont,
-                   float                    yPos,
-                   int                      id) {
-        using namespace ImGui;
-
-        static const float COLUMN_WIDTH = 136.0f;
-        static const float TOP_PADDING = 36.0f;
-        static const float X_POS = 12.0;
-        static const bool  PLOT_OUTLINED = true;
-        static const float PLOT_HEIGHT_1 = 34.0;
-        static const float PLOT_HEIGHT_2 = 24.0;
-        static const float PLOT_STR_Y_PAD = 6.0;
-        static const float PLOT_Y_PAD = 18.0;
-        static const float PLOT_Y_MIN = 0.0;
-        static const float PLOT_Y_MAX = 17.0;
-        static const float STAT_LINE_STEP = STATS_BODY_FONT_SIZE + 0.5f;
-        static const float INDENT_WIDTH = 8.0f;
-
-        ImGuiIO& io = GetIO();
-        auto     fonts = io.Fonts->Fonts;
-
-        yPos += 4;
-
-        static vector<float> frameSamples;
-        static vector<float> physSamples;
-        static vector<float> renderPrepSamples;
-        static vector<float> renderSubmitSamples;
-        static vector<optional<float>> gpuDrawSamples;
-        static vector<float> appSamples;
-        static vector<float> simulationStepSamples;
-        static vector<float> simulationDiscardMarkers;
-
-        static size_t         frame = 0;
-        static const unsigned SKIP_FRAMES = 2;
-        if (!((frame++) % SKIP_FRAMES)) {
-            const auto& samples = statsHistory.samples();
-
-            frameSamples.resize(samples.size());
-            physSamples.resize(samples.size());
-            renderPrepSamples.resize(samples.size());
-            renderSubmitSamples.resize(samples.size());
-            gpuDrawSamples.assign(gpuTimingAvailable ? samples.size() : 0, nullopt);
-            appSamples.resize(samples.size());
-            simulationStepSamples.resize(samples.size());
-            simulationDiscardMarkers.resize(samples.size());
-
-            for (size_t i = 0; i < samples.size(); ++i) {
-                const auto& sample = samples[i].stats;
-                frameSamples[i] = util::chrono::Milliseconds(sample.frameTime);
-                renderPrepSamples[i] = util::chrono::Milliseconds(sample.rendering.prepTime);
-                renderSubmitSamples[i] = util::chrono::Milliseconds(sample.rendering.submitTime);
-                physSamples[i] = util::chrono::Milliseconds(sample.physics.stepTime);
-                if (gpuTimingAvailable && sample.rendering.gpuDrawTime) {
-                    gpuDrawSamples[i] = util::chrono::Milliseconds(*sample.rendering.gpuDrawTime);
-                }
-                appSamples[i] = util::chrono::Milliseconds(sample.application.totalTime);
-                simulationStepSamples[i] = static_cast<float>(sample.simulation.stepsThisUpdate);
-                simulationDiscardMarkers[i] = sample.simulation.discardedTime > 0.0 ? 1.0f : 0.0f;
-            }
-        }
-
-        ImguiStatsTextLayout     layout {.xLeft = X_POS, .xRight = X_POS + COLUMN_WIDTH, .gap = 12.0f};
-        static const std::locale numberLocale("en_US.UTF-8");
-
-        yPos += TOP_PADDING;
-        const auto formatTime = [](chrono::nanoseconds time) {
-            return std::format("{:.2f}ms", util::chrono::Milliseconds(time));
-        };
-
-        const double fps = averages.fps();
-        const auto   rateValue = fps > 0.0 && fps < 1.0 ? std::format(numberLocale, "{:.2Lf}fps", fps)
-                                                        : std::format(numberLocale, "{:.0Lf}fps", fps);
-        ImguiDrawLabelValue(yPos, layout, "", rateValue, bodyFont, STATS_BODY_FONT_SIZE, 15);
-        const auto frameValue = formatTime(averages.frameTime);
-        ImguiDrawLabelValue(yPos, layout, "frame", frameValue, bodyFont, STATS_BODY_FONT_SIZE, PLOT_Y_PAD);
-        ImguiDrawPlot(X_POS, yPos, COLUMN_WIDTH, PLOT_HEIGHT_1, frameSamples.data(),
-                      static_cast<int>(frameSamples.size()), 0, nullptr, nullptr, 0.0f, PLOT_Y_MIN, PLOT_Y_MAX,
-                      0, PLOT_OUTLINED, ++id, PLOT_HEIGHT_1 + PLOT_STR_Y_PAD, false);
-
-        const auto& simulation = stats.simulation;
-        const bool  discardedSteps = simulation.discardedTime > 0.0;
-        const auto  discardedStepCount =
-            discardedSteps && simulation.timeStep > 0.0
-                ? static_cast<std::uint64_t>(std::llround(simulation.discardedTime / simulation.timeStep))
-                : 0;
-        ImguiDrawLabelValue(yPos, layout, "simulation",
-                            discardedSteps ? std::format("-{} steps", discardedStepCount)
-                                           : std::format("{} steps", simulation.stepsThisUpdate),
-                            bodyFont, STATS_BODY_FONT_SIZE, PLOT_Y_PAD, IM_COL32(255, 255, 255, 255),
-                            discardedSteps ? IM_COL32(255, 48, 48, 255) : IM_COL32(255, 255, 255, 255));
-        ImguiDrawSimulationPlot(X_POS, yPos, COLUMN_WIDTH, PLOT_HEIGHT_2, simulationStepSamples.data(),
-                                simulationDiscardMarkers.data(), static_cast<int>(simulationStepSamples.size()),
-                                math::max(1.0f, static_cast<float>(simulation.maxCatchUpSteps)), ++id,
-                                PLOT_HEIGHT_2 + PLOT_STR_Y_PAD);
-
-        const auto formatDiscardedTime = [](double seconds) {
-            return seconds >= 1.0 ? std::format("{:.2f}s", seconds) : std::format("{:.2f}ms", seconds * 1000.0);
-        };
-        ImguiDrawLabelValue(yPos, layout, "discarded", formatDiscardedTime(simulation.totalDiscardedTime),
-                            bodyFont, STATS_BODY_FONT_SIZE, STAT_LINE_STEP, IM_COL32(255, 255, 255, 255),
-                            simulation.totalDiscardedTime > 0.0 ? IM_COL32(255, 48, 48, 255)
-                                                                : IM_COL32(255, 255, 255, 255));
-
-        ImguiDrawLabelValue(yPos, layout, "step #",
-                            std::format(numberLocale, "{:L}", simulation.stepCount), bodyFont,
-                            STATS_BODY_FONT_SIZE, STAT_LINE_STEP);
-
-        ImguiDrawLabelValue(yPos, layout, "sim time", std::format("{:.2f}s", simulation.time), bodyFont,
-                            STATS_BODY_FONT_SIZE, STAT_LINE_STEP);
-
-        ImguiDrawLabelValue(yPos, layout, "time step", std::format("1/{:.0f}s", 1.0 / simulation.timeStep),
-                            bodyFont, STATS_BODY_FONT_SIZE, STAT_LINE_STEP + PLOT_STR_Y_PAD);
-
-        ImguiDrawLabelValue(yPos, layout, "render prep", formatTime(averages.prepTime), bodyFont,
-                            STATS_BODY_FONT_SIZE, PLOT_Y_PAD);
-        ImguiDrawPlot(X_POS, yPos, COLUMN_WIDTH, PLOT_HEIGHT_2, renderPrepSamples.data(),
-                      static_cast<int>(renderPrepSamples.size()), 0, nullptr, nullptr, 0.0f, PLOT_Y_MIN,
-                      PLOT_Y_MAX, 0, PLOT_OUTLINED, ++id, PLOT_HEIGHT_2 + PLOT_STR_Y_PAD, false);
-
-        ImguiDrawLabelValue(yPos, layout, "render sub", formatTime(averages.submitTime), bodyFont,
-                            STATS_BODY_FONT_SIZE, PLOT_Y_PAD);
-        ImguiDrawPlot(X_POS, yPos, COLUMN_WIDTH, PLOT_HEIGHT_2, renderSubmitSamples.data(),
-                      static_cast<int>(renderSubmitSamples.size()), 0, nullptr, nullptr, 0.0f, PLOT_Y_MIN,
-                      PLOT_Y_MAX, 0, PLOT_OUTLINED, ++id, PLOT_HEIGHT_2 + PLOT_STR_Y_PAD, false);
-
-        const auto drawText =
-            gpuTimingAvailable && averages.gpuDrawTime ? formatTime(*averages.gpuDrawTime) : "";
-        ImguiDrawLabelValue(yPos, layout, "draw", drawText, bodyFont, STATS_BODY_FONT_SIZE, PLOT_Y_PAD,
-                            gpuTimingAvailable ? IM_COL32(255, 255, 255, 255) : IM_COL32(128, 128, 128, 255));
-        ImguiDrawPlot(X_POS, yPos, COLUMN_WIDTH, PLOT_HEIGHT_2, nullptr, 0, 0,
-                      gpuTimingAvailable ? nullptr : "unavailable", &bodyFont, STATS_BODY_FONT_SIZE, PLOT_Y_MIN,
-                      PLOT_Y_MAX, 0, PLOT_OUTLINED, ++id, PLOT_HEIGHT_2 + PLOT_STR_Y_PAD, !gpuTimingAvailable);
-        if (gpuTimingAvailable) {
-            ImguiDrawGpuSamples(gpuDrawSamples, PLOT_Y_MAX);
-        }
-
-        ImguiDrawLabelValue(yPos, layout, "physics", formatTime(averages.physicsStepTime), bodyFont,
-                            STATS_BODY_FONT_SIZE, PLOT_Y_PAD);
-        ImguiDrawPlot(X_POS, yPos, COLUMN_WIDTH, PLOT_HEIGHT_2, physSamples.data(),
-                      static_cast<int>(physSamples.size()), 0, nullptr, nullptr, 0.0f, PLOT_Y_MIN, PLOT_Y_MAX,
-                      0, PLOT_OUTLINED, ++id, PLOT_HEIGHT_2 + PLOT_STR_Y_PAD, false);
-
-        ImguiDrawLabelValue(yPos, layout, "application", formatTime(averages.application.totalTime),
-                            bodyFont, STATS_BODY_FONT_SIZE, PLOT_Y_PAD);
-        ImguiDrawPlot(X_POS, yPos, COLUMN_WIDTH, PLOT_HEIGHT_2, appSamples.data(),
-                      static_cast<int>(appSamples.size()), 0, nullptr, nullptr, 0.0f, PLOT_Y_MIN, PLOT_Y_MAX, 0,
-                      PLOT_OUTLINED, ++id, 0, false);
-
-        yPos += 34;
-
-        ImguiStatsTextLayout bulkLayout = layout;
-        const auto&          scene = stats.scene;
-
-        ImguiDrawLabelValue(yPos, bulkLayout, "nodes", std::format("{}", scene.nodes), bodyFont,
-                            STATS_BODY_FONT_SIZE, STAT_LINE_STEP);
-        ImguiDrawLabelValue(yPos, bulkLayout, "meshes", std::format("{}", scene.meshInstances), bodyFont,
-                            STATS_BODY_FONT_SIZE, STAT_LINE_STEP);
-        // ImguiDrawLabelValue(yPos, bulkLayout, "elements", std::format("{}", scene.elements), bodyFont,
-        //                     STATS_BODY_FONT_SIZE, STAT_LINE_STEP);
-        ImguiDrawLabelValue(yPos, bulkLayout, "polygons",
-                            std::format("{:.1f}k", float(scene.triangles) / 1000.0f), bodyFont,
-                            STATS_BODY_FONT_SIZE, STAT_LINE_STEP);
-        ImguiDrawLabelValue(yPos, bulkLayout, "lights", std::format("{}", scene.lights), bodyFont,
-                            STATS_BODY_FONT_SIZE, STAT_LINE_STEP);
-        ImguiDrawLabelValue(yPos, bulkLayout, "gpu memory",
-                            FormatMemorySize(stats.gpuResources.memory.totalBytes()), bodyFont,
-                            STATS_BODY_FONT_SIZE, STAT_LINE_STEP);
-
-        yPos += STAT_LINE_STEP / 2.0f;
-
-        const auto& physics = stats.physics;
-        ImguiDrawLabelValue(yPos, bulkLayout, "phys bodies", std::format("{}", physics.bodyCount()),
-                            bodyFont, STATS_BODY_FONT_SIZE, STAT_LINE_STEP);
-        ImguiDrawLabelValueIndented(yPos, bulkLayout, "static", std::format("{}", physics.staticBodies),
-                                    bodyFont, STATS_BODY_FONT_SIZE, INDENT_WIDTH, STAT_LINE_STEP);
-        ImguiDrawLabelValueIndented(yPos, bulkLayout, "dynamic", std::format("{}", physics.dynamicBodies),
-                                    bodyFont, STATS_BODY_FONT_SIZE, INDENT_WIDTH, STAT_LINE_STEP);
-        ImguiDrawLabelValueIndented(yPos, bulkLayout, "kinematic", std::format("{}", physics.kinematicBodies),
-                                    bodyFont, STATS_BODY_FONT_SIZE, INDENT_WIDTH, STAT_LINE_STEP);
-
-        yPos += STAT_LINE_STEP / 2.0f;
-
-        ImguiDrawLabelValue(yPos, bulkLayout, "phys shapes", std::format("{}", physics.shapeCount()),
-                            bodyFont, STATS_BODY_FONT_SIZE, STAT_LINE_STEP);
-        ImguiDrawLabelValueIndented(yPos, bulkLayout, "primitive", std::format("{}", physics.primitiveShapes),
-                                    bodyFont, STATS_BODY_FONT_SIZE, INDENT_WIDTH, STAT_LINE_STEP);
-        ImguiDrawLabelValueIndented(yPos, bulkLayout, "bbox", std::format("{}", physics.boundingBoxShapes),
-                                    bodyFont, STATS_BODY_FONT_SIZE, INDENT_WIDTH, STAT_LINE_STEP);
-        ImguiDrawLabelValueIndented(yPos, bulkLayout, "convex", std::format("{}", physics.convexHullShapes),
-                                    bodyFont, STATS_BODY_FONT_SIZE, INDENT_WIDTH, STAT_LINE_STEP);
-        ImguiDrawLabelValueIndented(yPos, bulkLayout, "concave",
-                                    std::format("{}", physics.concavePolyhedronShapes), bodyFont,
-                                    STATS_BODY_FONT_SIZE, INDENT_WIDTH, STAT_LINE_STEP);
-
-        yPos += STAT_LINE_STEP / 2.0f;
-
-        ImguiDrawLabelValue(yPos, bulkLayout, "contacts", std::format("{}", physics.activeContacts), bodyFont,
-                            STATS_BODY_FONT_SIZE, STAT_LINE_STEP);
-    }
-
-    void DrawDebugOptions(Scene& scene, ImFont& bodyFont) {
-        using namespace ImGui;
-
-        ImGuiIO& io = GetIO();
-
-        const float        WIN_WIDTH = 168;
-        const float        xPos = io.DisplaySize.x - WIN_WIDTH;
-        float              yPos = 0;
-        int                id = 0;
-        static const float Y_PAD = 24.0;
-
-        auto debugOptions = scene.debugOptions();
-
-        using DebugOptions = Scene::DebugOptions;
-
-#if defined(A3D_GL_DESKTOP)
-        static constexpr bool kSupportsPolygonModeWireframes = true;
-#else
-        static constexpr bool kSupportsPolygonModeWireframes = false;
-#endif
-
-        yPos = 12.0;
-        static bool stats = util::bitmask::contains(debugOptions, DebugOptions::ShowStatsPanel);
-        if (ImguiDrawCheckbox(xPos, yPos, "stats", stats, bodyFont, STATS_BODY_FONT_SIZE, false, ++id)) {
-            if (stats) {
-                scene.debugOptions(util::bitmask::add(debugOptions, DebugOptions::ShowStatsPanel));
-            }
-            else {
-                scene.debugOptions(util::bitmask::remove(debugOptions, DebugOptions::ShowStatsPanel));
-            }
-        }
-
-        yPos += Y_PAD;
-        bool meshWF = util::bitmask::contains(debugOptions, DebugOptions::ShowMeshWireframes);
-        if (ImguiDrawCheckbox(xPos, yPos, "mesh wireframes", meshWF, bodyFont, STATS_BODY_FONT_SIZE,
-                              !kSupportsPolygonModeWireframes, ++id)) {
-            if (meshWF) {
-                scene.debugOptions(util::bitmask::add(debugOptions, DebugOptions::ShowMeshWireframes));
-            }
-            else {
-                scene.debugOptions(util::bitmask::remove(debugOptions, DebugOptions::ShowMeshWireframes));
-            }
-        }
-
-        yPos += Y_PAD;
-        bool meshAABBs = util::bitmask::contains(scene.debugOptions(), DebugOptions::ShowMeshBounds);
-        if (ImguiDrawCheckbox(xPos, yPos, "mesh AABBs", meshAABBs, bodyFont, STATS_BODY_FONT_SIZE, false,
-                              ++id)) {
-            if (meshAABBs) {
-                scene.debugOptions(util::bitmask::add(debugOptions, DebugOptions::ShowMeshBounds));
-            }
-            else {
-                scene.debugOptions(util::bitmask::remove(debugOptions, DebugOptions::ShowMeshBounds));
-            }
-        }
-
-        yPos += Y_PAD;
-        bool physWF = util::bitmask::contains(scene.debugOptions(), DebugOptions::ShowPhysicsWireframes);
-        if (ImguiDrawCheckbox(xPos, yPos, "physics wireframes", physWF, bodyFont, STATS_BODY_FONT_SIZE, false,
-                              ++id)) {
-            if (physWF) {
-                scene.debugOptions(util::bitmask::add(debugOptions, DebugOptions::ShowPhysicsWireframes));
-            }
-            else {
-                scene.debugOptions(util::bitmask::remove(debugOptions, DebugOptions::ShowPhysicsWireframes));
-            }
-        }
-
-        yPos += Y_PAD;
-        bool physAABBs = util::bitmask::contains(scene.debugOptions(), DebugOptions::ShowPhysicsBounds);
-        if (ImguiDrawCheckbox(xPos, yPos, "physics AABBs", physAABBs, bodyFont, STATS_BODY_FONT_SIZE, false,
-                              ++id)) {
-            if (physAABBs) {
-                scene.debugOptions(util::bitmask::add(debugOptions, DebugOptions::ShowPhysicsBounds));
-            }
-            else {
-                scene.debugOptions(util::bitmask::remove(debugOptions, DebugOptions::ShowPhysicsBounds));
-            }
-        }
-
-        yPos += Y_PAD;
-        bool physContacts =
-            util::bitmask::contains(scene.debugOptions(), DebugOptions::ShowPhysicsContactPoints);
-        if (ImguiDrawCheckbox(xPos, yPos, "physics contacts", physContacts, bodyFont, STATS_BODY_FONT_SIZE,
-                              false, ++id)) {
-            if (physContacts) {
-                scene.debugOptions(util::bitmask::add(debugOptions, DebugOptions::ShowPhysicsContactPoints));
-            }
-            else {
-                scene.debugOptions(util::bitmask::remove(debugOptions, DebugOptions::ShowPhysicsContactPoints));
-            }
-        }
-
-        yPos += Y_PAD;
-        bool physNorms = util::bitmask::contains(scene.debugOptions(), DebugOptions::ShowPhysicsNormals);
-        if (ImguiDrawCheckbox(xPos, yPos, "physics normals", physNorms, bodyFont, STATS_BODY_FONT_SIZE, false,
-                              ++id)) {
-            if (physNorms) {
-                scene.debugOptions(util::bitmask::add(debugOptions, DebugOptions::ShowPhysicsNormals));
-            }
-            else {
-                scene.debugOptions(util::bitmask::remove(debugOptions, DebugOptions::ShowPhysicsNormals));
-            }
-        }
-    }
-
-    void ImguiBeginPanel(int id, bool allowsInput) {
-        using namespace ImGui;
-
-        ImGuiIO&         io = GetIO();
-        ImGuiWindowFlags flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove
-                                 | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoNav
-                                 | ImGuiWindowFlags_NoBackground;
-
-        if (!allowsInput) {
-            flags |= ImGuiWindowFlags_NoInputs;
-        }
-
-        SetNextWindowPos(ImVec2(0, 0), ImGuiCond_Always);
-        SetNextWindowSize(io.DisplaySize, ImGuiCond_Always);
-        Begin(("##stats_panel_" + std::to_string(id)).c_str(), nullptr, flags);
-    }
-
-    void ImguiEndPanel() {
-
-        ImGui::End();
-    }
-
-    void ImguiDrawText(float x, float y, const char* text, ImFont& font, float size, ImU32 color, bool shadow) {
-        using namespace ImGui;
-
-        PushFont(&font, size);
-        ImDrawList* dl = GetForegroundDrawList();
-
-        if (shadow) {
-            dl->AddText(ImVec2(x + 1, y + 1), IM_COL32(0, 0, 0, 255), text);
-        }
-        dl->AddText(ImVec2(x, y), color, text);
-
-        PopFont();
-    }
-
-    void ImguiDrawSimulationPlot(float        x,
-                                 float&       y,
-                                 float        w,
-                                 float        h,
-                                 const float* stepValues,
-                                 const float* discardMarkers,
-                                 int          valuesCount,
-                                 float        scaleMax,
-                                 int          id,
-                                 float        lineStep) {
-        using namespace ImGui;
-
-        const ImVec4 discardColor(1, 0, 0, 0.75f);
-
-        PushStyleColor(ImGuiCol_FrameBg, ImVec4(0, 0, 0, 0));
-
-        // Black line shadow.
-        SetCursorScreenPos(ImVec2(x + 1, y + 1));
-        SetNextItemAllowOverlap();
-        PushStyleVar(ImGuiStyleVar_FrameBorderSize, 0.0f);
-        PushStyleColor(ImGuiCol_PlotLines, ImVec4(0, 0, 0, 1));
-        PushStyleColor(ImGuiCol_PlotLinesHovered, ImVec4(0, 0, 0, 1));
-        PlotLines(("##simulation_steps_shadow" + std::to_string(id)).c_str(), stepValues, valuesCount, 0,
-                  nullptr, 0.0f, scaleMax, ImVec2(w, h), sizeof(float));
-        PopStyleColor(2);
-        PopStyleVar();
-
-        // White step line and plot outline.
-        SetCursorScreenPos(ImVec2(x, y));
-        SetNextItemAllowOverlap();
-        PushStyleVar(ImGuiStyleVar_FrameBorderSize, 0.5f);
-        PushStyleColor(ImGuiCol_Border, ImVec4(1, 1, 1, 0.5f));
-        PushStyleColor(ImGuiCol_PlotLines, ImVec4(1, 1, 1, 1));
-        PushStyleColor(ImGuiCol_PlotLinesHovered, ImVec4(1, 1, 1, 1));
-        PlotLines(("##simulation_steps" + std::to_string(id)).c_str(), stepValues, valuesCount, 0, nullptr,
-                  0.0f, scaleMax, ImVec2(w, h), sizeof(float));
-        PopStyleColor(3);
-        PopStyleVar();
-
-        // Red discard markers, drawn last so they appear over the step line.
-        SetCursorScreenPos(ImVec2(x, y));
-        PushStyleVar(ImGuiStyleVar_FrameBorderSize, 0.0f);
-        PushStyleColor(ImGuiCol_PlotHistogram, discardColor);
-        PushStyleColor(ImGuiCol_PlotHistogramHovered, discardColor);
-        PlotHistogram(("##simulation_discard" + std::to_string(id)).c_str(), discardMarkers, valuesCount, 0,
-                      nullptr, 0.0f, 1.0f, ImVec2(w, h), sizeof(float));
-        PopStyleColor(2);
-        PopStyleVar();
-
-        PopStyleColor();
-
-        y += lineStep;
-    }
-
-    void ImguiDrawPlot(float        x,
-                       float        y,
-                       float        w,
-                       float        h,
-                       const float* values,
-                       int          valuesCount,
-                       int          valuesOffset,
-                       const char*  plotText,
-                       ImFont*      plotFont,
-                       float        plotFontSize,
-                       float        scaleMin,
-                       float        scaleMax,
-                       int          stride,
-                       bool         outlined,
-                       int          id,
-                       bool         disabled) {
-        using namespace ImGui;
-
-        BeginDisabled(disabled);
-
-        PushStyleColor(ImGuiCol_FrameBg, ImVec4(0, 0, 0, 0));
-
-        const int plotStride = stride > 0 ? stride : sizeof(float);
-
-        // shadow pass
-        SetCursorScreenPos(ImVec2(x + 1, y + 1));
-        PushStyleColor(ImGuiCol_PlotLines, ImVec4(0, 0, 0, 1));
-        PlotLines(("##plot_s" + std::to_string(id)).c_str(), values, valuesCount, valuesOffset, nullptr,
-                  scaleMin, scaleMax, ImVec2(w, h), plotStride);
-        PopStyleColor();
-
-        // main pass
-        SetCursorScreenPos(ImVec2(x, y));
-        PushStyleColor(ImGuiCol_PlotLines, ImVec4(1, 1, 1, 1));
-        if (outlined) {
-            PushStyleVar(ImGuiStyleVar_FrameBorderSize, 0.5f);
-            PushStyleColor(ImGuiCol_Border, ImVec4(1, 1, 1, 0.5f));
-        }
-        PlotLines(("##plot" + std::to_string(id)).c_str(), values, valuesCount, valuesOffset, nullptr, scaleMin,
-                  scaleMax, ImVec2(w, h), plotStride);
-
-        // plot text
-        if (plotText != nullptr && plotText[0] != '\0') {
-            ImFont* font = plotFont != nullptr ? plotFont : GetFont();
-
-            ImDrawList* drawList = GetWindowDrawList();
-
-            const ImVec2 textSize = font->CalcTextSizeA(plotFontSize, math::F32_MAX, 0.0f, plotText);
-
-            const float textX = x + (w - textSize.x) * 0.5f;
-            const float textY = y + (h - textSize.y) * 0.5f - 1.0f;
-
-            drawList->AddText(font, plotFontSize,
-                              ImVec2(math::floor(textX + 0.5f), math::floor(textY + 0.5f)),
-                              IM_COL32(128, 128, 128, 255), plotText);
-        }
-
-        if (outlined) {
-            PopStyleColor();
-            PopStyleVar();
-        }
-        PopStyleColor();
-
-        PopStyleColor();
-
-        EndDisabled();
-    }
-
-    void ImguiDrawGpuSamples(const vector<optional<float>>& samples, float scaleMax) {
-        using namespace ImGui;
-
-        if (samples.empty()) {
-            return;
-        }
-
-        // keep gaps in the timeline where a query has no result
-        const auto pad = GetStyle().FramePadding;
-        const auto origin = GetItemRectMin();
-        const auto size = GetItemRectSize();
-        const float width = size.x - 2.0f * pad.x;
-        const float height = size.y - 2.0f * pad.y;
-        const float step = samples.size() > 1 ? width / static_cast<float>(samples.size() - 1) : 0.0f;
-        auto* drawList = GetWindowDrawList();
-
-        const auto draw = [&](float offset, ImU32 color) {
-            float nextX = origin.x + pad.x + offset;
-            optional<ImVec2> previous;
-            for (size_t i = 0; i < samples.size(); ++i) {
-                if (!samples[i]) {
-                    previous.reset();
-                    continue;
-                }
-
-                const float x = origin.x + pad.x + offset + static_cast<float>(i) * step;
-                const bool last = i + 1 == samples.size() || !samples[i + 1];
-                if (x < nextX && !(previous && last)) {
-                    continue;
-                }
-
-                const float t = math::clamp(*samples[i] / scaleMax, 0.0f, 1.0f);
-                const ImVec2 point {x, origin.y + pad.y + offset + (1.0f - t) * height};
-                if (previous) {
-                    drawList->AddLine(*previous, point, color);
-                }
-                else if (last) {
-                    drawList->AddCircleFilled(point, 1.0f, color);
-                }
-                nextX = x + 1.0f;
-                previous = point;
-            }
-        };
-
-        draw(1.0f, IM_COL32(0, 0, 0, 255));
-        draw(0.0f, IM_COL32(255, 255, 255, 255));
-    }
-
-    bool ImguiDrawCheckbox(float       x,
-                           float       y,
-                           const char* text,
-                           bool&       checked,
-                           ImFont&     font,
-                           float       size,
-                           bool        disabled,
-                           int         id) {
-        using namespace ImGui;
-
-        ImGui::PushFont(&font, size);
-
-        const ImVec4 transparent(0, 0, 0, 0);
-        const float  shadowOff = 1.0f;
-        const float  borderThickness = 1.0f;
-
-        const float boxSize = GetFrameHeight(); // checkbox square size
-        const float labelGap = GetStyle().ItemInnerSpacing.x; // spacing between box and label
-
-        // shadow checkbox (non-interactive, non-blocking)
-        PushID(id);
-        SetCursorScreenPos(ImVec2(x + shadowOff, y + shadowOff));
-        BeginDisabled(true);
-
-        PushStyleVar(ImGuiStyleVar_FrameBorderSize, borderThickness);
-        PushStyleColor(ImGuiCol_FrameBg, transparent);
-        PushStyleColor(ImGuiCol_FrameBgHovered, transparent);
-        PushStyleColor(ImGuiCol_FrameBgActive, transparent);
-        PushStyleColor(ImGuiCol_Border, ImVec4(0, 0, 0, 1));
-        PushStyleColor(ImGuiCol_BorderShadow, transparent);
-        PushStyleColor(ImGuiCol_CheckMark, ImVec4(0, 0, 0, 1));
-
-        bool dummy = checked;
-        SetNextItemAllowOverlap();
-        Checkbox("##shadow", &dummy);
-
-        PopStyleColor(6);
-        PopStyleVar();
-        EndDisabled();
-        PopID();
-
-        // real checkbox (interactive, NO label)
-        bool ret = false;
-
-        PushID(id);
-        SetCursorScreenPos(ImVec2(x, y));
-        if (disabled) {
-            BeginDisabled(true);
-        }
-
-        auto primaryColor = disabled ? ImVec4(0.65, 0.65, 0.65, 1) : ImVec4(1, 1, 1, 1);
-
-        PushStyleVar(ImGuiStyleVar_FrameBorderSize, borderThickness);
-        PushStyleColor(ImGuiCol_FrameBg, transparent);
-        PushStyleColor(ImGuiCol_FrameBgHovered, transparent);
-        PushStyleColor(ImGuiCol_FrameBgActive, transparent);
-        PushStyleColor(ImGuiCol_Border, primaryColor);
-        PushStyleColor(ImGuiCol_BorderShadow, transparent);
-        PushStyleColor(ImGuiCol_CheckMark, primaryColor);
-
-        ret = Checkbox("##real", &checked);
-
-        PopStyleColor(6);
-        PopStyleVar();
-        if (disabled) {
-            EndDisabled();
-        }
-        PopID();
-
-        // raw label ourselves (true solid shadow, like DigDrawText)
-        ImDrawList* dl = GetWindowDrawList(); // or GetForegroundDrawList() to match DigDrawText layer exactly
-
-        // align label vertically with checkbox frame (center-ish)
-        float textY = y + GetStyle().FramePadding.y;
-
-        ImVec2 labelPos(x + boxSize + labelGap, textY);
-
-        dl->AddText(ImVec2(labelPos.x + shadowOff, labelPos.y + shadowOff), IM_COL32(0, 0, 0, 255), text);
-        dl->AddText(labelPos, disabled ? IM_COL32(128, 128, 128, 255) : IM_COL32(255, 255, 255, 255), text);
-
-        PopFont();
-
-        return ret;
-    }
-
-    void ImguiDrawLabelValue(float&                      y,
-                             const ImguiStatsTextLayout& layout,
-                             const char*                 label,
-                             const std::string&          value,
-                             ImFont&                     font,
-                             float                       fontSize,
-                             float                       lineStep,
-                             ImU32                       color,
-                             std::optional<ImU32>        valueColor) {
-        const auto SnapPx = [](float x) -> float {
-            return math::floor(x + 0.5f);
-        };
-
-        const auto TextSizeA = [](ImFont& f, float size, const char* text) -> ImVec2 {
-            const float wrapWidth = 0.0f;
-            return f.CalcTextSizeA(size, math::F32_MAX, wrapWidth, text);
-        };
-
-        // draw label
-        ImguiDrawText(SnapPx(layout.xLeft), y, label, font, fontSize, color, true);
-
-        // measure at SAME font+size you draw with
-        const ImVec2 labelSz = TextSizeA(font, fontSize, label);
-        const ImVec2 valueSz = TextSizeA(font, fontSize, value.c_str());
-
-        float       xValue = layout.xRight - valueSz.x;
-        const float minXValue = layout.xLeft + labelSz.x + layout.gap;
-        if (xValue < minXValue) {
-            xValue = minXValue;
-        }
-
-        // pixel snap
-        xValue = SnapPx(xValue);
-
-        //ImguiDrawText(xValue, y, value.c_str(), font, fontSize, color, true);
-        ImguiDrawText(xValue, y, value.c_str(), font, fontSize, valueColor.value_or(color), true);
-
-        y += lineStep;
-    }
-
-    void ImguiDrawLabelValueIndented(float&                      y,
-                                     const ImguiStatsTextLayout& layout,
-                                     const char*                 label,
-                                     const std::string&          value,
-                                     ImFont&                     font,
-                                     float                       fontSize,
-                                     float                       indentPx,
-                                     float                       lineStep,
-                                     ImU32                       color) {
-        ImguiStatsTextLayout l = layout;
-        l.xLeft += indentPx;
-        ImguiDrawLabelValue(y, l, label, value, font, fontSize, 0, color);
-        y += lineStep;
-    }
-
-    void ImguiDrawPlot(float        x,
-                       float&       y,
-                       float        w,
-                       float        h,
-                       const float* values,
-                       int          valuesCount,
-                       int          valuesOffset,
-                       const char*  plotText,
-                       ImFont*      plotFont,
-                       float        plotFontSize,
-                       float        scaleMin,
-                       float        scaleMax,
-                       int          stride,
-                       bool         outlined,
-                       int          id,
-                       float        lineStep,
-                       bool         disabled) {
-        ImguiDrawPlot(x, y, w, h, values, valuesCount, valuesOffset, plotText, plotFont, plotFontSize,
-                      scaleMin, scaleMax, stride, outlined, id, disabled);
-        y += lineStep;
-    }
-
-    string FormatMemorySize(uint64_t bytes) {
-
-        constexpr double KB = 1024.0;
-        constexpr double MB = KB * 1024.0;
-        constexpr double GB = MB * 1024.0;
-
-        if (bytes >= GB) {
-            return std::format("{:.1f}GB", static_cast<double>(bytes) / GB);
-        }
-        if (bytes >= MB) {
-            return std::format("{:.1f}MB", static_cast<double>(bytes) / MB);
-        }
-        if (bytes >= KB) {
-            return std::format("{:.1f}KB", static_cast<double>(bytes) / KB);
-        }
-
-        return std::format("{}B", bytes);
-    }
-
-} // namespace
 } // namespace a3d

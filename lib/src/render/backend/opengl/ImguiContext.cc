@@ -230,13 +230,6 @@ void ImguiContext::endFrame() {
 
     makeCurrent();
 
-    // StatsPanel uses a full-viewport ImGui window. let mouse input pass through
-    // when no widget is hovered or active
-
-    if (!(ImGui::IsAnyItemHovered() || ImGui::IsAnyItemActive())) {
-        ImGui::GetIO().WantCaptureMouse = false;
-    }
-
     ImGui::Render();
     ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
 
