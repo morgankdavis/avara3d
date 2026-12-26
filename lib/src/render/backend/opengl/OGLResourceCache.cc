@@ -196,6 +196,15 @@ OGLResourceCache::~OGLResourceCache() {
 
 // [Internal Member Functions]
 
+void OGLResourceCache::collect(GPUResourceStats& stats) const {
+    stats.meshes = static_cast<uint32_t>(_meshMap.size());
+    stats.elements = _elementCount;
+    stats.textures = static_cast<uint32_t>(_textureMap.size());
+    stats.samplers = static_cast<uint32_t>(_samplerMap.size());
+    stats.pipelines = static_cast<uint32_t>(_pipelineMap.size());
+    _memoryTracker.collect(stats);
+}
+
 void OGLResourceCache::releaseExpiredResources() {
     releaseExpiredMeshes();
     releaseExpiredTextures();
@@ -205,7 +214,11 @@ const OGLPipeline& OGLResourceCache::ensurePipeline(const PipelineDesc& desc,
                                                     GLSLProgram&        program,
                                                     bool                polygonModeSupported) {
     // Packet references to map entries remain valid when later insertions rehash the map.
-    return _pipelineMap.try_emplace(desc, desc, program, polygonModeSupported).first->second;
+    const auto [it, inserted] = _pipelineMap.try_emplace(desc, desc, program, polygonModeSupported);
+    if (inserted) {
+        _memoryTracker.recordCreation();
+    }
+    return it->second;
 }
 
 const OGLMesh& OGLResourceCache::ensureMesh(const shared_ptr<Mesh>& mesh) {
@@ -234,11 +247,13 @@ const OGLMesh& OGLResourceCache::ensureMesh(const shared_ptr<Mesh>& mesh) {
     }
     catch (...) {
         // include the partially uploaded element and allow a clean retry
-        releaseMesh(entry.resource);
+        destroyMeshElements(entry.resource);
         _meshMap.erase(it);
         throw;
     }
 
+    _elementCount += static_cast<uint32_t>(entry.resource.elements.size());
+    _memoryTracker.recordCreation();
     return entry.resource;
 }
 
@@ -273,6 +288,7 @@ OGLTexture OGLResourceCache::ensureTexture(const Texture& texture, bool mipmapsR
     if (!resource.id) {
         resource.id = BufferTextureContents(texture);
         if (!resource.id) {
+            _textureMap.erase(key);
             log::e()("Failed to upload texture for image {:p}", key);
             return {};
         }
@@ -282,9 +298,11 @@ OGLTexture OGLResourceCache::ensureTexture(const Texture& texture, bool mipmapsR
                 entry.image = image;
             },
             texture);
+        const auto bytes = TextureStorageBytes(texture, false);
+        _memoryTracker.recordCreation();
+        _memoryTracker.recordUpload(bytes);
         _memoryTracker.setAllocation({OGLMemoryTracker::ObjectNamespace::Texture, resource.id},
-                                     OGLMemoryTracker::Source::A3D, OGLMemoryTracker::Category::Texture,
-                                     TextureStorageBytes(texture, false));
+                                     OGLMemoryTracker::Source::A3D, OGLMemoryTracker::Category::Texture, bytes);
     }
 
     if (mipmapsRequired && !resource.mipmapsGenerated) {
@@ -333,7 +351,10 @@ const OGLSampler& OGLResourceCache::ensureSampler(const Sampler& sampler) {
 
     const auto [it, inserted] = _samplerMap.emplace(sampler, OGLSampler {.id = id});
 
-    if (!inserted) {
+    if (inserted) {
+        _memoryTracker.recordCreation();
+    }
+    else {
         glDeleteSamplers(1, &id);
     }
 
@@ -388,6 +409,7 @@ void OGLResourceCache::uploadMeshElement(const MeshElement& element, OGLMeshElem
     glBindVertexArray(resource.vao);
     glBindBuffer(GL_ARRAY_BUFFER, resource.vbo);
     glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(vertices.size()), vertices.data(), GL_STATIC_DRAW);
+    _memoryTracker.recordUpload(vertices.size());
 
     _memoryTracker.setAllocation({OGLMemoryTracker::ObjectNamespace::Buffer, resource.vbo},
                                  OGLMemoryTracker::Source::A3D, OGLMemoryTracker::Category::VertexBuffer,
@@ -423,6 +445,7 @@ void OGLResourceCache::uploadMeshElement(const MeshElement& element, OGLMeshElem
 
     glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, resource.ebo);
     glBufferData(GL_ELEMENT_ARRAY_BUFFER, static_cast<GLsizeiptr>(indexBytes), indices->base, GL_STATIC_DRAW);
+    _memoryTracker.recordUpload(indexBytes);
 
     _memoryTracker.setAllocation({OGLMemoryTracker::ObjectNamespace::Buffer, resource.ebo},
                                  OGLMemoryTracker::Source::A3D, OGLMemoryTracker::Category::IndexBuffer,
@@ -430,6 +453,12 @@ void OGLResourceCache::uploadMeshElement(const MeshElement& element, OGLMeshElem
 }
 
 void OGLResourceCache::releaseMesh(OGLMesh& resource) {
+    _elementCount -= static_cast<uint32_t>(resource.elements.size());
+    _memoryTracker.recordRelease();
+    destroyMeshElements(resource);
+}
+
+void OGLResourceCache::destroyMeshElements(OGLMesh& resource) {
     for (const auto& element : resource.elements) {
         if (element.vao) {
             glDeleteVertexArrays(1, &element.vao);
@@ -448,6 +477,7 @@ void OGLResourceCache::releaseMesh(OGLMesh& resource) {
 
 void OGLResourceCache::releaseTexture(OGLTexture& resource) {
     if (resource.id) {
+        _memoryTracker.recordRelease();
         _memoryTracker.removeAllocation({OGLMemoryTracker::ObjectNamespace::Texture, resource.id});
         const GLuint id = resource.id;
         glDeleteTextures(1, &id);

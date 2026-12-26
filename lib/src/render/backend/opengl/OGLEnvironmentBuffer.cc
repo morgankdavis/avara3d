@@ -72,6 +72,7 @@ void OGLEnvironmentBuffer::upload(const Block& block) {
         throw std::runtime_error("Environment uniform buffer contents became invalid.");
     }
 #endif
+    _memoryTracker.recordUpload(sizeof(block));
 }
 
 } // namespace a3d

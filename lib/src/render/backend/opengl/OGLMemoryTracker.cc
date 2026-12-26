@@ -15,6 +15,31 @@ namespace a3d {
 
 // [Internal Member Functions]
 
+void OGLMemoryTracker::beginFrame() {
+    _created = 0;
+    _released = 0;
+    _uploadedBytes = 0;
+}
+
+void OGLMemoryTracker::recordCreation() {
+    ++_created;
+}
+
+void OGLMemoryTracker::recordRelease() {
+    ++_released;
+}
+
+void OGLMemoryTracker::recordUpload(uint64_t bytes) {
+    _uploadedBytes += bytes;
+}
+
+void OGLMemoryTracker::collect(GPUResourceStats& stats) const {
+    stats.created = _created;
+    stats.released = _released;
+    stats.uploadedBytes = _uploadedBytes;
+    stats.memory = _stats;
+}
+
 void OGLMemoryTracker::setAllocation(AllocationKey key,
                                      Source        source,
                                      Category      category,

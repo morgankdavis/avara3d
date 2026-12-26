@@ -8,6 +8,7 @@
 #ifndef AVARA3D_RENDER_BACKEND_OPENGL_OGLRESOLVER_H
 #define AVARA3D_RENDER_BACKEND_OPENGL_OGLRESOLVER_H
 
+#include <cstdint>
 #include <memory>
 #include <optional>
 
@@ -34,6 +35,7 @@ public:
 
     // [Internal Member Functions]
 
+    std::uint32_t programCount() const;
     OGLDrawPacket resolve(const PassAssembly& assembly, const Renderer::FrameParams& frame);
 
 private:

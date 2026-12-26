@@ -86,6 +86,7 @@ void OGLLines::upload(const std::vector<Line>& lines) {
     // upload
     if (bytes) {
         glBufferSubData(GL_ARRAY_BUFFER, 0, bytes, cpuVerts.data());
+        memoryTracker.recordUpload(bytes);
     }
 
     glBindBuffer(GL_ARRAY_BUFFER, 0);

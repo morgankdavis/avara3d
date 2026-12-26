@@ -179,6 +179,9 @@ struct OGLRenderer::WebSceneTarget {
             return;
         }
 
+        if (framebuffer) {
+            memory.recordRelease();
+        }
         release();
         width = w;
         height = h;
@@ -199,6 +202,7 @@ struct OGLRenderer::WebSceneTarget {
             width = height = 0;
             throw runtime_error("Couldn't create the WebGL sRGB scene framebuffer.");
         }
+        memory.recordCreation();
     }
 
     void bind() const {
@@ -358,6 +362,8 @@ void OGLRenderer::beginFrame(const Scene&               scene,
                              Profiler&                  profiler,
                              FrameStatsHistory&         statsHistory) {
 
+    _memoryTracker.beginFrame();
+
     if (_glCapabilities.drawTimer && stats.frameIndex) {
         while (const auto result = _drawTimer.poll()) {
             statsHistory.recordGpuDrawTime(result->frameIndex, result->time);
@@ -388,8 +394,14 @@ void OGLRenderer::endFrame(const Scene&               scene,
                            Profiler&                  profiler,
                            const FrameStatsHistory&   statsHistory) {
 
-    // give the panel the latest completed memory snapshot
-    stats.gpuResources.memory = _memoryTracker.stats();
+    auto& resources = stats.gpuResources;
+    _resourceCache.collect(resources);
+    resources.programs = _resolver->programCount();
+#ifdef A3D_GL_WEB
+    ++resources.programs; // presentation
+    // the scene target includes its optional multisample attachments
+    resources.renderTargets = _webSceneTarget->framebuffer ? 1u : 0u;
+#endif
 
     prof::profile(profiler, Profiler::Tag::Panel, [&] {
         _statsPanel.draw(context, scene, stats, statsHistory, debugOptions, _capabilities.gpuTiming);
@@ -417,7 +429,7 @@ void OGLRenderer::endFrame(const Scene&               scene,
         syncImguiMemoryStats();
     });
     // publish the final memory state for this completed frame
-    stats.gpuResources.memory = _memoryTracker.stats();
+    resources.memory = _memoryTracker.stats();
 
     A3D_GL_CHECK();
 

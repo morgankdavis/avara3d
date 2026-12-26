@@ -50,6 +50,12 @@ public:
 
     // [Internal Member Functions]
 
+    void              beginFrame();
+    void              recordCreation();
+    void              recordRelease();
+    void              recordUpload(std::uint64_t bytes);
+    void              collect(GPUResourceStats& stats) const;
+
     void              setAllocation(AllocationKey key,
                                     Source        source,
                                     Category      category,
@@ -83,6 +89,9 @@ private:
 
     std::unordered_map<AllocationKey, Entry, AllocationKeyHash> _allocations;
     RenderMemoryStats                                           _stats {};
+    std::uint32_t                                               _created {0};
+    std::uint32_t                                               _released {0};
+    std::uint64_t                                               _uploadedBytes {0};
 };
 
 } // namespace a3d

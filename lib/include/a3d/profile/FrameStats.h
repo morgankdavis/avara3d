@@ -169,6 +169,20 @@ struct ApplicationStats {
 
 struct GPUResourceStats {
 
+    // live A3D resources, including the renderer's own meshes and programs
+    std::uint32_t meshes {0};
+    std::uint32_t elements {0};
+    std::uint32_t textures {0};
+    std::uint32_t samplers {0};
+    std::uint32_t pipelines {0};
+    std::uint32_t programs {0};
+    std::uint32_t renderTargets {0};
+
+    // activity this frame, counting each mesh or render target once
+    std::uint32_t created {0};
+    std::uint32_t released {0};
+    std::uint64_t uploadedBytes {0}; // A3D buffer and texture data sent by the CPU
+
     RenderMemoryStats memory {};
 };
 

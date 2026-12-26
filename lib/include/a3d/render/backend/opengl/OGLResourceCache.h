@@ -31,6 +31,7 @@ class MeshElement;
 class OGLMemoryTracker;
 class OGLResourceCache;
 class TextureBinding;
+struct GPUResourceStats;
 
 // [Internal Types]
 
@@ -122,6 +123,7 @@ public:
 
     // [Internal Member Functions]
 
+    void                  collect(GPUResourceStats& stats) const;
     void                  releaseExpiredResources();
     const OGLPipeline&    ensurePipeline(const PipelineDesc& desc,
                                          GLSLProgram&        program,
@@ -150,6 +152,7 @@ private:
     void releaseExpiredTextures();
     void uploadMeshElement(const MeshElement& element, OGLMeshElement& resource);
     void releaseMesh(OGLMesh& resource);
+    void destroyMeshElements(OGLMesh& resource);
     void releaseTexture(OGLTexture& resource);
 
     // [Private Member Variables]
@@ -159,6 +162,7 @@ private:
     std::unordered_map<const Mesh*, CachedMesh>                     _meshMap;
     std::unordered_map<const void*, CachedTexture>                  _textureMap;
     std::unordered_map<Sampler, OGLSampler, SamplerHash>            _samplerMap;
+    std::uint32_t                                                  _elementCount {0};
 };
 
 } // namespace a3d

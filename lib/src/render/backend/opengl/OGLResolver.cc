@@ -77,6 +77,11 @@ OGLResolver::OGLResolver(OGLResourceCache&     cache,
 
 // [Internal Member Functions]
 
+std::uint32_t OGLResolver::programCount() const {
+    // skybox, ground, default and lines are always present
+    return _wireframeProgram ? 5u : 4u;
+}
+
 OGLDrawPacket OGLResolver::resolve(const PassAssembly& assembly, const Renderer::FrameParams& frame) {
 
     // release expired resources before allocating new ones
