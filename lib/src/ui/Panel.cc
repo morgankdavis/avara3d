@@ -43,8 +43,61 @@ namespace {
     constexpr float SCROLLBAR_WIDTH {6.0f};
     constexpr float SCROLLBAR_GAP {6.0f};
 
+    // hovered: mouse over the control
+    // active: mouse button held down
+    // selected: the currently selected segment
+
+    constexpr ImVec4 HOVER_COLOR {0.3f, 0.3f, 0.3f, 0.5f};
+    constexpr ImVec4 ACTIVE_COLOR {0.5, 0.5f, 0.5f, 0.5f};
+    constexpr ImVec4 SELECTED_COLOR {0.0f, 0.0f, 0.0f, 0.0f};
+
+    // shared colors
+    constexpr ImU32  TEXT_COLOR {IM_COL32_WHITE};
+    constexpr ImU32  SHADOW_COLOR {IM_COL32_BLACK};
+    constexpr ImVec4 TRANSPARENT_COLOR {0.0f, 0.0f, 0.0f, 0.0f};
     constexpr ImVec4 CONTROL_BACKGROUND_COLOR {0.03f, 0.03f, 0.03f, 0.34f};
     constexpr ImVec4 SLIDER_GRAB_COLOR {0.65f, 0.65f, 0.65f, 0.9f};
+    constexpr ImVec4 BORDER_COLOR {1.0f, 1.0f, 1.0f, 0.70f};
+    constexpr ImVec4 BORDER_SHADOW_COLOR = TRANSPARENT_COLOR;
+
+    // buttons and unselected segments
+    constexpr ImVec4 BUTTON_HOVERED_COLOR {HOVER_COLOR};
+    constexpr ImVec4 BUTTON_ACTIVE_COLOR {ACTIVE_COLOR};
+    constexpr ImVec4 SUB_OPTION_HOVERED_COLOR {0.24f, 0.24f, 0.24f, 0.47f};
+    constexpr ImVec4 SUB_OPTION_ACTIVE_COLOR {0.34f, 0.34f, 0.34f, 0.49f};
+
+    // selected options outside a segmented row
+    constexpr ImVec4 SELECTED_OPTION_COLOR {0.24f, 0.24f, 0.24f, 0.47f};
+    constexpr ImVec4 SELECTED_OPTION_HOVERED_COLOR {HOVER_COLOR};
+    constexpr ImVec4 SELECTED_OPTION_ACTIVE_COLOR {ACTIVE_COLOR};
+    constexpr ImVec4 SELECTED_OPTION_BORDER_COLOR {1.0f, 1.0f, 1.0f, 1.0f};
+
+    // sliders and selected segments
+    constexpr ImVec4 SLIDER_TRACK_HOVERED_COLOR = {HOVER_COLOR};
+    constexpr ImVec4 SLIDER_TRACK_ACTIVE_COLOR = SLIDER_TRACK_HOVERED_COLOR;
+    constexpr ImVec4 SLIDER_GRAB_ACTIVE_COLOR {1.0f, 1.0f, 1.0f, 1.0f};
+    constexpr ImVec4 SELECTED_SEGMENT_COLOR = SLIDER_GRAB_COLOR;
+#ifdef INVERT_SLIDER_TEXT
+    constexpr ImU32 INVERTED_SLIDER_TEXT_COLOR {IM_COL32_BLACK};
+#endif
+
+    // scrollbars
+    constexpr ImVec4 SCROLLBAR_GRAB_COLOR = SLIDER_GRAB_COLOR;
+    constexpr ImVec4 SCROLLBAR_GRAB_HOVERED_COLOR {0.85f, 0.85f, 0.85f, 1.0f};
+    constexpr ImVec4 SCROLLBAR_GRAB_ACTIVE_COLOR {1.0f, 1.0f, 1.0f, 1.0f};
+
+    // toggles
+    constexpr ImVec4 TOGGLE_ROW_HOVERED_COLOR = HOVER_COLOR;
+    constexpr ImVec4 TOGGLE_ROW_ACTIVE_COLOR = ACTIVE_COLOR;
+    constexpr ImVec4 TOGGLE_BOX_HOVERED_COLOR = HOVER_COLOR;
+    constexpr ImVec4 TOGGLE_BOX_ACTIVE_COLOR = ACTIVE_COLOR;
+    constexpr ImVec4 TOGGLE_BORDER_COLOR {1.0f, 1.0f, 1.0f, 0.88f};
+    constexpr ImVec4 CHECK_MARK_COLOR {1.0f, 1.0f, 1.0f, 1.0f};
+
+    // section headers
+    constexpr ImVec4 SECTION_HOVERED_COLOR {0.094f, 0.094f, 0.094f, 0.690f};
+    constexpr ImVec4 SECTION_ACTIVE_COLOR {0.188f, 0.188f, 0.188f, 0.878f};
+    constexpr ImVec4 SECTION_ARROW_COLOR {1.0f, 1.0f, 1.0f, 1.0f};
 
     // [Private Non-Member Prototypes]
 
@@ -101,18 +154,20 @@ Panel::Panel(string_view id, const Options& options):
     };
 
     const Padding padding {
-        inset(options.padding.top), inset(options.padding.bottom),
-        inset(options.padding.left), inset(options.padding.right),
+        inset(options.padding.top),
+        inset(options.padding.bottom),
+        inset(options.padding.left),
+        inset(options.padding.right),
     };
 
     ImGuiIO& io = ImGui::GetIO();
 
     // Keep the anchored edge on screen even when the vertical insets cannot both fit.
     constexpr float MIN_HEIGHT {4.0f}; // ImGui's minimum for auto-sized windows.
-    const float viewportHeight = a3d::math::max(MIN_HEIGHT, io.DisplaySize.y);
-    const float topInset = a3d::math::min(padding.top, viewportHeight - MIN_HEIGHT);
-    const float bottomInset = a3d::math::min(padding.bottom, viewportHeight - MIN_HEIGHT);
-    float heightLimit = a3d::math::max(MIN_HEIGHT, viewportHeight - topInset - bottomInset);
+    const float     viewportHeight = a3d::math::max(MIN_HEIGHT, io.DisplaySize.y);
+    const float     topInset = a3d::math::min(padding.top, viewportHeight - MIN_HEIGHT);
+    const float     bottomInset = a3d::math::min(padding.bottom, viewportHeight - MIN_HEIGHT);
+    float           heightLimit = a3d::math::max(MIN_HEIGHT, viewportHeight - topInset - bottomInset);
     if (options.maxHeight) {
         const float maxHeight = scaled(*options.maxHeight);
         if (!a3d::math::is_finite(maxHeight) || maxHeight <= 0.0f) {
@@ -166,7 +221,7 @@ Panel::Panel(string_view id, const Options& options):
 
     // ImGui otherwise subtracts its own safe area from the auto-fit height.
     // Use only the requested viewport padding for this panel.
-    auto& safeArea = ImGui::GetStyle().DisplaySafeAreaPadding;
+    auto&       safeArea = ImGui::GetStyle().DisplaySafeAreaPadding;
     const float savedY = safeArea.y;
     safeArea.y = 0.0f;
     _visible = ImGui::Begin(_windowName.c_str(), nullptr, flags);
@@ -251,9 +306,9 @@ void Panel::text(string_view text, Padding padding) {
         position.x + padding.left,
         position.y + padding.top,
     };
-    const float textHeight = text.empty()
-        ? ImGui::GetTextLineHeight()
-        : ImGui::CalcTextSize(text.data(), text.data() + text.size(), false, contentWidth).y;
+    const float textHeight =
+        text.empty() ? ImGui::GetTextLineHeight()
+                     : ImGui::CalcTextSize(text.data(), text.data() + text.size(), false, contentWidth).y;
     const float height = padding.top + textHeight + padding.bottom;
 
     ImGui::Dummy(ImVec2(width, height));
@@ -410,12 +465,12 @@ bool Panel::toggle(string_view label, bool& value, Padding padding) {
     if (active) {
         drawList->AddRectFilled(contentPosition,
                                 ImVec2(contentPosition.x + contentWidth, contentPosition.y + contentHeight),
-                                IM_COL32(48, 48, 48, 112), scaled(2.0f));
+                                ImGui::GetColorU32(TOGGLE_ROW_ACTIVE_COLOR), scaled(2.0f));
     }
     else if (hovered) {
         drawList->AddRectFilled(contentPosition,
                                 ImVec2(contentPosition.x + contentWidth, contentPosition.y + contentHeight),
-                                IM_COL32(24, 24, 24, 88), scaled(2.0f));
+                                ImGui::GetColorU32(TOGGLE_ROW_HOVERED_COLOR), scaled(2.0f));
     }
 
     const ImVec2 labelSize = ImGui::CalcTextSize(toggleLabel.c_str());
@@ -443,15 +498,15 @@ bool Panel::toggle(string_view label, bool& value, Padding padding) {
     drawList->PopClipRect();
 
     drawList->AddRect(ImVec2(boxMin.x + _shadowOffset, boxMin.y + _shadowOffset),
-                      ImVec2(boxMax.x + _shadowOffset, boxMax.y + _shadowOffset), IM_COL32(0, 0, 0, 255),
-                      scaled(2.0f), 0, scaled(1.0f));
+                      ImVec2(boxMax.x + _shadowOffset, boxMax.y + _shadowOffset), ImGui::GetColorU32(SHADOW_COLOR), scaled(2.0f), 0,
+                      scaled(1.0f));
 
-    const ImU32 boxFill = active    ? IM_COL32(72, 72, 72, 120)
-                          : hovered ? IM_COL32(48, 48, 48, 112)
+    const ImU32 boxFill = active    ? ImGui::GetColorU32(TOGGLE_BOX_ACTIVE_COLOR)
+                          : hovered ? ImGui::GetColorU32(TOGGLE_BOX_HOVERED_COLOR)
                                     : ImGui::GetColorU32(CONTROL_BACKGROUND_COLOR);
 
     drawList->AddRectFilled(boxMin, boxMax, boxFill, scaled(2.0f));
-    drawList->AddRect(boxMin, boxMax, IM_COL32(255, 255, 255, 224), scaled(2.0f), 0, scaled(1.0f));
+    drawList->AddRect(boxMin, boxMax, ImGui::GetColorU32(TOGGLE_BORDER_COLOR), scaled(2.0f), 0, scaled(1.0f));
 
     if (value) {
         const float pad = boxSize * 0.22f;
@@ -461,14 +516,12 @@ bool Panel::toggle(string_view label, bool& value, Padding padding) {
         const ImVec2 p3 {boxMax.x - pad, boxMin.y + pad};
 
         drawList->AddLine(ImVec2(p1.x + _shadowOffset, p1.y + _shadowOffset),
-                          ImVec2(p2.x + _shadowOffset, p2.y + _shadowOffset), IM_COL32(0, 0, 0, 255),
-                          scaled(3.0f));
+                          ImVec2(p2.x + _shadowOffset, p2.y + _shadowOffset), SHADOW_COLOR, scaled(3.0f));
         drawList->AddLine(ImVec2(p2.x + _shadowOffset, p2.y + _shadowOffset),
-                          ImVec2(p3.x + _shadowOffset, p3.y + _shadowOffset), IM_COL32(0, 0, 0, 255),
-                          scaled(3.0f));
+                          ImVec2(p3.x + _shadowOffset, p3.y + _shadowOffset), SHADOW_COLOR, scaled(3.0f));
 
-        drawList->AddLine(p1, p2, IM_COL32(255, 255, 255, 255), scaled(2.0f));
-        drawList->AddLine(p2, p3, IM_COL32(255, 255, 255, 255), scaled(2.0f));
+        drawList->AddLine(p1, p2, ImGui::GetColorU32(CHECK_MARK_COLOR), scaled(2.0f));
+        drawList->AddLine(p2, p3, ImGui::GetColorU32(CHECK_MARK_COLOR), scaled(2.0f));
     }
 
     endItem();
@@ -496,7 +549,7 @@ void Panel::pushStyle(float scrollbarWidth) {
         ImGui::PushStyleVar(key, value);
         ++_styleVarCount;
     };
-    const auto pushColor = [this](ImGuiCol key, const ImVec4& value) {
+    const auto pushColor = [this](ImGuiCol key, const auto& value) {
         ImGui::PushStyleColor(key, value);
         ++_styleColorCount;
     };
@@ -517,16 +570,16 @@ void Panel::pushStyle(float scrollbarWidth) {
     pushVar(ImGuiStyleVar_ScrollbarRounding, scaled(2.0f));
     pushVar(ImGuiStyleVar_GrabMinSize, scaled(16.0f));
 
-    pushColor(ImGuiCol_Text, ImVec4(1.0f, 1.0f, 1.0f, 1.0f));
+    pushColor(ImGuiCol_Text, TEXT_COLOR);
     pushColor(ImGuiCol_Button, CONTROL_BACKGROUND_COLOR);
-    pushColor(ImGuiCol_ButtonHovered, ImVec4(0.16f, 0.16f, 0.16f, 0.44f));
-    pushColor(ImGuiCol_ButtonActive, ImVec4(0.28f, 0.28f, 0.28f, 0.48f));
-    pushColor(ImGuiCol_Border, ImVec4(1.0f, 1.0f, 1.0f, 0.70f));
-    pushColor(ImGuiCol_BorderShadow, ImVec4(0.0f, 0.0f, 0.0f, 0.0f));
+    pushColor(ImGuiCol_ButtonHovered, BUTTON_HOVERED_COLOR);
+    pushColor(ImGuiCol_ButtonActive, BUTTON_ACTIVE_COLOR);
+    pushColor(ImGuiCol_Border, BORDER_COLOR);
+    pushColor(ImGuiCol_BorderShadow, BORDER_SHADOW_COLOR);
     pushColor(ImGuiCol_ScrollbarBg, CONTROL_BACKGROUND_COLOR);
-    pushColor(ImGuiCol_ScrollbarGrab, SLIDER_GRAB_COLOR);
-    pushColor(ImGuiCol_ScrollbarGrabHovered, ImVec4(0.85f, 0.85f, 0.85f, 1.0f));
-    pushColor(ImGuiCol_ScrollbarGrabActive, ImVec4(1.0f, 1.0f, 1.0f, 1.0f));
+    pushColor(ImGuiCol_ScrollbarGrab, SCROLLBAR_GRAB_COLOR);
+    pushColor(ImGuiCol_ScrollbarGrabHovered, SCROLLBAR_GRAB_HOVERED_COLOR);
+    pushColor(ImGuiCol_ScrollbarGrabActive, SCROLLBAR_GRAB_ACTIVE_COLOR);
 }
 
 void Panel::popIndent() {
@@ -557,8 +610,8 @@ void Panel::beginRow(unsigned itemCount, bool segmented) {
 }
 
 float Panel::beginItem(Padding& padding) const {
-    padding = {SnapPixel(scaled(padding.top)), SnapPixel(scaled(padding.bottom)),
-               scaled(padding.left), scaled(padding.right)};
+    padding = {SnapPixel(scaled(padding.top)), SnapPixel(scaled(padding.bottom)), scaled(padding.left),
+               scaled(padding.right)};
     return beginItem();
 }
 
@@ -610,7 +663,7 @@ void Panel::drawValue(string_view label, string_view value, Padding padding, boo
     const float  gap = scaled(VALUE_GAP);
     if (wrap) {
         const float available = a3d::math::max(1.0f, width - padding.left - padding.right);
-        const auto size = [](string_view text, float wrapWidth = 0.0f) {
+        const auto  size = [](string_view text, float wrapWidth = 0.0f) {
             return text.empty() ? ImVec2 {}
                                 : ImGui::CalcTextSize(text.data(), text.data() + text.size(), false, wrapWidth);
         };
@@ -710,7 +763,7 @@ bool Panel::drawSection(string_view   text,
 
     if (expanded) {
         if (hovered || active) {
-            const ImU32 fill = active ? IM_COL32(48, 48, 48, 224) : IM_COL32(24, 24, 24, 176);
+            const ImU32 fill = active ? ImGui::GetColorU32(SECTION_ACTIVE_COLOR) : ImGui::GetColorU32(SECTION_HOVERED_COLOR);
             drawList->AddRectFilled(origin, limit, fill, scaled(2.0f));
         }
 
@@ -761,8 +814,8 @@ bool Panel::drawButton(string_view label, bool selected, Padding padding, bool s
     if (subordinate) {
         ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(ImGui::GetStyle().FramePadding.x, 0.0f));
         if (!selected) {
-            ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.24f, 0.24f, 0.24f, 0.47f));
-            ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.34f, 0.34f, 0.34f, 0.49f));
+            ImGui::PushStyleColor(ImGuiCol_ButtonHovered, SUB_OPTION_HOVERED_COLOR);
+            ImGui::PushStyleColor(ImGuiCol_ButtonActive, SUB_OPTION_ACTIVE_COLOR);
         }
     }
 
@@ -786,13 +839,13 @@ bool Panel::drawButton(string_view label, bool selected, Padding padding, bool s
     ImGui::SetCursorScreenPos(contentPosition);
 
     ImDrawList* drawList = ImGui::GetWindowDrawList();
-    const bool visible = RowVisible(contentPosition.y, contentHeight, _shadowOffset);
+    const bool  visible = RowVisible(contentPosition.y, contentHeight, _shadowOffset);
 
     if (visible && !segmented) {
         drawList->AddRect(ImVec2(contentPosition.x + _shadowOffset, contentPosition.y + _shadowOffset),
                           ImVec2(contentPosition.x + contentWidth + _shadowOffset,
                                  contentPosition.y + contentHeight + _shadowOffset),
-                          IM_COL32(0, 0, 0, 255), rounding, 0, borderSize);
+                          SHADOW_COLOR, rounding, 0, borderSize);
     }
     else if (visible && segmentIndex == 0) {
         const float  groupWidth = contentWidth + static_cast<float>(_rowItemCount - 1) * _rowItemWidth;
@@ -802,18 +855,18 @@ bool Panel::drawButton(string_view label, bool selected, Padding padding, bool s
         };
 
         drawList->AddRect(ImVec2(contentPosition.x + _shadowOffset, contentPosition.y + _shadowOffset),
-                          ImVec2(groupMaximum.x + _shadowOffset, groupMaximum.y + _shadowOffset),
-                          IM_COL32(0, 0, 0, 255), rounding, ImDrawFlags_RoundCornersAll, borderSize);
+                          ImVec2(groupMaximum.x + _shadowOffset, groupMaximum.y + _shadowOffset), SHADOW_COLOR,
+                          rounding, ImDrawFlags_RoundCornersAll, borderSize);
     }
 
     bool pressed;
 
     if (!segmented) {
         if (selected) {
-            ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.24f, 0.24f, 0.24f, 0.47f));
-            ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.32f, 0.32f, 0.32f, 0.49f));
-            ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.40f, 0.40f, 0.40f, 0.50f));
-            ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(1.0f, 1.0f, 1.0f, 1.0f));
+            ImGui::PushStyleColor(ImGuiCol_Button, SELECTED_OPTION_COLOR);
+            ImGui::PushStyleColor(ImGuiCol_ButtonHovered, SELECTED_OPTION_HOVERED_COLOR);
+            ImGui::PushStyleColor(ImGuiCol_ButtonActive, SELECTED_OPTION_ACTIVE_COLOR);
+            ImGui::PushStyleColor(ImGuiCol_Border, SELECTED_OPTION_BORDER_COLOR);
         }
 
         pressed = ImGui::Button(buttonLabel.c_str(), ImVec2(contentWidth, contentHeight));
@@ -829,8 +882,8 @@ bool Panel::drawButton(string_view label, bool selected, Padding padding, bool s
     }
 
     if (segmented && visible) {
-        const bool hovered = ImGui::IsItemHovered();
-        const bool active = ImGui::IsItemActive();
+        const bool   hovered = ImGui::IsItemHovered();
+        const bool   active = ImGui::IsItemActive();
         const ImVec2 segmentMaximum {
             contentPosition.x + contentWidth,
             contentPosition.y + contentHeight,
@@ -849,8 +902,8 @@ bool Panel::drawButton(string_view label, bool selected, Padding padding, bool s
                                         : hovered ? ImGuiCol_ButtonHovered
                                                   : ImGuiCol_Button;
 
-        const ImU32 fillColor = selected ? ImGui::GetColorU32(SLIDER_GRAB_COLOR)
-                                         : ImGui::GetColorU32(fillColorIndex);
+        const ImU32 fillColor =
+            selected ? ImGui::GetColorU32(SELECTED_SEGMENT_COLOR) : ImGui::GetColorU32(fillColorIndex);
         drawList->AddRectFilled(contentPosition, segmentMaximum, fillColor, rounding, cornerFlags);
 
         if (segmentIndex != 0 && borderSize > 0.0f) {
@@ -899,7 +952,7 @@ bool Panel::drawButton(string_view label, bool selected, Padding padding, bool s
     return pressed;
 }
 
-template <typename T>
+template<typename T>
 bool Panel::drawSlider(string_view label,
                        T&          value,
                        T           minimum,
@@ -960,17 +1013,17 @@ bool Panel::drawSlider(string_view label,
     ImGui::PushStyleVar(ImGuiStyleVar_GrabMinSize, scaled(SLIDER_GRAB_WIDTH));
 
     ImGui::PushStyleColor(ImGuiCol_FrameBg, CONTROL_BACKGROUND_COLOR);
-    ImGui::PushStyleColor(ImGuiCol_FrameBgHovered, CONTROL_BACKGROUND_COLOR);
-    ImGui::PushStyleColor(ImGuiCol_FrameBgActive, CONTROL_BACKGROUND_COLOR);
+    ImGui::PushStyleColor(ImGuiCol_FrameBgHovered, SLIDER_TRACK_HOVERED_COLOR);
+    ImGui::PushStyleColor(ImGuiCol_FrameBgActive, SLIDER_TRACK_ACTIVE_COLOR);
 
     ImGui::PushStyleColor(ImGuiCol_SliderGrab, SLIDER_GRAB_COLOR);
-    ImGui::PushStyleColor(ImGuiCol_SliderGrabActive, ImVec4(1.0f, 1.0f, 1.0f, 1.0f));
+    ImGui::PushStyleColor(ImGuiCol_SliderGrabActive, SLIDER_GRAB_ACTIVE_COLOR);
 
-    ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.0f, 0.0f, 0.0f, 0.0f));
+    ImGui::PushStyleColor(ImGuiCol_Text, TRANSPARENT_COLOR);
 
     constexpr auto type = same_as<T, float> ? ImGuiDataType_Float : ImGuiDataType_S32;
-    const bool changed = ImGui::SliderScalar("##slider", type, &value, &minimum, &maximum,
-                                             formatText.c_str(), ImGuiSliderFlags_AlwaysClamp);
+    const bool changed = ImGui::SliderScalar("##slider", type, &value, &minimum, &maximum, formatText.c_str(),
+                                             ImGuiSliderFlags_AlwaysClamp);
 
     if (visible) {
         const ImVec2 sliderMin = ImGui::GetItemRectMin();
@@ -986,7 +1039,8 @@ bool Panel::drawSlider(string_view label,
             SnapPixel(sliderMin.y + ((sliderMax.y - sliderMin.y) - valueSize.y) * 0.5f),
         };
 
-        const ImVec4 clip {sliderMin.x, sliderMin.y, sliderMax.x, sliderMax.y + ImGui::GetStyle().ItemSpacing.y};
+        const ImVec4 clip {sliderMin.x, sliderMin.y, sliderMax.x,
+                           sliderMax.y + ImGui::GetStyle().ItemSpacing.y};
         DrawShadowedText(valuePosition, valueBuffer, _shadowOffset, 0.0f, &clip);
 
 #ifdef INVERT_SLIDER_TEXT
@@ -1013,7 +1067,7 @@ bool Panel::drawSlider(string_view label,
 
         drawList->PushClipRect(grabMin, grabMax, true);
 
-        drawList->AddText(valuePosition, IM_COL32(0, 0, 0, 255), valueBuffer);
+        drawList->AddText(valuePosition, INVERTED_SLIDER_TEXT_COLOR, valueBuffer);
 
         drawList->PopClipRect();
 #endif
@@ -1052,17 +1106,17 @@ namespace {
             const float half = radius * 0.75f;
 
             if (expanded) {
-                drawList->AddTriangleFilled({x - radius, y - half}, {x + radius, y - half},
-                                            {x, y + half}, color);
+                drawList->AddTriangleFilled({x - radius, y - half}, {x + radius, y - half}, {x, y + half},
+                                            color);
             }
             else {
-                drawList->AddTriangleFilled({x - half, y - radius}, {x + half, y},
-                                            {x - half, y + radius}, color);
+                drawList->AddTriangleFilled({x - half, y - radius}, {x + half, y}, {x - half, y + radius},
+                                            color);
             }
         };
 
-        triangle(shadowOffset, IM_COL32(0, 0, 0, 255));
-        triangle(0.0f, IM_COL32(255, 255, 255, 255));
+        triangle(shadowOffset, SHADOW_COLOR);
+        triangle(0.0f, ImGui::GetColorU32(SECTION_ARROW_COLOR));
     }
 
     void DrawShadowedText(const ImVec2& position,
@@ -1083,9 +1137,8 @@ namespace {
         const char* textEnd = textBegin + text.size();
 
         drawList->AddText(font, fontSize, ImVec2(position.x + shadowOffset, position.y + shadowOffset),
-                          IM_COL32(0, 0, 0, 255), textBegin, textEnd, wrapWidth, clip);
-        drawList->AddText(font, fontSize, position, IM_COL32(255, 255, 255, 255), textBegin, textEnd,
-                          wrapWidth, clip);
+                          SHADOW_COLOR, textBegin, textEnd, wrapWidth, clip);
+        drawList->AddText(font, fontSize, position, TEXT_COLOR, textBegin, textEnd, wrapWidth, clip);
     }
 
 } // namespace
