@@ -299,20 +299,23 @@ namespace {
 
         yPos += 4;
 
-        static chrono::nanoseconds frameNsAvg, renderPrepNsAvg, renderSubmitNsAvg, gpuDrawNsAvg, physicsNsAvg,
-            appCpuNsAvg;
         static float frameMsFAvg, renderPrepMsFAvg, renderSubmitMsFAvg, gpuDrawMsFAvg, physicsMsFAvg,
             appCpuMsFAvg;
-        static float fpsAvg = 0;
+        static double fpsAvg = 0.0;
 
         static auto nextAverageUpdate = chrono::steady_clock::time_point {};
 
         const auto now = chrono::steady_clock::now();
 
         if (now >= nextAverageUpdate) {
-            FrameStatsHistory::GetAverages(statsHistory, frameNsAvg, renderPrepNsAvg, renderSubmitNsAvg,
-                                           gpuDrawNsAvg, physicsNsAvg, appCpuNsAvg,
+            chrono::nanoseconds intervalNsAvg, frameNsAvg, renderPrepNsAvg, renderSubmitNsAvg, gpuDrawNsAvg,
+                physicsNsAvg, appCpuNsAvg;
+            FrameStatsHistory::GetAverages(statsHistory, intervalNsAvg, frameNsAvg, renderPrepNsAvg,
+                                           renderSubmitNsAvg, gpuDrawNsAvg, physicsNsAvg, appCpuNsAvg,
                                            FRAME_STATS_AVERAGING_DURATION);
+
+            const double intervalSeconds = util::chrono::Seconds(intervalNsAvg);
+            fpsAvg = intervalSeconds > 0.0 ? 1.0 / intervalSeconds : 0.0;
 
             frameMsFAvg = util::chrono::Milliseconds(frameNsAvg);
             renderPrepMsFAvg = util::chrono::Milliseconds(renderPrepNsAvg);
@@ -324,10 +327,6 @@ namespace {
 
             physicsMsFAvg = util::chrono::Milliseconds(physicsNsAvg);
             appCpuMsFAvg = util::chrono::Milliseconds(appCpuNsAvg);
-
-            if (frameMsFAvg > 0) {
-                fpsAvg = 1000.0f / frameMsFAvg;
-            }
 
             nextAverageUpdate = now + FRAME_STATS_AVERAGE_UPDATE_INTERVAL;
         }

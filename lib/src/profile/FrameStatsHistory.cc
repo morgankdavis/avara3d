@@ -15,6 +15,7 @@ namespace a3d {
 // [Public Static Member Functions]
 
 void FrameStatsHistory::GetAverages(const FrameStatsHistory& history,
+                                    chrono::nanoseconds&     frameInterval,
                                     chrono::nanoseconds&     frame,
                                     chrono::nanoseconds&     renderPrep,
                                     chrono::nanoseconds&     renderSubmit,
@@ -23,6 +24,7 @@ void FrameStatsHistory::GetAverages(const FrameStatsHistory& history,
                                     chrono::nanoseconds&     appCpu,
                                     chrono::milliseconds     averagingDuration) {
 
+    frameInterval = chrono::nanoseconds {0};
     frame = chrono::nanoseconds {0};
     renderPrep = chrono::nanoseconds {0};
     renderSubmit = chrono::nanoseconds {0};
@@ -32,6 +34,7 @@ void FrameStatsHistory::GetAverages(const FrameStatsHistory& history,
 
     const SteadyTimePoint now = chrono::steady_clock::now();
 
+    unsigned intervalCount = 0;
     unsigned count = 0;
 
     for (auto it = history._samples.rbegin(); it != history._samples.rend(); ++it) {
@@ -42,6 +45,11 @@ void FrameStatsHistory::GetAverages(const FrameStatsHistory& history,
             break;
         }
 
+        if (sample.frameInterval > chrono::nanoseconds::zero()) {
+            frameInterval += sample.frameInterval;
+            ++intervalCount;
+        }
+
         frame += sample.frameTime;
         renderPrep += sample.rendering.prepTime;
         renderSubmit += sample.rendering.submitTime;
@@ -50,6 +58,10 @@ void FrameStatsHistory::GetAverages(const FrameStatsHistory& history,
         appCpu += sample.application.totalTime;
 
         ++count;
+    }
+
+    if (intervalCount > 0) {
+        frameInterval /= intervalCount;
     }
 
     if (count > 0) {

@@ -278,30 +278,30 @@ bool Runner::update(TimePoint now) {
         return false;
     }
 
-    const UpdateInfo updateInfo {.updateIndex = _updateCount,
-                                 .elapsedTime = chrono::duration<double>(now - _startTime).count(),
-                                 .deltaTime = _updateCount != 0
-                                                  ? chrono::duration<double>(now - _prevUpdateTime).count()
-                                                  : 0.0};
-
-    _prevUpdateTime = now;
-    ++_updateCount;
-
     FrameStats stats {};
-    stats.updateIndex = updateInfo.updateIndex;
-
-    auto& simulation = stats.simulation;
-    simulation.stepCount = _simulationStepCount;
-    simulation.time = _simulationTime;
-    simulation.totalDiscardedTime = _totalDiscardedSimulationTime;
 
     prof::profile(_profiler, Profiler::Tag::Frame, [&] {
-        if (_state == State::Running) {
-            if (auto callback = updateCallback()) {
-                prof::profile(_profiler, Profiler::Tag::Application, [&] {
-                    callback(*this, updateInfo);
-                });
-            }
+        const auto interval = _updateCount == 0 ? Clock::duration::zero() : now - _prevUpdateTime;
+
+        const UpdateInfo updateInfo {.updateIndex = _updateCount,
+                                     .elapsedTime = chrono::duration<double>(now - _startTime).count(),
+                                     .deltaTime = chrono::duration<double>(interval).count()};
+
+        _prevUpdateTime = now;
+        ++_updateCount;
+
+        stats.updateIndex = updateInfo.updateIndex;
+        stats.frameInterval = chrono::duration_cast<chrono::nanoseconds>(interval);
+
+        auto& simulation = stats.simulation;
+        simulation.stepCount = _simulationStepCount;
+        simulation.time = _simulationTime;
+        simulation.totalDiscardedTime = _totalDiscardedSimulationTime;
+
+        if (auto callback = updateCallback()) {
+            prof::profile(_profiler, Profiler::Tag::Application, [&] {
+                callback(*this, updateInfo);
+            });
         }
 
         _scene.pollEvents();

@@ -27,6 +27,7 @@ public:
     // [Internal Static Member Functions]
 
     static void GetAverages(const FrameStatsHistory&  history,
+                            std::chrono::nanoseconds& frameInterval,
                             std::chrono::nanoseconds& frame,
                             std::chrono::nanoseconds& renderPrep,
                             std::chrono::nanoseconds& renderSubmit,

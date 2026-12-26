@@ -77,7 +77,7 @@ struct RenderingStats {
     std::chrono::nanoseconds prepTime {};
     std::chrono::nanoseconds submitTime {};
     std::chrono::nanoseconds gpuDrawTime {};
-    std::chrono::nanoseconds presentTime {};
+    std::chrono::nanoseconds presentTime {}; // wall time spent inside swapBuffers()
 };
 
 struct PhysicsStats {
@@ -121,6 +121,11 @@ struct FrameStats {
 
     std::uint64_t                updateIndex {0}; // zero-based Runner update
     std::optional<std::uint64_t> frameIndex {};   // zero-based rendered frame, if any
+
+    // time between successive Runner update starts, zero on the first update
+    std::chrono::nanoseconds     frameInterval {};
+
+    // wall time spent in this update through presentation, before publishing the sample
     std::chrono::nanoseconds     frameTime {};
 
     SimulationStats              simulation {};
