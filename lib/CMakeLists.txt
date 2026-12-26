@@ -3,6 +3,11 @@
 
 add_subdirectory(external)
 
+if (EMSCRIPTEN)
+	# WebGL 2 supports 32-bit indices but the ImGui ES backend cannot offset the base vertex
+	target_compile_definitions(imgui PUBLIC "ImDrawIdx=unsigned int")
+endif ()
+
 ### add a3d ###
 
 file(GLOB_RECURSE HEADERS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/include/*.h")
