@@ -77,6 +77,9 @@ OGLResolver::OGLResolver(OGLResourceCache& cache,
 
 OGLDrawPacket OGLResolver::resolve(const PassAssembly& assembly, const Renderer::FrameParams& frame) {
 
+    // gather has dropped the previous frame's unused mesh owners
+    _cache.releaseExpiredResources();
+
     OGLDrawPacket packet;
 
     ResolveEnvironment(packet.environment, assembly.environment, frame);

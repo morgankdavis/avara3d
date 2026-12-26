@@ -122,14 +122,13 @@ public:
 
     // [Internal Member Functions]
 
+    void                  releaseExpiredResources();
     const OGLPipeline&    ensurePipeline(const PipelineDesc& desc,
                                          GLSLProgram&        program,
                                          bool                polygonModeSupported);
     const OGLMesh&        ensureMesh(const std::shared_ptr<Mesh>& mesh);
-    void                  releaseExpiredMeshes();
     OGLTextureBinding     resolveTextureBinding(const TextureBinding& binding);
     OGLTexture            ensureTexture(const Texture& texture, bool mipmapsRequired = false);
-    void                  releaseExpiredTextures();
     const OGLSampler&     ensureSampler(const Sampler& sampler);
 
 private:
@@ -147,6 +146,8 @@ private:
 
     // [Private Member Functions]
 
+    void releaseExpiredMeshes();
+    void releaseExpiredTextures();
     void uploadMeshElement(const MeshElement& element, OGLMeshElement& resource);
     void releaseMesh(OGLMesh& resource);
     void releaseTexture(OGLTexture& resource);

@@ -196,6 +196,11 @@ OGLResourceCache::~OGLResourceCache() {
 
 // [Internal Member Functions]
 
+void OGLResourceCache::releaseExpiredResources() {
+    releaseExpiredMeshes();
+    releaseExpiredTextures();
+}
+
 const OGLPipeline& OGLResourceCache::ensurePipeline(const PipelineDesc& desc,
                                                     GLSLProgram&        program,
                                                     bool                polygonModeSupported) {
@@ -237,19 +242,6 @@ const OGLMesh& OGLResourceCache::ensureMesh(const shared_ptr<Mesh>& mesh) {
     return entry.resource;
 }
 
-void OGLResourceCache::releaseExpiredMeshes() {
-
-    for (auto it = _meshMap.begin(); it != _meshMap.end();) {
-        if (it->second.owner.expired()) {
-            releaseMesh(it->second.resource);
-            it = _meshMap.erase(it);
-        }
-        else {
-            ++it;
-        }
-    }
-}
-
 OGLTextureBinding OGLResourceCache::resolveTextureBinding(const TextureBinding& binding) {
 
     const bool  mipmapsRequired = UsesMipmaps(binding.sampler().minificationFilter());
@@ -273,7 +265,7 @@ OGLTexture OGLResourceCache::ensureTexture(const Texture& texture, bool mipmapsR
     auto& entry = _textureMap[key];
     auto& resource = entry.resource;
 
-    // A new image can reuse an old address before the next frame's cleanup.
+    // A new image can reuse an old address before the next cleanup.
     if (resource.id && entry.image.expired()) {
         releaseTexture(resource);
     }
@@ -307,19 +299,6 @@ OGLTexture OGLResourceCache::ensureTexture(const Texture& texture, bool mipmapsR
     }
 
     return resource;
-}
-
-void OGLResourceCache::releaseExpiredTextures() {
-
-    for (auto it = _textureMap.begin(); it != _textureMap.end();) {
-        if (it->second.image.expired()) {
-            releaseTexture(it->second.resource);
-            it = _textureMap.erase(it);
-        }
-        else {
-            ++it;
-        }
-    }
 }
 
 const OGLSampler& OGLResourceCache::ensureSampler(const Sampler& sampler) {
@@ -362,6 +341,32 @@ const OGLSampler& OGLResourceCache::ensureSampler(const Sampler& sampler) {
 }
 
 // [Private Member Functions]
+
+void OGLResourceCache::releaseExpiredMeshes() {
+
+    for (auto it = _meshMap.begin(); it != _meshMap.end();) {
+        if (it->second.owner.expired()) {
+            releaseMesh(it->second.resource);
+            it = _meshMap.erase(it);
+        }
+        else {
+            ++it;
+        }
+    }
+}
+
+void OGLResourceCache::releaseExpiredTextures() {
+
+    for (auto it = _textureMap.begin(); it != _textureMap.end();) {
+        if (it->second.image.expired()) {
+            releaseTexture(it->second.resource);
+            it = _textureMap.erase(it);
+        }
+        else {
+            ++it;
+        }
+    }
+}
 
 void OGLResourceCache::uploadMeshElement(const MeshElement& element, OGLMeshElement& resource) {
 
