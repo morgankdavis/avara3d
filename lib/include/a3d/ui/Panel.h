@@ -112,6 +112,7 @@ public:
         bool collapsible {false}; ///< Allow the user to toggle the section by clicking its heading.
         bool initiallyExpanded {true}; ///< Initial state when Panel manages expansion.
         bool showSummaryWhenExpanded {false}; ///< Also show the summary while the section is open.
+        std::optional<bool> bold {}; ///< when bold titles are enabled, default to bold only for collapsible headings
 
         /** @brief Returns the default section-heading configuration. */
         static SectionConfig Default() {

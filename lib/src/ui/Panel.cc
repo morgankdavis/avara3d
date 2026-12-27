@@ -849,8 +849,8 @@ bool Panel::drawSection(string_view   text,
         }
     }
 
-    ImFont* titleFont =
-        expanded && BOLD_SECTION_TITLES ? static_cast<ImFont*>(ImGui::GetIO().Fonts->UserData) : nullptr;
+    const bool bold = BOLD_SECTION_TITLES && config.bold.value_or(expanded != nullptr);
+    ImFont* titleFont = bold ? static_cast<ImFont*>(ImGui::GetIO().Fonts->UserData) : nullptr;
     if (titleFont) {
         ImGui::PushFont(titleFont, 0.0f);
     }

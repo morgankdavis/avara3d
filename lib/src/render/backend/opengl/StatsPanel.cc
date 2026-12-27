@@ -154,7 +154,7 @@ namespace {
                              .maximum = math::max(17.0f, ms * 1.2f)});
     }
 
-    void DrawSimulation(Panel& panel, const SimulationStats& sim, const PlotSamples& plots, string_view simTime) {
+    void DrawSimulation(Panel& panel, const SimulationStats& sim, const PlotSamples& plots, string_view time) {
 
         panel.indent();
         panel.plot(plots.steps, {.label = "steps/frame",
@@ -169,7 +169,7 @@ namespace {
         panel.value("discarded", discarded >= 1.0 ? std::format("{:.2f}s", discarded)
                                                   : std::format("{:.2f}ms", discarded * 1000.0));
         panel.value("step #", FormatCount(sim.stepCount));
-        panel.value("sim time", simTime);
+        panel.value("time", time);
         panel.value("time step", sim.timeStep > 0.0 ? std::format("1/{:.5g}s", 1.0 / sim.timeStep) : "off");
         panel.value("time scale", sim.timeScale == std::floor(sim.timeScale)
                                       ? std::format("{:.1f}x", sim.timeScale)
@@ -534,15 +534,15 @@ void StatsPanel::draw(const FrameStats&        stats,
         return true;
     };
 
-    const auto simTime = FormatSimulationTime(stats.simulation.time);
-    if (plotSection("simulation", simTime, _sections.simulation)) {
-        DrawSimulation(panel, stats.simulation, _plots, simTime);
-    }
-    if (plotSection("physics", FormatTime(_averages.physicsStepTime), _sections.physics)) {
-        DrawPhysics(panel, stats.physics, _averages, _plots);
+    const auto time = FormatSimulationTime(stats.simulation.time);
+    if (plotSection("simulation", time, _sections.simulation)) {
+        DrawSimulation(panel, stats.simulation, _plots, time);
     }
     if (plotSection("rendering", FormatTime(_averages.renderTime), _sections.rendering)) {
         DrawRendering(panel, stats.rendering, _averages, _plots, gpuTimingAvailable);
+    }
+    if (plotSection("physics", FormatTime(_averages.physicsStepTime), _sections.physics)) {
+        DrawPhysics(panel, stats.physics, _averages, _plots);
     }
     if (plotSection("application", FormatTime(_averages.application.totalTime), _sections.application)) {
         DrawApplication(panel, _averages.application, _plots);

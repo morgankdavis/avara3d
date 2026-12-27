@@ -27,8 +27,8 @@ public:
 
     struct Sections {
         bool simulation {false};
-        bool physics {false};
         bool rendering {false};
+        bool physics {false};
         bool application {false};
         bool gpuResources {false};
         bool scene {false};

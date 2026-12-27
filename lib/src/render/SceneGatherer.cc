@@ -105,7 +105,7 @@ namespace {
 
             // reuse the geometry counts for every instance of this mesh
             if (mesh.get() != lastMesh) {
-                const auto [it, inserted] = meshes.try_emplace(mesh.get(), *mesh);
+                const auto [it, inserted] = meshes.try_emplace(mesh.get(), *mesh); // HEAP ALLOCATION !
                 lastMesh = mesh.get();
                 lastInfo = &it->second;
                 if (inserted) {
