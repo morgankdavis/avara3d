@@ -166,7 +166,7 @@ std::unique_ptr<Scene> App::init() {
 
         // setup ambient lighting
 
-        scene->rootNode()->addChild(Node::LightNode(Light::Ambient(Color {0.005f})));
+        scene->rootNode()->addChild(Node::LightNode(Light::Ambient(Color {0.0025f})));
 
         // create a transient objects root
 
