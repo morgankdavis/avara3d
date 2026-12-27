@@ -40,7 +40,7 @@ namespace a3d {
 namespace {
 
     using ui::Panel;
-    using Averages    = FrameStatsHistory::Averages;
+    using Averages = FrameStatsHistory::Averages;
     using PlotSamples = StatsPanel::PlotSamples;
 
     // [Private Constants]
@@ -113,7 +113,7 @@ namespace {
         return std::format("{}b", bytes);
     }
 
-    void DrawBrand(ImFont& titleFont, ImFont& bodyFont, bool active) {
+    void DrawHeader(ImFont& titleFont, ImFont& bodyFont, bool active) {
 
         static const auto build = [] {
             const auto& info = BuildInfo::Info();
@@ -277,10 +277,8 @@ namespace {
                        string_view             current) {
 
         panel.indent();
-        panel.plot(plots.gpuMemoryMiB, {.label = "current",
-                                        .value = current,
-                                        .height = 24.0f,
-                                        .minimum = 0.0f});
+        panel.plot(plots.gpuMemoryMiB,
+                   {.label = "current", .value = current, .height = 24.0f, .minimum = 0.0f});
         panel.value("peak", FormatMemorySize(stats.memory.peakTotalBytes));
 
         panel.spacer(STATS_GROUP_GAP);
@@ -333,7 +331,7 @@ namespace {
     void DrawSystem(Panel& panel, const SystemStats& stats) {
 
         static const SystemStats::Graphics unavailable {};
-        const auto& graphics = stats.graphics ? *stats.graphics : unavailable;
+        const auto&                        graphics = stats.graphics ? *stats.graphics : unavailable;
 
         panel.indent();
         const auto field = [&](string_view label, string_view value) {
@@ -421,7 +419,8 @@ void StatsPanel::PlotSamples::collect(const FrameStatsHistory& history,
         }
         if (sections.gpuResources) {
             const auto& memory = stats.gpuResources.memory;
-            gpuMemoryMiB[i] = rendered ? static_cast<float>(memory.totalBytes()) / BYTES_PER_MIB : F32_QUIET_NAN;
+            gpuMemoryMiB[i] =
+                rendered ? static_cast<float>(memory.totalBytes()) / BYTES_PER_MIB : F32_QUIET_NAN;
         }
     }
 }
@@ -459,18 +458,22 @@ void StatsPanel::draw(const FrameStats&        stats,
                       Scene::DebugOptions      debugOptions,
                       bool                     gpuTimingAvailable) {
 
-    const bool showStats = util::bitmask::contains(debugOptions, Scene::DebugOptions::ShowStatsPanel);
-    const auto viewport = ImGui::GetIO().DisplaySize;
+    const bool  showStats = util::bitmask::contains(debugOptions, Scene::DebugOptions::ShowStatsPanel);
+    const auto  viewport = ImGui::GetIO().DisplaySize;
     const float width = math::clamp(viewport.x - 2.0f * STATS_INSET, 1.0f, STATS_WIDTH);
-    float bodyTop = 0.0f;
+    float       bodyTop = 0.0f;
+
+    // temp
+    float scale = 0.75f;
 
     // only the logo and build information stay fixed
     {
         ui::Panel header("a3d.stats.header", {.width = width,
-                                             .padding = {.top = STATS_TOP_MARGIN, .left = STATS_INSET},
-                                             .anchor = Panel::Anchor::TopLeft,
-                                             .interactive = false});
-        DrawBrand(*_titleImFont, *_bodyImFont, showStats);
+                                              .padding = {.top = STATS_TOP_MARGIN, .left = STATS_INSET},
+                                              .anchor = Panel::Anchor::TopLeft,
+                                              .scale = scale,
+                                              .interactive = false});
+        DrawHeader(*_titleImFont, *_bodyImFont, showStats);
         // measure from the last header line so the gap stays fixed while scrolling
         bodyTop = ImGui::GetItemRectMax().y + STATS_HEADER_GAP;
     }
@@ -504,7 +507,8 @@ void StatsPanel::draw(const FrameStats&        stats,
 
     ui::Panel panel("a3d.stats", {.width = width,
                                   .padding = {.top = bodyTop, .bottom = STATS_INSET, .left = STATS_INSET},
-                                  .anchor = Panel::Anchor::TopLeft});
+                                  .anchor = Panel::Anchor::TopLeft,
+                                  .scale = scale});
 
     // keep all plots within a 16-bit draw list even without texture-backed lines
     auto& flags = ImGui::GetWindowDrawList()->Flags;
@@ -515,7 +519,7 @@ void StatsPanel::draw(const FrameStats&        stats,
 
     const double fps = _averages.fps();
     const auto   rate = fps > 0.0 && fps < 1.0 ? std::format("{:.2f}", fps)
-                                              : FormatCount(static_cast<uint64_t>(std::llround(fps)));
+                                               : FormatCount(static_cast<uint64_t>(std::llround(fps)));
     panel.value("", rate + "fps");
 
     panel.indent(INDENT_FRAME_PLOT ? Panel::SECTION_INDENT : 0.0f);

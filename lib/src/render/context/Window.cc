@@ -109,7 +109,8 @@ Window::Window(const uvec2& size, bool fullScreen, bool enableHighDPI, Antialias
 #endif
 
 #ifdef A3D_GL_WEB
-        // The sRGB scene target handles MSAA. The canvas only receives the resolved image and UI.
+        glfwWindowHint(GLFW_SCALE_FRAMEBUFFER, enableHighDPI ? GLFW_TRUE : GLFW_FALSE);
+        // the sRGB scene target handles MSAA. the canvas only receives the resolved image and UI.
         glfwWindowHint(GLFW_SAMPLES, 0);
 #else
         glfwWindowHint(GLFW_SAMPLES, static_cast<int>(antialiasing));

@@ -93,7 +93,7 @@ public:
      * retains its own scroll position
      */
     struct Options {
-        float                width {260.0f}; ///< Panel width before scaling.
+        float                width {240.0f}; ///< Panel width before scaling.
         Padding              padding {}; ///< Insets from the viewport edges. Defaults to zero on all sides.
         Anchor               anchor {Anchor::TopRight}; ///< Fixed viewport corner.
         float                scale {1.0f}; ///< Positive multiplier for this panel only.

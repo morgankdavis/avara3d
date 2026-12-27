@@ -37,13 +37,15 @@ bool App::drawPanel() {
 
 bool App::drawDemoPanel() {
     const float PANEL_WIDTH {200.0f};
+    const float panelScale = env::is(Platform::Desktop) ? 0.75f : 1.00f;
 
     auto& runner = App::runner();
     auto& scene = App::scene();
     auto& visualWorld = *scene.visualWorld();
     auto& physicsWorld = *scene.physicsWorld();
 
-    ui::Panel panel("controls", {.width = PANEL_WIDTH, .padding = {.top = 12.0f, .right = 12.0f}});
+    ui::Panel panel("controls",
+                    {.width = PANEL_WIDTH, .padding = {.top = 12.0f, .right = 12.0f}, .scale = panelScale});
 
     // -- action --
 
@@ -108,7 +110,7 @@ bool App::drawDemoPanel() {
 
     const bool paused = runner.simulationPaused();
 
-    panel.value("state", paused ? "paused" : "running");
+    // panel.value("state", paused ? "paused" : "running");
 
     int stepRate = static_cast<int>(math::round(1.0 / runner.timeStep()));
     if (panel.slider("time step", stepRate, 30, 480, "1/%ds")) {
@@ -276,10 +278,10 @@ bool App::drawDemoPanel() {
 
     // -- debug --
 
-    panel.section("debug", {.bold = true});
-    // if (panel.section("debug",
-    //               {.collapsible = true, .initiallyExpanded = false}/*,
-    //               {.top = 0.0f, .bottom = 6.0f}*/)) {
+    // panel.section("debug", {.bold = true});
+    if (panel.section("debug",
+                  {.collapsible = true, .initiallyExpanded = false}/*,
+                  {.top = 0.0f, .bottom = 6.0f}*/)) {
     panel.indent();
 
     using DebugOptions = Scene::DebugOptions;
@@ -321,7 +323,9 @@ bool App::drawDemoPanel() {
     debugToggle("physics wireframes", DebugOptions::ShowPhysicsWireframes);
 
     panel.unindent();
-    // }
+    }
+
+    // panel.spacer(6.0f);
 
     if (panel.section("tweaks",
               {.collapsible = true, .initiallyExpanded = false}/*,
@@ -330,10 +334,10 @@ bool App::drawDemoPanel() {
 
         // -- atmosphere --
 
-        // panel.section("atmosphere", {}, {.top = 0.0f, .bottom = 4.0f});
-        if (panel.section("atmosphere",
-                  {.collapsible = true, .initiallyExpanded = false}/*,
-                  {.top = 0.0f, .bottom = 6.0f}*/)) {
+        panel.section("atmosphere", {}, {.top = 0.0f, .bottom = 4.0f});
+        // if (panel.section("atmosphere",
+        //           {.collapsible = true, .initiallyExpanded = false}/*,
+        //           {.top = 0.0f, .bottom = 6.0f}*/)) {
             panel.indent();
 
             bool atmosphereEnabled = visualWorld.atmosphere().has_value();
@@ -381,14 +385,14 @@ bool App::drawDemoPanel() {
             }
 
             panel.unindent();
-        }
+        // }
 
         // -- ground --
 
-        // panel.section("ground");
-        if (panel.section("ground",
-                  {.collapsible = true, .initiallyExpanded = false}/*,
-                  {.top = 0.0f, .bottom = 6.0f}*/)) {
+        panel.section("ground");
+        // if (panel.section("ground",
+        //           {.collapsible = true, .initiallyExpanded = false}/*,
+        //           {.top = 0.0f, .bottom = 6.0f}*/)) {
             panel.indent();
 
             bool groundEnabled = visualWorld.ground().has_value();
@@ -433,14 +437,14 @@ bool App::drawDemoPanel() {
             }
 
             panel.unindent();
-        }
+        // }
 
         // -- lighting --
 
-        // panel.section("lighting");
-        if (panel.section("lighting",
-              {.collapsible = true, .initiallyExpanded = false}/*,
-              {.top = 0.0f, .bottom = 6.0f}*/)) {
+        panel.section("lighting");
+        // if (panel.section("lighting",
+        //       {.collapsible = true, .initiallyExpanded = false}/*,
+        //       {.top = 0.0f, .bottom = 6.0f}*/)) {
             panel.indent();
 
             const bool defaultLighting = visualWorld.defaultLightingEnabled();
@@ -551,7 +555,7 @@ bool App::drawDemoPanel() {
             }
 
             panel.unindent();
-        }
+        // }
 
         panel.unindent();
     }
