@@ -10,11 +10,8 @@
 #define AVARA3D_DEMO_JANUS_APP_H
 
 #include <cstdint>
-#include <map>
 #include <memory>
 #include <optional>
-#include <string>
-#include <variant>
 #include <vector>
 
 #include "a3d/Application.h"
@@ -28,11 +25,7 @@
 
 namespace a3d {
 
-class AmbientLight;
-class Light;
 class Node;
-class PointLight;
-class SpotLight;
 class Window;
 
 } // namespace a3d
@@ -130,29 +123,11 @@ private:
         a3d::math::mat4 transform;
     };
 
-    struct LightGroup {
-        using Light = std::variant<std::shared_ptr<a3d::SpotLight>, std::shared_ptr<a3d::PointLight>>;
-
-        struct Source {
-            Light light;
-            float initialIntensity;
-        };
-
-        float               scale {1.0f};
-        std::vector<Source> sources;
-    };
-
-    struct LightingControls {
-        std::shared_ptr<a3d::AmbientLight> ambient;
-        float                              initialAmbient {0.0f};
-        std::map<std::string, LightGroup>  groups;
-
-        int                                                    warmth {0};
-        std::map<std::shared_ptr<a3d::Light>, a3d::math::vec4> initialColors;
-    };
+    struct LightingControls;
 
     // [Private Member Functions]
 
+    void initLightingControls(a3d::Scene& scene);
     bool drawPanel(float scale);
     void hover(const a3d::VisualWorld& visualWorld, const a3d::math::vec2& screenPosition);
     void hover(const std::shared_ptr<a3d::Node>& node);
@@ -164,7 +139,10 @@ private:
     std::vector<const a3d::Node*> pickIgnoredNodes(PickPurpose purpose) const;
     void                          saveDynamicsTransforms();
     void                          restoreDynamics() const;
-    void                          reset();
+    void                          resetSimulation();
+    void                          resetAtmosphere();
+    void                          resetGround();
+    void                          resetLighting() const;
 
     // [Private Member Variables]
 
@@ -187,8 +165,8 @@ private:
     std::vector<PickIgnore>             _pickIgnores;
     std::vector<NodeTransform>          _dynamicsTransforms;
     unsigned                            _simulationGeneration;
-    bool                                _pendingReset;
-    std::optional<LightingControls>     _lightingControls;
+    bool                                _pendingSimulationReset;
+    std::shared_ptr<LightingControls>   _lightingControls;
 };
 
 } // namespace demo::janus

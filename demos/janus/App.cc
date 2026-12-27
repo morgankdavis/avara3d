@@ -81,7 +81,7 @@ App::App(int argc, char* argv[]):
     _pickIgnores {},
     _dynamicsTransforms {},
     _simulationGeneration {0},
-    _pendingReset {false} {}
+    _pendingSimulationReset {false} {}
 
 App::~App() = default;
 
@@ -164,9 +164,10 @@ std::unique_ptr<Scene> App::init() {
 
         scene->rootNode()->addChild(CreateGroundNode());
 
-        // setup ambient lighting
+        // set up lighting
 
         scene->rootNode()->addChild(Node::LightNode(Light::Ambient(Color {0.0025f})));
+        initLightingControls(*scene);
 
         // create a transient objects root
 
@@ -209,10 +210,10 @@ bool App::shouldContinue(const Scene& scene) {
 
 void App::runnerUpdate(Runner& runner, Scene& scene, const Runner::UpdateInfo& info) {
 
-    if (_pendingReset) {
-        _pendingReset = false;
+    if (_pendingSimulationReset) {
+        _pendingSimulationReset = false;
 
-        reset();
+        resetSimulation();
     }
 }
 
@@ -621,7 +622,7 @@ void App::restoreDynamics() const {
     }
 }
 
-void App::reset() {
+void App::resetSimulation() {
 
     select({});
 
@@ -646,6 +647,24 @@ void App::reset() {
     }
 
     ++_simulationGeneration;
+}
+
+void App::resetAtmosphere() {
+
+    _atmosphere = CreateAtmosphere();
+    auto& world = *scene().visualWorld();
+    if (world.atmosphere()) {
+        world.atmosphere(_atmosphere);
+    }
+}
+
+void App::resetGround() {
+
+    _ground = CreateGround();
+    auto& world = *scene().visualWorld();
+    if (world.ground()) {
+        world.ground(_ground);
+    }
 }
 
 namespace {

@@ -33,7 +33,7 @@ namespace {
 
     // [Private Constants]
 
-    constexpr float STATS_WIDTH {210.0f};
+    constexpr float STATS_WIDTH {200.0f};
     constexpr float STATS_INSET {12.0f};
     constexpr float STATS_TOP_MARGIN {4.0f};
     constexpr float STATS_HEADER_GAP {8.0f};

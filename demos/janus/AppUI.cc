@@ -9,9 +9,13 @@
 #include "App.h"
 
 #include <algorithm>
+#include <map>
 #include <memory>
 #include <ranges>
+#include <string>
 #include <string_view>
+#include <variant>
+#include <vector>
 
 #include "a3d/a3d.h"
 
@@ -22,17 +26,107 @@ using namespace a3d::math;
 
 namespace demo::janus {
 
+namespace {
+
+    // [Private Non-Member Functions]
+
+    auto DynamicLightNodes(const Scene& scene) {
+        return scene.rootNode()->children(true) | std::views::filter([](const auto& node) {
+            const auto* light = node->light().get();
+            return dynamic_cast<const SpotLight*>(light) || dynamic_cast<const PointLight*>(light)
+                   || dynamic_cast<const DirectionalLight*>(light);
+        });
+    }
+
+} // namespace
+
+// [App Private Types]
+
+struct App::LightingControls {
+    struct LightGroup {
+        using Light = std::variant<std::shared_ptr<SpotLight>, std::shared_ptr<PointLight>>;
+
+        struct Source {
+            Light light;
+            float initialIntensity;
+        };
+
+        float               scale {1.0f};
+        std::vector<Source> sources;
+
+        void applyScale() const {
+            for (const auto& [light, initialIntensity] : sources) {
+                std::visit(
+                    [&](const auto& source) {
+                        source->intensity(initialIntensity * scale);
+                    },
+                    light);
+            }
+        }
+    };
+
+    std::shared_ptr<AmbientLight>     ambient;
+    float                             initialAmbient {0.0f};
+    std::map<std::string, LightGroup> groups;
+
+    int                                    warmth {0};
+    std::map<std::shared_ptr<Light>, vec4> initialColors;
+
+    void applyWarmth() const {
+        // interpolate in linear RGB. half strength gives sRGB #FFF5E8 on white
+        static const Color WARM {"#FFEACD"};
+        const auto tint = math::lerp_linear_rgba(vec4 {1.0f}, WARM.rgba(), warmth / 100.0f);
+
+        for (const auto& [light, initialColor] : initialColors) {
+            light->color(Color {initialColor * tint});
+        }
+    }
+};
+
 // [App Private Member Functions]
+
+void App::initLightingControls(Scene& scene) {
+
+    _lightingControls = std::make_shared<LightingControls>();
+    auto& controls = *_lightingControls;
+
+    for (const auto& node : scene.rootNode()->childrenView()) {
+        if (auto ambient = std::dynamic_pointer_cast<AmbientLight>(node->light())) {
+            controls.ambient = ambient;
+            controls.initialAmbient = ambient->color().r();
+            break;
+        }
+    }
+
+    // capture each light's authored intensity separately. the Evora spots share one slider
+    constexpr std::string_view PREFIX {"light_"};
+    for (const auto& node : DynamicLightNodes(scene)) {
+        const auto& light = node->light();
+        controls.initialColors.try_emplace(light, light->color().rgba());
+
+        const auto& name = node->name();
+        if (!name || !name->starts_with(PREFIX)) {
+            continue;
+        }
+
+        const auto label = name->starts_with("light_evora_") ? "evora" : name->substr(PREFIX.size());
+        if (auto spot = std::dynamic_pointer_cast<SpotLight>(light)) {
+            controls.groups[label].sources.push_back({spot, spot->intensity()});
+        }
+        else if (auto point = std::dynamic_pointer_cast<PointLight>(light)) {
+            controls.groups[label].sources.push_back({point, point->intensity()});
+        }
+    }
+}
 
 bool App::drawPanel(float scale) {
 
-    const float PANEL_WIDTH {210.0f};
+    const float PANEL_WIDTH {200.0f};
 
     auto& runner = App::runner();
     auto& scene = App::scene();
     auto& visualWorld = *scene.visualWorld();
     auto& physicsWorld = *scene.physicsWorld();
-    auto& input = static_cast<DesktopInputContext&>(*scene.inputContext());
 
     ui::Panel panel("controls", {.width = PANEL_WIDTH,
                                  .padding = {.top = 12.0f, .bottom = 12.0f, .right = 12.0f},
@@ -130,7 +224,7 @@ bool App::drawPanel(float scale) {
     }
 
     if (panel.button("Reset")) {
-        _pendingReset = true;
+        _pendingSimulationReset = true;
     }
 
     panel.unindent();
@@ -250,14 +344,11 @@ bool App::drawPanel(float scale) {
     if (panel.section("tweaks",
               {.collapsible = true, .expanded = false},
               {.top = 6.0f, .bottom = 6.0f})) {
-        panel.indent();
+        // panel.indent();
 
         // -- atmosphere --
 
         panel.section("atmosphere", {}, {.top = 0.0f, .bottom = 4.0f});
-        // if (panel.section("atmosphere",
-        //           {.collapsible = true, .initiallyExpanded = false}/*,
-        //           {.top = 0.0f, .bottom = 6.0f}*/)) {
         panel.indent();
 
         bool atmosphereEnabled = visualWorld.atmosphere().has_value();
@@ -303,15 +394,15 @@ bool App::drawPanel(float scale) {
             }
         }
 
+        if (panel.button("Reset Atmosphere")) {
+            resetAtmosphere();
+        }
+
         panel.unindent();
-        // }
 
         // -- ground --
 
         panel.section("ground");
-        // if (panel.section("ground",
-        //           {.collapsible = true, .initiallyExpanded = false}/*,
-        //           {.top = 0.0f, .bottom = 6.0f}*/)) {
         panel.indent();
 
         bool groundEnabled = visualWorld.ground().has_value();
@@ -355,25 +446,20 @@ bool App::drawPanel(float scale) {
             }
         }
 
+        if (panel.button("Reset Ground")) {
+            resetGround();
+        }
+
         panel.unindent();
-        // }
 
         // -- lighting --
 
         panel.section("lighting");
-        // if (panel.section("lighting",
-        //       {.collapsible = true, .initiallyExpanded = false}/*,
-        //       {.top = 0.0f, .bottom = 6.0f}*/)) {
         panel.indent();
 
         const bool defaultLighting = visualWorld.defaultLightingEnabled();
 
-        auto dynamicLightNodes = scene.rootNode()->children(true) | std::views::filter([](const auto& node) {
-                                     return dynamic_cast<SpotLight*>(node->light().get()) != nullptr
-                                            || dynamic_cast<PointLight*>(node->light().get()) != nullptr
-                                            || dynamic_cast<DirectionalLight*>(node->light().get()) != nullptr;
-                                 });
-
+        auto dynamicLightNodes = DynamicLightNodes(scene);
         bool dynamicLightsEnabled = std::ranges::any_of(dynamicLightNodes, [](const auto& node) {
             return !node->hidden();
         });
@@ -384,49 +470,7 @@ bool App::drawPanel(float scale) {
             }
         }
 
-        // capture the authored values once. the Evora spots have different intensities.
-        if (!_lightingControls) {
-            auto& controls = _lightingControls.emplace(LightingControls {});
-
-            for (const auto& node : scene.rootNode()->childrenView()) {
-                if (auto ambient = std::dynamic_pointer_cast<AmbientLight>(node->light())) {
-                    controls.ambient = ambient;
-                    controls.initialAmbient = ambient->color().r();
-                    break;
-                }
-            }
-
-            constexpr std::string_view PREFIX {"light_"};
-            for (const auto& node : dynamicLightNodes) {
-                const auto& light = node->light();
-                controls.initialColors.try_emplace(light, light->color().rgba());
-
-                const auto& name = node->name();
-                if (!name || !name->starts_with(PREFIX)) {
-                    continue;
-                }
-
-                const auto label = name->starts_with("light_evora_") ? "evora" : name->substr(PREFIX.size());
-                if (auto spot = std::dynamic_pointer_cast<SpotLight>(light)) {
-                    controls.groups[label].sources.push_back({spot, spot->intensity()});
-                }
-                else if (auto point = std::dynamic_pointer_cast<PointLight>(light)) {
-                    controls.groups[label].sources.push_back({point, point->intensity()});
-                }
-            }
-        }
-
         auto& controls = *_lightingControls;
-
-        const auto applyScale = [](const LightGroup& group) {
-            for (const auto& [light, initialIntensity] : group.sources) {
-                std::visit(
-                    [&](const auto& source) {
-                        source->intensity(initialIntensity * group.scale);
-                    },
-                    light);
-            }
-        };
 
         if (!defaultLighting && controls.ambient) {
             float ambient = controls.ambient->color().r();
@@ -435,91 +479,45 @@ bool App::drawPanel(float scale) {
             }
         }
 
-        const auto applyWarmth = [&controls] {
-            // interpolate in linear RGB. Half strength gives sRGB #FFF5E8 on white.
-            static const Color WARM {"#FFEACD"};
-            const auto tint = math::lerp_linear_rgba(vec4 {1.0f}, WARM.rgba(), controls.warmth / 100.0f);
-
-            for (const auto& [light, initialColor] : controls.initialColors) {
-                light->color(Color {initialColor * tint});
-            }
-        };
-
         if (!defaultLighting && dynamicLightsEnabled) {
             if (panel.slider("warmth", controls.warmth, 0, 100, "%d%%")) {
-                applyWarmth();
+                controls.applyWarmth();
             }
 
             for (auto& [label, group] : controls.groups) {
                 if (panel.slider(label, group.scale, 0.0f, 3.0f, "%.2fx")) {
-                    applyScale(group);
+                    group.applyScale();
                 }
             }
         }
 
-        // panel.row(2);
         if (panel.button("Reset Lights")) {
-            controls.warmth = 0;
-            applyWarmth();
-
-            if (controls.ambient) {
-                controls.ambient->color(Color {controls.initialAmbient});
-            }
-            for (auto& [label, group] : controls.groups) {
-                group.scale = 1.0f;
-                applyScale(group);
-            }
+            resetLighting();
         }
 
         panel.unindent();
         // }
 
-        panel.unindent();
-    }
-
-    if (input.keyDown(DesktopInputContext::Key::D)) {
-
-        panel.spacer(6.0f);
-
-        if (panel.button("Print Lights")) {
-            log::app::i()("warmth {}%", _lightingControls->warmth);
-            if (_lightingControls->ambient) {
-                log::app::i()("Light::Ambient(Color {{{:.3f}f}})", _lightingControls->ambient->color().r());
-            }
-            for (const auto& [label, group] : _lightingControls->groups) {
-                for (const auto& source : group.sources) {
-                    std::visit(
-                        [&](const auto& light) {
-                            const auto& color = light->color();
-                            log::app::i()("{}  {:.2f}x  glTF intensity {}  color [{}, {}, {}]"
-                                          "  sRGB #{:02X}{:02X}{:02X}",
-                                          light->name().value_or(label), group.scale, light->intensity(),
-                                          color.r(), color.g(), color.b(), color.u8r(), color.u8g(),
-                                          color.u8b());
-                        },
-                        source.light);
-                }
-            }
-        }
-
-        panel.spacer(6.0f);
-
-        if (panel.button("Print Camera")) {
-
-            const auto& view = _cameraController.view();
-            const auto& target = std::get<vec3>(view.target);
-
-            log::app::d()("controller.view({{\n"
-                          "    .target = vec3 {{{}f, {}f, {}f}},\n"
-                          "    .yaw = radians({}f),\n"
-                          "    .pitch = radians({}f),\n"
-                          "    .distance = {}f\n"
-                          "}});",
-                          target.x, target.y, target.z, degrees(view.yaw), degrees(view.pitch), view.distance);
-        }
+        // panel.unindent();
     }
 
     return panel.hovered();
+}
+
+void App::resetLighting() const {
+
+    auto& controls = *_lightingControls;
+    controls.warmth = 0;
+    controls.applyWarmth();
+
+    if (controls.ambient) {
+        controls.ambient->color(Color {controls.initialAmbient});
+    }
+
+    for (auto& [label, group] : controls.groups) {
+        group.scale = 1.0f;
+        group.applyScale();
+    }
 }
 
 } // namespace demo::janus
