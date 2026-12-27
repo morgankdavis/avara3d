@@ -51,7 +51,6 @@ public:
         std::vector<float> prepTime;
         std::vector<float> submitTime;
         std::vector<float> gpuDrawTime; // empty if GPU timing is unavailable
-        std::vector<float> panelTime;
         std::vector<float> presentTime;
         std::vector<float> gpuMemoryMiB;
     };

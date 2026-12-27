@@ -47,6 +47,8 @@ namespace {
 
     constexpr float STATS_WIDTH {200.0f};
     constexpr float STATS_INSET {12.0f};
+    constexpr float STATS_TOP_MARGIN {4.0f};
+    constexpr float STATS_HEADER_GAP {8.0f};
     constexpr float STATS_TITLE_FONT_SIZE {21.0f};
     constexpr float STATS_BODY_FONT_SIZE {15.0f};
     const string    STATS_TITLE_FONT {"Neuropol Nova Xp.ttf"};
@@ -69,7 +71,7 @@ namespace {
 
     string FormatTriangles(uint64_t count) {
         if (count >= 1000000) {
-            return std::format("{:.1f}M", count / 1000000.0);
+            return std::format("{:.1f}m", count / 1000000.0);
         }
         if (count >= 1000) {
             return std::format("{:.1f}k", count / 1000.0);
@@ -99,15 +101,15 @@ namespace {
         constexpr double GB = MB * 1024.0;
 
         if (bytes >= GB) {
-            return std::format("{:.1f}GB", bytes / GB);
+            return std::format("{:.1f}gb", bytes / GB);
         }
         if (bytes >= MB) {
-            return std::format("{:.1f}MB", bytes / MB);
+            return std::format("{:.1f}mb", bytes / MB);
         }
         if (bytes >= KB) {
-            return std::format("{:.1f}KB", bytes / KB);
+            return std::format("{:.1f}kb", bytes / KB);
         }
-        return std::format("{}B", bytes);
+        return std::format("{}b", bytes);
     }
 
     void DrawBrand(ImFont& titleFont, ImFont& bodyFont, bool active) {
@@ -151,7 +153,7 @@ namespace {
                              .maximum = math::max(17.0f, ms * 1.2f)});
     }
 
-    void DrawSimulation(Panel& panel, const SimulationStats& sim, const PlotSamples& plots) {
+    void DrawSimulation(Panel& panel, const SimulationStats& sim, const PlotSamples& plots, string_view simTime) {
 
         panel.indent();
         panel.plot(plots.steps, {.label = "steps",
@@ -166,7 +168,7 @@ namespace {
         panel.value("discarded", discarded >= 1.0 ? std::format("{:.2f}s", discarded)
                                                   : std::format("{:.2f}ms", discarded * 1000.0));
         panel.value("step #", FormatCount(sim.stepCount));
-        panel.value("sim time", FormatSimulationTime(sim.time));
+        panel.value("sim time", simTime);
         panel.value("time step", sim.timeStep > 0.0 ? std::format("1/{:.5g}s", 1.0 / sim.timeStep) : "off");
         panel.value("time scale", sim.timeScale == std::floor(sim.timeScale)
                                       ? std::format("{:.1f}x", sim.timeScale)
@@ -202,8 +204,8 @@ namespace {
                                            .minimum = 0.0f,
                                            .maximum = 17.0f});
         }
-        DrawTiming(panel, "panel", plots.panelTime, avg.panelTime);
         DrawTiming(panel, "present", plots.presentTime, avg.presentTime);
+        panel.value("panel", FormatTime(avg.panelTime));
 
         panel.value("draw calls", FormatCount(stats.drawCalls()));
         panel.indent();
@@ -319,7 +321,10 @@ namespace {
         panel.unindent();
     }
 
-    void DrawSystem(Panel& panel, const SystemStats& stats, const SystemStats::Graphics& graphics) {
+    void DrawSystem(Panel& panel, const SystemStats& stats) {
+
+        static const SystemStats::Graphics unavailable {};
+        const auto& graphics = stats.graphics ? *stats.graphics : unavailable;
 
         panel.indent();
         const auto field = [&](string_view label, string_view value) {
@@ -328,13 +333,13 @@ namespace {
         field("platform", SystemStats::platform);
         field("architecture", SystemStats::architecture);
         field("renderer", graphics.renderer);
-        field("version", graphics.version);
-        field("vendor", graphics.vendor);
+        field("version", util::string::Lowercase(graphics.version));
+        field("vendor", util::string::Lowercase(graphics.vendor));
         string_view gpu = graphics.gpu;
         if (gpu.ends_with(')')) {
             gpu = gpu.substr(0, gpu.rfind(" ("));
         }
-        field("gpu", gpu);
+        field("gpu", util::string::Lowercase(gpu));
 
         panel.spacer(6.0f);
         const auto size = [](math::uvec2 dimensions) {
@@ -371,7 +376,6 @@ void StatsPanel::PlotSamples::collect(const FrameStatsHistory& history,
     prepTime.resize(renderCount);
     submitTime.resize(renderCount);
     gpuDrawTime.resize(gpuTimingAvailable ? renderCount : 0);
-    panelTime.resize(renderCount);
     presentTime.resize(renderCount);
     gpuMemoryMiB.resize(sections.gpuResources ? count : 0);
 
@@ -400,7 +404,6 @@ void StatsPanel::PlotSamples::collect(const FrameStatsHistory& history,
             renderTime[i] = rendered ? ms(rendering.renderTime) : F32_QUIET_NAN;
             prepTime[i] = rendered ? ms(rendering.prepTime) : F32_QUIET_NAN;
             submitTime[i] = rendered ? ms(rendering.submitTime) : F32_QUIET_NAN;
-            panelTime[i] = rendered ? ms(rendering.panelTime) : F32_QUIET_NAN;
             presentTime[i] = rendered ? ms(rendering.presentTime) : F32_QUIET_NAN;
 
             if (gpuTimingAvailable) {
@@ -455,11 +458,12 @@ void StatsPanel::draw(const FrameStats&        stats,
     // only the logo and build information stay fixed
     {
         ui::Panel header("a3d.stats.header", {.width = width,
-                                             .padding = {.top = 4.0f, .left = STATS_INSET},
+                                             .padding = {.top = STATS_TOP_MARGIN, .left = STATS_INSET},
                                              .anchor = Panel::Anchor::TopLeft,
                                              .interactive = false});
         DrawBrand(*_titleImFont, *_bodyImFont, showStats);
-        bodyTop = ImGui::GetCursorScreenPos().y;
+        // measure from the last header line so the gap stays fixed while scrolling
+        bodyTop = ImGui::GetItemRectMax().y + STATS_HEADER_GAP;
     }
 
     if (!showStats) {
@@ -503,7 +507,7 @@ void StatsPanel::draw(const FrameStats&        stats,
     const double fps = _averages.fps();
     const auto   rate = fps > 0.0 && fps < 1.0 ? std::format("{:.2f}", fps)
                                               : FormatCount(static_cast<uint64_t>(std::llround(fps)));
-    panel.value("", rate + "fps", {.top = 6.0f});
+    panel.value("", rate + "fps");
 
     panel.indent(INDENT_FRAME_PLOT ? Panel::SECTION_INDENT : 0.0f);
     DrawTiming(panel, "frame", _plots.frameTime, _averages.frameTime, 34.0f);
@@ -521,9 +525,9 @@ void StatsPanel::draw(const FrameStats&        stats,
         return true;
     };
 
-    const auto steps = stats.simulation.stepsThisUpdate;
-    if (plotSection("simulation", std::format("{} step{}", steps, steps == 1 ? "" : "s"), _sections.simulation)) {
-        DrawSimulation(panel, stats.simulation, _plots);
+    const auto simTime = FormatSimulationTime(stats.simulation.time);
+    if (plotSection("simulation", simTime, _sections.simulation)) {
+        DrawSimulation(panel, stats.simulation, _plots, simTime);
     }
     if (plotSection("rendering", FormatTime(_averages.renderTime), _sections.rendering)) {
         DrawRendering(panel, stats.rendering, _averages, _plots, gpuTimingAvailable);
@@ -545,10 +549,8 @@ void StatsPanel::draw(const FrameStats&        stats,
         DrawScene(panel, stats.scene, nodes);
     }
 
-    static const SystemStats::Graphics unavailable {};
-    const auto& graphics = stats.system.graphics ? *stats.system.graphics : unavailable;
-    if (panel.section("system", graphics.renderer, _sections.system)) {
-        DrawSystem(panel, stats.system, graphics);
+    if (panel.section("system", SystemStats::platform, _sections.system)) {
+        DrawSystem(panel, stats.system);
     }
 }
 
