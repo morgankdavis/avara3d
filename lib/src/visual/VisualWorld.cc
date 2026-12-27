@@ -99,6 +99,9 @@ VisualWorld::VisualWorld(RenderContext& context):
     _ground {},
     _surface {},
     _defaultLightingEnabled {false},
+    _debugOptions {DebugOptions::None},
+    _statsPanelVisible {false},
+    _statsPanelConfig {},
     _pointOfView {},
     _renderContext {&context},
     _scene {},
@@ -527,6 +530,55 @@ void VisualWorld::defaultLightingEnabled(bool enabled) {
     _defaultLightingEnabled = enabled;
 }
 
+VisualWorld::DebugOptions VisualWorld::debugOptions() const {
+    return _debugOptions;
+}
+
+void VisualWorld::debugOptions(DebugOptions options) {
+    _debugOptions = options;
+}
+
+bool VisualWorld::statsPanelVisible() const {
+    return _statsPanelVisible;
+}
+
+void VisualWorld::statsPanelVisible(bool visible) {
+    _statsPanelVisible = visible;
+}
+
+const StatsPanel::Config& VisualWorld::statsPanelConfig() const {
+    return _statsPanelConfig;
+}
+
+void VisualWorld::statsPanelConfig(const StatsPanel::Config& config) {
+
+    if (!math::is_finite(config.scale) || config.scale <= 0.0f) {
+        throw invalid_argument("StatsPanel scale must be finite and greater than zero.");
+    }
+
+    const auto&                previous = _statsPanelConfig.sections;
+    auto                       expanded = _statsPanelExpanded;
+    array<bool, SECTION_COUNT> seen {};
+
+    for (const auto& section : config.sections) {
+        const auto index = static_cast<size_t>(section.kind);
+        if (index >= SECTION_COUNT || seen[index]) {
+            throw invalid_argument("StatsPanel sections must have valid, unique kinds.");
+        }
+        seen[index] = true;
+
+        const auto old = find_if(previous.begin(), previous.end(), [&](const auto& item) {
+            return item.kind == section.kind;
+        });
+        if (old == previous.end() || old->expanded != section.expanded) {
+            expanded[index] = section.expanded;
+        }
+    }
+
+    _statsPanelConfig = StatsPanel::Config(config);
+    _statsPanelExpanded = expanded;
+}
+
 VisualWorld::DidBeginFrameCallback VisualWorld::didBeginFrameCallback() const {
     return _didBeginFrameCallback;
 }
@@ -561,7 +613,6 @@ void VisualWorld::detachedFromScene(Scene& scene) {
 bool VisualWorld::draw(const Scene&             scene,
                        const PhysicsWorld*      physicsWorld,
                        const RenderInfo&        info,
-                       Scene::DebugOptions      debugOptions,
                        FrameStats&              stats,
                        Profiler&                profiler,
                        FrameStatsHistory&       statsHistory) {
@@ -582,12 +633,14 @@ bool VisualWorld::draw(const Scene&             scene,
             firstDraw();
         });
 
+        // Use one set of flags for mesh and physics visualization throughout this frame.
+        auto debugOptions = _debugOptions;
         if (!renderer->capabilities().wireframeRendering) {
-            debugOptions &= ~Scene::DebugOptions::ShowMeshWireframes;
+            debugOptions &= ~DebugOptions::ShowMeshWireframes;
         }
 
         _renderContext->beginFrame(scene);
-        renderer->beginFrame(scene, *_renderContext, debugOptions, stats, profiler, statsHistory);
+        renderer->beginFrame(scene, *_renderContext, stats, profiler, statsHistory);
 
         if (auto didBeginFrame = didBeginFrameCallback()) {
             prof::profile(profiler, Profiler::Tag::FrameDidBegin, [&] {
@@ -649,7 +702,7 @@ bool VisualWorld::draw(const Scene&             scene,
             });
         }
 
-        renderer->endFrame(scene, *_renderContext, debugOptions, stats, profiler, statsHistory);
+        renderer->endFrame(scene, *_renderContext, stats, profiler);
         _renderContext->endFrame(scene);
     });
 
@@ -662,6 +715,10 @@ bool VisualWorld::draw(const Scene&             scene,
 
 const Material::Property& VisualWorld::backgroundContents() const {
     return _backgroundContents;
+}
+
+bool& VisualWorld::statsPanelSectionExpanded(StatsPanel::Section::Kind kind) {
+    return _statsPanelExpanded.at(static_cast<size_t>(kind));
 }
 
 // [Private Member Functions]

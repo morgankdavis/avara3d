@@ -75,7 +75,7 @@ namespace {
 
     // [Private Non-Member Prototypes]
 
-    btIDebugDraw::DebugDrawModes BTDebugDrawModesForA3DDebugOptions(const Scene::DebugOptions& options);
+    btIDebugDraw::DebugDrawModes BTDebugDrawModesForA3DDebugOptions(VisualWorld::DebugOptions options);
     string                       BTDebugDrawModesString(btIDebugDraw::DebugDrawModes modes);
     int                          PickNumBTThreads(btITaskScheduler* scheduler);
 
@@ -739,7 +739,7 @@ PhysicsWorld::Inventory BulletWorldProxy::inventory() const {
     };
 }
 
-void BulletWorldProxy::appendDebugLines(vector<Line>& out, Scene::DebugOptions debugOptions) {
+void BulletWorldProxy::appendDebugLines(vector<Line>& out, VisualWorld::DebugOptions debugOptions) {
 
     static constexpr float DEBUG_LINE_UPDATE_RATE = 30.0f;
 
@@ -750,7 +750,7 @@ void BulletWorldProxy::appendDebugLines(vector<Line>& out, Scene::DebugOptions d
     const auto debugMode = BTDebugDrawModesForA3DDebugOptions(debugOptions);
     // see note in BTDebugDrawModesForA3DDebugOptions()
     const bool showPhysicsFrames =
-        util::bitmask::contains(debugOptions, Scene::DebugOptions::ShowPhysicsFrames);
+        util::bitmask::contains(debugOptions, VisualWorld::DebugOptions::ShowPhysicsFrames);
     const auto now = chrono::steady_clock::now();
 
     const auto modeValue = static_cast<int>(debugMode) | (showPhysicsFrames ? btIDebugDraw::DBG_DrawFrames : 0);
@@ -1022,9 +1022,9 @@ namespace {
 
     // [Private Non-Member Functions]
 
-    btIDebugDraw::DebugDrawModes BTDebugDrawModesForA3DDebugOptions(const Scene::DebugOptions& options) {
+    btIDebugDraw::DebugDrawModes BTDebugDrawModesForA3DDebugOptions(VisualWorld::DebugOptions options) {
 
-        using DebugOptions = Scene::DebugOptions;
+        using DebugOptions = VisualWorld::DebugOptions;
 
         btIDebugDraw::DebugDrawModes btModes = btIDebugDraw::DBG_NoDebug;
 

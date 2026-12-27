@@ -11,7 +11,6 @@
 #include <variant>
 
 #include "a3d/a3d.h"
-#include "a3d/util/Bitmask.h"
 
 using namespace a3d;
 using namespace a3d::math;
@@ -43,6 +42,7 @@ unique_ptr<Scene> App::init() {
     _window->cursorCaptured(false);
 
     auto world = make_unique<VisualWorld>(*_window);
+    world->statsPanelVisible(true);
     world->background(Color::Black());
 
     // darken the troughs with height-dependent haze. the entire wave shares
@@ -52,7 +52,6 @@ unique_ptr<Scene> App::init() {
                                   .haze = Atmosphere::Haze {.color = Color {"#0D234B"}, .density = 0.25f}});
 
     auto scene = make_unique<Scene>(std::move(world), nullptr, Window::InputContext());
-    scene->debugOptions(Scene::DebugOptions::ShowStatsPanel);
     const auto& root = scene->rootNode();
 
     auto camera = Node::CameraNode(make_shared<OrthographicCamera>(0.1f, 400.0f, 65.0f));
@@ -82,7 +81,7 @@ void App::inputDidUpdate(Runner&, Scene&, InputContext& inputContext, const Inpu
     }
 }
 
-void App::frameDidBegin(Runner& runner, Scene& scene, VisualWorld&, const VisualWorld::RenderInfo& info) {
+void App::frameDidBegin(Runner& runner, Scene&, VisualWorld& world, const VisualWorld::RenderInfo& info) {
     _wave->update(info.simulationTime);
 
     // only load the riders for the stage reached by the last completed step.
@@ -163,12 +162,9 @@ void App::frameDidBegin(Runner& runner, Scene& scene, VisualWorld&, const Visual
     //     }
     // }
 
-    constexpr auto stats = Scene::DebugOptions::ShowStatsPanel;
-    const auto     options = scene.debugOptions();
-    bool           enabled = util::bitmask::contains(options, stats);
-    if (panel.toggle("stats", enabled, {.top = 6.0f})) {
-        scene.debugOptions(enabled ? util::bitmask::add(options, stats)
-                                   : util::bitmask::remove(options, stats));
+    bool stats = world.statsPanelVisible();
+    if (panel.toggle("stats", stats, {.top = 6.0f})) {
+        world.statsPanelVisible(stats);
     }
 }
 

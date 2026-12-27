@@ -13,7 +13,7 @@
 #include <vector>
 
 #include "a3d/Math.h"
-#include "a3d/scene/Scene.h"
+#include "a3d/visual/VisualWorld.h"
 
 namespace a3d {
 
@@ -22,6 +22,7 @@ struct SceneStats;
 
 class Mesh;
 class PhysicsWorld;
+class Scene;
 
 class SceneGatherer {
 
@@ -32,7 +33,7 @@ public:
     static SceneGlob Gather(const Scene&                         scene,
                             const math::mat4&                    view,
                             const PhysicsWorld*                  physicsWorld,
-                            const Scene::DebugOptions&           debugOptions,
+                            VisualWorld::DebugOptions            debugOptions,
                             SceneStats&                          stats,
                             std::vector<std::shared_ptr<Mesh>>&& meshes = {});
 };

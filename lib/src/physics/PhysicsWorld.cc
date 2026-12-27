@@ -220,9 +220,9 @@ PhysicsWorld::Inventory PhysicsWorld::inventory() const {
     return {};
 }
 
-void PhysicsWorld::appendDebugLines(vector<Line>& out) const {
+void PhysicsWorld::appendDebugLines(vector<Line>& out, VisualWorld::DebugOptions debugOptions) const {
     if (_proxy) {
-        _proxy->appendDebugLines(out, _scene->debugOptions()); // HEH
+        _proxy->appendDebugLines(out, debugOptions);
     }
 }
 

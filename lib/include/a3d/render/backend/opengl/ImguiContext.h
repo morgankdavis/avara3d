@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "a3d/Font.h"
+#include "a3d/ui/StatsPanelData.h"
 
 struct ImFont;
 struct ImGuiContext;
@@ -43,7 +44,7 @@ public:
     ImFont* addFont(Font font);
     ImFont* defaultFont() const;
 
-    void    beginFrame(const RenderContext& context);
+    void    beginFrame(const RenderContext& context, const FrameStatsHistory& history, bool gpuTimingAvailable);
     void    endFrame();
 
     bool    isStarted() const;
@@ -57,12 +58,13 @@ private:
 
     // [Private Member Variables]
 
-    ImGuiContext*     _context;
-    std::vector<Font> _fontSources;
-    ImFont*           _defaultFont;
-    bool              _fontAtlasDirty;
-    bool              _frameActive;
-    bool              _started;
+    ImGuiContext*      _context;
+    std::vector<Font>  _fontSources;
+    ImFont*            _defaultFont;
+    bool               _fontAtlasDirty;
+    bool               _frameActive;
+    bool               _started;
+    ui::StatsPanelData _stats;
 };
 
 } // namespace a3d

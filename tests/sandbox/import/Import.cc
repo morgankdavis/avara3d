@@ -51,6 +51,7 @@ unique_ptr<Scene> Import::init() {
         _window->cursorCaptured(CAPTURE_CURSOR);
 
         auto visualWorld = make_unique<VisualWorld>(*_window);
+        visualWorld->statsPanelVisible(true);
         visualWorld->background(Color(u8vec3 {109, 136, 164}));
         //visualWorld->defaultLightingEnabled(true);
 
@@ -79,8 +80,6 @@ unique_ptr<Scene> Import::init() {
 
         scene->rootNode()->addChild(importLightsCamerasRoot);
         scene->rootNode()->addChild(importMeshRoot);
-
-        scene->debugOptions(Scene::DebugOptions::ShowStatsPanel);
 
         _window->center();
         _window->open();

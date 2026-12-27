@@ -19,7 +19,7 @@
 #include "a3d/physics/PhysicsWorld.h"
 #include "a3d/physics/backend/bullet/BulletDebugDrawer.h"
 #include "a3d/physics/proxy/PhysicsWorldProxy.h"
-#include "a3d/scene/Scene.h"
+#include "a3d/visual/VisualWorld.h"
 
 class btCollisionDispatcher;
 class btCollisionObject;
@@ -71,7 +71,7 @@ public:
 
     PhysicsWorld::Inventory       inventory() const override;
 
-    void appendDebugLines(std::vector<Line>& out, Scene::DebugOptions debugOptions) override;
+    void appendDebugLines(std::vector<Line>& out, VisualWorld::DebugOptions debugOptions) override;
 
     // [Internal Member Functions]
 

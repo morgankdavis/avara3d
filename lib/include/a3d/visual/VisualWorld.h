@@ -9,6 +9,8 @@
 #ifndef AVARA3D_VISUAL_VISUALWORLD_H
 #define AVARA3D_VISUAL_VISUALWORLD_H
 
+#include <array>
+#include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -19,11 +21,12 @@
 #include "a3d/Color.h"
 #include "a3d/Image.h"
 #include "a3d/Math.h"
-#include "a3d/scene/Scene.h"
 #include "a3d/scene/HitTestResult.h"
+#include "a3d/util/Bitmask.h"
 #include "a3d/visual/Atmosphere.h"
 #include "a3d/visual/Fog.h"
 #include "a3d/visual/Ground.h"
+#include "a3d/visual/StatsPanel.h"
 #include "a3d/visual/Surface.h"
 #include "a3d/visual/material/Material.h"
 
@@ -69,6 +72,28 @@ public:
     /** @brief Rendering capabilities available through this VisualWorld. */
     struct Capabilities {
         bool wireframeRendering {false}; ///< Whether wireframe rendering is supported.
+    };
+
+    /** @brief Scene-wide debug visualization options. */
+    enum class DebugOptions : std::uint32_t {
+        None = 0, ///< No scene debug visualization options enabled.
+
+        ShowMeshBounds     = 1 << 1, ///< Draws bounding boxes for meshes.
+        ShowMeshFrames     = 1 << 2, ///< Draws each mesh's local coordinate frame.
+        ShowMeshWireframes = 1 << 3, ///< Renders meshes as wireframes.
+
+        ShowCameras      = 1 << 4, ///< Displays camera debug geometry. Not currently implemented.
+        ShowLights       = 1 << 5, ///< Displays light debug geometry. Not currently implemented.
+        ShowLightExtents = 1 << 6, ///< Displays light extents. Not currently implemented.
+
+        ShowPhysicsBounds        = 1 << 7,  ///< Draws axis-aligned bounds for physics collision objects.
+        ShowPhysicsFrames        = 1 << 8,  ///< Draws coordinate frames for physics bodies.
+        ShowPhysicsWireframes    = 1 << 9,  ///< Draws physics collision geometry as wireframes.
+        ShowPhysicsContactPoints = 1 << 10, ///< Draws physics contact points.
+        ShowPhysicsNormals       = 1 << 11, ///< Draws contact normals.
+
+        ShowPhysicsConstraints      = 1 << 12, ///< Physics constraints. Not currently implemented.
+        ShowPhysicsConstraintLimits = 1 << 13, ///< Physics constraint limits. Not currently implemented.
     };
 
     /** @brief Timing and progression information associated with a rendered frame. */
@@ -249,6 +274,32 @@ public:
      */
     void                               defaultLightingEnabled(bool enabled);
 
+    /** @brief Returns the requested debug visualizations. Defaults to DebugOptions::None. */
+    DebugOptions                       debugOptions() const;
+
+    /** @brief Selects debug visualizations. Unsupported mesh wireframes are ignored when drawing. */
+    void                               debugOptions(DebugOptions options);
+
+    /** @brief Returns whether the built-in statistics panel is visible. Defaults to false. */
+    bool                               statsPanelVisible() const;
+
+    /** @brief Shows or hides the statistics panel while preserving its section expansion state. */
+    void                               statsPanelVisible(bool visible);
+
+    /** @brief Returns the configured panel settings, including the initial expansion choices. */
+    const StatsPanel::Config&          statsPanelConfig() const;
+
+    /**
+     * @brief Applies a copy of the statistics panel configuration without changing its visibility.
+     *
+     * Reordering sections and changing the scale preserve the user's expansion choices.
+     * Adding a section or changing its initiallyExpanded value applies that initial state.
+     *
+     * @throws std::invalid_argument if the scale is non-finite or non-positive, or a
+     *         section kind is invalid or repeated.
+     */
+    void                               statsPanelConfig(const StatsPanel::Config& config);
+
     /** @brief Returns the callback invoked immediately before Scene rendering begins. */
     DidBeginFrameCallback              didBeginFrameCallback() const;
 
@@ -269,14 +320,19 @@ public:
     bool                               draw(const Scene&             scene,
                                             const PhysicsWorld*      physicsWorld,
                                             const RenderInfo&        info,
-                                            Scene::DebugOptions      debugOptions,
                                             FrameStats&              stats,
                                             Profiler&                profiler,
                                             FrameStatsHistory&       statsHistory);
 
     const Material::Property&          backgroundContents() const;
 
+    bool&                              statsPanelSectionExpanded(StatsPanel::Section::Kind kind);
+
 private:
+    // [Private Constants]
+
+    static constexpr std::size_t SECTION_COUNT = static_cast<std::size_t>(StatsPanel::Section::Kind::Debug) + 1;
+
     // [Private Member Functions]
 
     void                               firstDraw();
@@ -291,6 +347,10 @@ private:
     std::optional<Ground>              _ground;
     std::optional<a3d::Surface>        _surface;
     bool                               _defaultLightingEnabled;
+    DebugOptions                       _debugOptions;
+    bool                               _statsPanelVisible;
+    StatsPanel::Config                 _statsPanelConfig;
+    std::array<bool, SECTION_COUNT>    _statsPanelExpanded {};
     std::weak_ptr<Node>                _pointOfView;
     RenderContext*                     _renderContext;
     Scene*                             _scene;
@@ -299,6 +359,12 @@ private:
     std::vector<std::shared_ptr<Mesh>> _meshOwners;
 };
 
+namespace util::bitmask {
+
+    template<>
+    struct enable_ops<VisualWorld::DebugOptions> : std::true_type {};
+
+} // namespace util::bitmask
 } // namespace a3d
 
 #endif // AVARA3D_VISUAL_VISUALWORLD_H

@@ -48,7 +48,6 @@ Scene::Scene():
     _visualWorld {},
     _physicsWorld {},
     _inputContext {},
-    _debugOptions {DebugOptions::None},
     _willStepCallback {},
     _didStepCallback {} {
 
@@ -231,24 +230,6 @@ vec3 Scene::extent(bool vertfit) const {
     }
 
     return aabb.max - aabb.min;
-}
-
-Scene::DebugOptions Scene::debugOptions() const {
-    return _debugOptions;
-}
-
-void Scene::debugOptions(DebugOptions options) {
-
-#ifdef A3D_GL_ES
-    if (DEBUG_OPTIONS_CONTAINS(options, DEBUG_OPTIONS::SHOW_WIREFRAMES)) {
-        throw Exception("DEBUG_OPTIONS::SHOW_WIREFRAMES not supported on this platform.");
-    }
-    if (DEBUG_OPTIONS_CONTAINS(options, DEBUG_OPTIONS::SHOW_BOUNDING_BOXES)) {
-        throw Exception("DEBUG_OPTIONS::SHOW_BOUNDING_BOXES not supported on this platform.");
-    }
-#endif
-
-    _debugOptions = options;
 }
 
 Scene::WillStepCallback Scene::willStepCallback() const {

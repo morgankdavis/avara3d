@@ -61,6 +61,7 @@ unique_ptr<Scene> MatLights::init() {
         _window->cursorCaptured(CAPTURE_CURSOR);
 
         auto visualWorld = make_unique<VisualWorld>(*_window);
+        visualWorld->statsPanelVisible(true);
         visualWorld->fog(Fog {
             .color = Color::LightGray(),
             .startDistance = 500.0f,
@@ -78,7 +79,6 @@ unique_ptr<Scene> MatLights::init() {
 
         scene->visualWorld(std::move(visualWorld));
         scene->inputContext(std::move(Window::InputContext()));
-        scene->debugOptions(Scene::DebugOptions::ShowStatsPanel);
 
         auto ambientLight = make_shared<AmbientLight>(Color(0.05f));
         ambientLight->name("ambient");
@@ -218,33 +218,19 @@ void MatLights::inputDidUpdate(Runner&                         runner,
         SetAllMaxAnisotropy(16, scene);
     }
 
-    using DebugOptions = Scene::DebugOptions;
+    using DebugOptions = VisualWorld::DebugOptions;
+    auto& world = *scene.visualWorld();
 
     if (input->keyPressed(Key::F)) {
-        if (util::bitmask::contains(scene.debugOptions(), DebugOptions::ShowMeshWireframes)) {
-            scene.debugOptions(util::bitmask::remove(scene.debugOptions(), DebugOptions::ShowMeshWireframes));
-        }
-        else {
-            scene.debugOptions(util::bitmask::add(scene.debugOptions(), DebugOptions::ShowMeshWireframes));
-        }
+        world.debugOptions(world.debugOptions() ^ DebugOptions::ShowMeshWireframes);
     }
 
     if (input->keyPressed(Key::B)) {
-        if (util::bitmask::contains(scene.debugOptions(), DebugOptions::ShowMeshBounds)) {
-            scene.debugOptions(util::bitmask::remove(scene.debugOptions(), DebugOptions::ShowMeshBounds));
-        }
-        else {
-            scene.debugOptions(util::bitmask::add(scene.debugOptions(), DebugOptions::ShowMeshBounds));
-        }
+        world.debugOptions(world.debugOptions() ^ DebugOptions::ShowMeshBounds);
     }
 
     if (input->keyPressed(Key::I)) {
-        if (util::bitmask::contains(scene.debugOptions(), DebugOptions::ShowStatsPanel)) {
-            scene.debugOptions(util::bitmask::remove(scene.debugOptions(), DebugOptions::ShowStatsPanel));
-        }
-        else {
-            scene.debugOptions(util::bitmask::add(scene.debugOptions(), DebugOptions::ShowStatsPanel));
-        }
+        world.statsPanelVisible(!world.statsPanelVisible());
     }
 
     if (input->keyPressed(Key::V)) {

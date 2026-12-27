@@ -22,7 +22,7 @@
 #include "a3d/render/backend/opengl/OGLLines.h"
 #include "a3d/render/backend/opengl/OGLMemoryTracker.h"
 #include "a3d/render/backend/opengl/OGLResourceCache.h"
-#include "a3d/render/backend/opengl/StatsPanel.h"
+#include "a3d/render/backend/opengl/OGLStatsPanel.h"
 
 namespace a3d {
 
@@ -55,18 +55,15 @@ public:
 
     const Renderer::Capabilities& capabilities() const override;
 
-    void                          beginFrame(const Scene&               scene,
-                                             const RenderContext&       context,
-                                             const Scene::DebugOptions& debugOptions,
-                                             FrameStats&                stats,
-                                             Profiler&                  profiler,
-                                             FrameStatsHistory&         statsHistory) override;
-    void                          endFrame(const Scene&               scene,
-                                           const RenderContext&       context,
-                                           const Scene::DebugOptions& debugOptions,
-                                           FrameStats&                stats,
-                                           Profiler&                  profiler,
-                                           const FrameStatsHistory&   statsHistory) override;
+    void                          beginFrame(const Scene&         scene,
+                                             const RenderContext& context,
+                                             FrameStats&          stats,
+                                             Profiler&            profiler,
+                                             FrameStatsHistory&   statsHistory) override;
+    void                          endFrame(const Scene&         scene,
+                                           const RenderContext& context,
+                                           FrameStats&          stats,
+                                           Profiler&            profiler) override;
 
     void                          clear(const ClearCommand& cmd, const RenderContext& context) override;
 
@@ -116,7 +113,7 @@ private:
     OGLEnvironmentBuffer         _environmentBuffer;
     std::unique_ptr<OGLResolver> _resolver;
     ImguiContext                 _imguiContext;
-    StatsPanel                   _statsPanel;
+    OGLStatsPanel                _statsPanel;
     OGLDrawTimer                 _drawTimer;
 };
 

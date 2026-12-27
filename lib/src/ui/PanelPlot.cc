@@ -108,7 +108,14 @@ void Panel::plot(span<const float> samples, PlotConfig config, Padding padding) 
     const ImVec2 last {limit.x - inset.x, limit.y - inset.y};
     if (!samples.empty() && first.x < last.x && first.y < last.y) {
         drawList->PushClipRect(origin, limit, true);
+        // Dense stats traces can share any panel. Limit their vertex count on older 16-bit backends.
+        const auto flags = drawList->Flags;
+        if (sizeof(ImDrawIdx) == 2 && !(flags & ImDrawListFlags_AllowVtxOffset)
+            && !(flags & ImDrawListFlags_AntiAliasedLinesUseTex)) {
+            drawList->Flags &= ~ImDrawListFlags_AntiAliasedLines;
+        }
         DrawPlotSamples(samples, config, first, last, scaled(1.0f), _shadowOffset);
+        drawList->Flags = flags;
         drawList->PopClipRect();
     }
 

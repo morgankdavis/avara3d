@@ -90,6 +90,7 @@ unique_ptr<Scene> RigidBody::init() {
         _window->cursorCaptured(CAPTURE_CURSOR);
 
         auto visualWorld = make_unique<VisualWorld>(*_window);
+        visualWorld->statsPanelVisible(true);
         visualWorld->fog(Fog {.color = Color::DarkGray(),
                               .startDistance = 50.0f,
                               .endDistance = 400.0f,
@@ -131,7 +132,6 @@ unique_ptr<Scene> RigidBody::init() {
 
         auto scene =
             make_unique<Scene>(std::move(visualWorld), std::move(physicsWorld), Window::InputContext());
-        scene->debugOptions(Scene::DebugOptions::ShowStatsPanel);
 
         // ambient light
 
@@ -318,7 +318,7 @@ void RigidBody::inputDidUpdate(Runner&                         runner,
 
     using Key = DesktopInputContext::Key;
     using MouseButton = DesktopInputContext::MouseButton;
-    using DebugOptions = Scene::DebugOptions;
+    using DebugOptions = VisualWorld::DebugOptions;
 
     const auto mouseScrollWheelDelta = input.mouseScrollWheelDelta();
 
@@ -393,15 +393,8 @@ void RigidBody::inputDidUpdate(Runner&                         runner,
         }
     }
 
-    const auto toggleDebugOption = [&scene](DebugOptions option) {
-        const auto options = scene.debugOptions();
-
-        if (util::bitmask::contains(options, option)) {
-            scene.debugOptions(util::bitmask::remove(options, option));
-        }
-        else {
-            scene.debugOptions(util::bitmask::add(options, option));
-        }
+    const auto toggleDebugOption = [visualWorld](DebugOptions option) {
+        visualWorld->debugOptions(visualWorld->debugOptions() ^ option);
     };
 
     if (input.keyPressed(Key::F)) {
@@ -413,7 +406,7 @@ void RigidBody::inputDidUpdate(Runner&                         runner,
     }
 
     if (input.keyPressed(Key::I)) {
-        toggleDebugOption(DebugOptions::ShowStatsPanel);
+        visualWorld->statsPanelVisible(!visualWorld->statsPanelVisible());
     }
 
     if (input.keyPressed(Key::P)) {

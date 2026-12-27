@@ -59,6 +59,8 @@ unique_ptr<Scene> Scratch::init() {
         _window->cursorCaptured(CAPTURE_CURSOR);
 
         auto visualWorld = make_unique<VisualWorld>(*_window);
+        visualWorld->statsPanelVisible(true);
+        visualWorld->debugOptions(VisualWorld::DebugOptions::ShowMeshBounds);
 
         visualWorld->background(Color(u8vec3 {109, 136, 164}));
 
@@ -104,7 +106,6 @@ unique_ptr<Scene> Scratch::init() {
 
         auto scene =
             make_unique<Scene>(std::move(visualWorld), std::move(physicsWorld), Window::InputContext());
-        scene->debugOptions(Scene::DebugOptions::ShowStatsPanel | Scene::DebugOptions::ShowMeshBounds);
 
         auto groundNode = Node::NamedNode("Ground");
         groundNode->orientation(math::quaternion({1.0f, 0.0f, 0.0f}, radians(-90.0f)));
@@ -251,66 +252,29 @@ void Scratch::inputDidUpdate(Runner&                         runner,
         scene.visualWorld()->pointOfView(cameraNodes[2]);
     }
 
-    using DebugOptions = Scene::DebugOptions;
+    using DebugOptions = VisualWorld::DebugOptions;
+    auto& world = *scene.visualWorld();
 
     if (input.keyPressed(Key::F)) {
-        if (util::bitmask::contains(scene.debugOptions(), DebugOptions::ShowMeshWireframes)) {
-            scene.debugOptions(util::bitmask::remove(scene.debugOptions(), DebugOptions::ShowMeshWireframes));
-        }
-        else {
-            scene.debugOptions(util::bitmask::add(scene.debugOptions(), DebugOptions::ShowMeshWireframes));
-        }
+        world.debugOptions(world.debugOptions() ^ DebugOptions::ShowMeshWireframes);
     }
     if (input.keyPressed(Key::B)) {
-        if (util::bitmask::contains(scene.debugOptions(), DebugOptions::ShowMeshBounds)) {
-            scene.debugOptions(util::bitmask::remove(scene.debugOptions(), DebugOptions::ShowMeshBounds));
-        }
-        else {
-            scene.debugOptions(util::bitmask::add(scene.debugOptions(), DebugOptions::ShowMeshBounds));
-        }
+        world.debugOptions(world.debugOptions() ^ DebugOptions::ShowMeshBounds);
     }
     if (input.keyPressed(Key::I)) {
-        if (util::bitmask::contains(scene.debugOptions(), DebugOptions::ShowStatsPanel)) {
-            scene.debugOptions(util::bitmask::remove(scene.debugOptions(), DebugOptions::ShowStatsPanel));
-        }
-        else {
-            scene.debugOptions(util::bitmask::add(scene.debugOptions(), DebugOptions::ShowStatsPanel));
-        }
+        world.statsPanelVisible(!world.statsPanelVisible());
     }
     if (input.keyPressed(Key::P)) {
-        if (util::bitmask::contains(scene.debugOptions(), DebugOptions::ShowPhysicsBounds)) {
-            scene.debugOptions(util::bitmask::remove(scene.debugOptions(), DebugOptions::ShowPhysicsBounds));
-        }
-        else {
-            scene.debugOptions(util::bitmask::add(scene.debugOptions(), DebugOptions::ShowPhysicsBounds));
-        }
+        world.debugOptions(world.debugOptions() ^ DebugOptions::ShowPhysicsBounds);
     }
     if (input.keyPressed(Key::G)) {
-        if (util::bitmask::contains(scene.debugOptions(), DebugOptions::ShowPhysicsWireframes)) {
-            scene.debugOptions(util::bitmask::remove(scene.debugOptions(),
-                                                     DebugOptions::ShowPhysicsWireframes));
-        }
-        else {
-            scene.debugOptions(util::bitmask::add(scene.debugOptions(), DebugOptions::ShowPhysicsWireframes));
-        }
+        world.debugOptions(world.debugOptions() ^ DebugOptions::ShowPhysicsWireframes);
     }
     if (input.keyPressed(Key::C)) {
-        if (util::bitmask::contains(scene.debugOptions(), DebugOptions::ShowPhysicsContactPoints)) {
-            scene.debugOptions(util::bitmask::remove(scene.debugOptions(),
-                                                     DebugOptions::ShowPhysicsContactPoints));
-        }
-        else {
-            scene.debugOptions(util::bitmask::add(scene.debugOptions(),
-                                                  DebugOptions::ShowPhysicsContactPoints));
-        }
+        world.debugOptions(world.debugOptions() ^ DebugOptions::ShowPhysicsContactPoints);
     }
     if (input.keyPressed(Key::N)) {
-        if (util::bitmask::contains(scene.debugOptions(), DebugOptions::ShowPhysicsNormals)) {
-            scene.debugOptions(util::bitmask::remove(scene.debugOptions(), DebugOptions::ShowPhysicsNormals));
-        }
-        else {
-            scene.debugOptions(util::bitmask::add(scene.debugOptions(), DebugOptions::ShowPhysicsNormals));
-        }
+        world.debugOptions(world.debugOptions() ^ DebugOptions::ShowPhysicsNormals);
     }
 
     if (input.keyPressed(Key::V)) {
@@ -342,7 +306,7 @@ void Scratch::sceneWillStep(Runner& runner, Scene& scene, const Scene::StepInfo&
     }
 }
 
-void Scratch::frameDidBegin(Runner& runner, Scene& scene, VisualWorld&, const VisualWorld::RenderInfo& info) {
+void Scratch::frameDidBegin(Runner& runner, Scene&, VisualWorld& world, const VisualWorld::RenderInfo& info) {
 
     // Keep these controls available even when the main panel ignores input.
     {
@@ -451,26 +415,28 @@ void Scratch::frameDidBegin(Runner& runner, Scene& scene, VisualWorld&, const Vi
         panel.unindent();
     }
 
-    using Debug = Scene::DebugOptions;
+    using Debug = VisualWorld::DebugOptions;
     const auto enabled = [&](Debug flag) {
-        return util::bitmask::contains(scene.debugOptions(), flag);
+        return util::bitmask::contains(world.debugOptions(), flag);
     };
-    const int active = enabled(Debug::ShowMeshBounds) + enabled(Debug::ShowMeshWireframes)
-                       + enabled(Debug::ShowStatsPanel);
+    bool stats = world.statsPanelVisible();
+    const int active = enabled(Debug::ShowMeshBounds) + enabled(Debug::ShowMeshWireframes) + stats;
     if (panel.section("display", to_string(active) + " active",
-                      {.collapsible = true, .initiallyExpanded = false, .showSummaryWhenExpanded = true})) {
+                      {.collapsible = true, .expanded = false, .showSummaryWhenExpanded = true})) {
         const auto debugToggle = [&](string_view label, Debug flag) {
             bool checked = enabled(flag);
             if (panel.toggle(label, checked)) {
-                const auto options = scene.debugOptions();
-                scene.debugOptions(checked ? util::bitmask::add(options, flag)
+                const auto options = world.debugOptions();
+                world.debugOptions(checked ? util::bitmask::add(options, flag)
                                            : util::bitmask::remove(options, flag));
             }
         };
         panel.indent();
         debugToggle("mesh bounds", Debug::ShowMeshBounds);
         debugToggle("wireframe", Debug::ShowMeshWireframes);
-        debugToggle("stats", Debug::ShowStatsPanel);
+        if (panel.toggle("stats", stats)) {
+            world.statsPanelVisible(stats);
+        }
         panel.unindent();
     }
 

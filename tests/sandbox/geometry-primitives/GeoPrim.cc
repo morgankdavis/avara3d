@@ -48,10 +48,10 @@ unique_ptr<Scene> GeoPrim::init() {
         _window->cursorCaptured(CAPTURE_CURSOR);
 
         auto visualWorld = make_unique<VisualWorld>(*_window);
+        visualWorld->statsPanelVisible(true);
         visualWorld->background(Color::Black());
 
         auto scene = make_unique<Scene>(std::move(visualWorld), nullptr, Window::InputContext());
-        scene->debugOptions(Scene::DebugOptions::ShowStatsPanel);
 
         auto ambientLight = make_shared<AmbientLight>(Color(0.05f));
         auto ambientLightNode = Node::LightNode(ambientLight);
@@ -240,23 +240,14 @@ void GeoPrim::inputDidUpdate(Runner&                         runner,
         window->close();
     }
 
-    using DebugOptions = Scene::DebugOptions;
+    using DebugOptions = VisualWorld::DebugOptions;
+    auto& world = *scene.visualWorld();
 
     if (input->keyPressed(Key::F)) {
-        if (util::bitmask::contains(scene.debugOptions(), DebugOptions::ShowMeshWireframes)) {
-            scene.debugOptions(util::bitmask::remove(scene.debugOptions(), DebugOptions::ShowMeshWireframes));
-        }
-        else {
-            scene.debugOptions(util::bitmask::add(scene.debugOptions(), DebugOptions::ShowMeshWireframes));
-        }
+        world.debugOptions(world.debugOptions() ^ DebugOptions::ShowMeshWireframes);
     }
     if (input->keyPressed(Key::B)) {
-        if (util::bitmask::contains(scene.debugOptions(), DebugOptions::ShowMeshBounds)) {
-            scene.debugOptions(util::bitmask::remove(scene.debugOptions(), DebugOptions::ShowMeshBounds));
-        }
-        else {
-            scene.debugOptions(util::bitmask::add(scene.debugOptions(), DebugOptions::ShowMeshBounds));
-        }
+        world.debugOptions(world.debugOptions() ^ DebugOptions::ShowMeshBounds);
     }
 
     if (auto pov = scene.visualWorld()->pointOfView().lock(); pov && _window->cursorCaptured()) {

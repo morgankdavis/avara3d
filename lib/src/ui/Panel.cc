@@ -766,7 +766,7 @@ bool Panel::drawSection(string_view   text,
         // Window storage is already local to this panel. Keep the key independent
         // of the summary, capitalization and the temporary read-only ID scope.
         const auto key = static_cast<ImGuiID>(hash<string_view> {}(text));
-        expanded = ImGui::GetStateStorage()->GetBoolRef(key, config.initiallyExpanded);
+        expanded = ImGui::GetStateStorage()->GetBoolRef(key, config.expanded);
     }
 
     const float width = beginItem(padding);

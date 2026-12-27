@@ -147,7 +147,7 @@ void SceneStats::collect(const Scene& scene) {
 SceneGlob SceneGatherer::Gather(const Scene&               scene,
                                 const math::mat4&          view,
                                 const PhysicsWorld*        physicsWorld,
-                                const Scene::DebugOptions& debugOptions,
+                                VisualWorld::DebugOptions  debugOptions,
                                 SceneStats&                stats,
                                 vector<shared_ptr<Mesh>>&& meshes) {
 
@@ -189,9 +189,10 @@ SceneGlob SceneGatherer::Gather(const Scene&               scene,
     stack.reserve(256);
     stack.push_back({scene.rootNode().get(), mat4(1.0)});
 
-    const bool wireframe = util::bitmask::contains(debugOptions, Scene::DebugOptions::ShowMeshWireframes);
-    const bool showMeshBounds = util::bitmask::contains(debugOptions, Scene::DebugOptions::ShowMeshBounds);
-    const bool showMeshFrames = util::bitmask::contains(debugOptions, Scene::DebugOptions::ShowMeshFrames);
+    using DebugOptions = VisualWorld::DebugOptions;
+    const bool wireframe = util::bitmask::contains(debugOptions, DebugOptions::ShowMeshWireframes);
+    const bool showMeshBounds = util::bitmask::contains(debugOptions, DebugOptions::ShowMeshBounds);
+    const bool showMeshFrames = util::bitmask::contains(debugOptions, DebugOptions::ShowMeshFrames);
     auto       visibleMeshAABB = AABB::Invalid();
 
     const auto& visualWorld = *scene.visualWorld();
@@ -308,7 +309,7 @@ SceneGlob SceneGatherer::Gather(const Scene&               scene,
     stats = inventory.stats;
 
     if (physicsWorld) {
-        physicsWorld->appendDebugLines(sceneGlob.lines);
+        physicsWorld->appendDebugLines(sceneGlob.lines, debugOptions);
     }
 
     if (showMeshBounds && visibleMeshAABB.valid()) {

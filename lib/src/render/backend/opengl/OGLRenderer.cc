@@ -358,12 +358,11 @@ const Renderer::Capabilities& OGLRenderer::capabilities() const {
     return _capabilities;
 }
 
-void OGLRenderer::beginFrame(const Scene&               scene,
-                             const RenderContext&       context,
-                             const Scene::DebugOptions& debugOptions,
-                             FrameStats&                stats,
-                             Profiler&                  profiler,
-                             FrameStatsHistory&         statsHistory) {
+void OGLRenderer::beginFrame(const Scene&,
+                             const RenderContext& context,
+                             FrameStats&          stats,
+                             Profiler&            profiler,
+                             FrameStatsHistory&   statsHistory) {
 
     _memoryTracker.beginFrame();
 
@@ -389,16 +388,14 @@ void OGLRenderer::beginFrame(const Scene&               scene,
     });
 
     prof::profile(profiler, Profiler::Tag::Panel, [&] {
-        _imguiContext.beginFrame(context);
+        _imguiContext.beginFrame(context, statsHistory, _capabilities.gpuTiming);
     });
 }
 
 void OGLRenderer::endFrame(const Scene&,
-                           const RenderContext&       context,
-                           const Scene::DebugOptions& debugOptions,
-                           FrameStats&                stats,
-                           Profiler&                  profiler,
-                           const FrameStatsHistory&   statsHistory) {
+                           const RenderContext&,
+                           FrameStats&          stats,
+                           Profiler&            profiler) {
 
     stats.system = _system;
 
@@ -412,7 +409,7 @@ void OGLRenderer::endFrame(const Scene&,
 #endif
 
     prof::profile(profiler, Profiler::Tag::Panel, [&] {
-        _statsPanel.draw(stats, statsHistory, debugOptions, _capabilities.gpuTiming);
+        _statsPanel.draw();
     });
 
     // ImGui's WebGL backend doesn't manage WEBGL_polygon_mode state.

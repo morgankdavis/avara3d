@@ -433,8 +433,7 @@ bool Runner::renderFrame(const UpdateInfo& info, FrameStats& stats) {
                                               .simulationStepCount = _simulationStepCount};
 
     stats.frameIndex = renderInfo.frameIndex;
-    if (!visualWorld->draw(_scene, _scene.physicsWorld(), renderInfo, _scene.debugOptions(), stats, _profiler,
-                           _frameStatsHistory)) {
+    if (!visualWorld->draw(_scene, _scene.physicsWorld(), renderInfo, stats, _profiler, _frameStatsHistory)) {
         stats.frameIndex.reset();
         return false;
     }

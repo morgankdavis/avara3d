@@ -91,18 +91,15 @@ public:
 
     virtual const Capabilities& capabilities() const = 0;
 
-    virtual void                beginFrame(const Scene&               scene,
-                                           const RenderContext&       context,
-                                           const Scene::DebugOptions& debugOptions,
-                                           FrameStats&                stats,
-                                           Profiler&                  profiler,
-                                           FrameStatsHistory&         statsHistory) = 0;
-    virtual void                endFrame(const Scene&               scene,
-                                         const RenderContext&       context,
-                                         const Scene::DebugOptions& debugOptions,
-                                         FrameStats&                stats,
-                                         Profiler&                  profiler,
-                                         const FrameStatsHistory&   statsHistory) = 0;
+    virtual void                beginFrame(const Scene&         scene,
+                                           const RenderContext& context,
+                                           FrameStats&          stats,
+                                           Profiler&            profiler,
+                                           FrameStatsHistory&   statsHistory) = 0;
+    virtual void                endFrame(const Scene&         scene,
+                                         const RenderContext& context,
+                                         FrameStats&          stats,
+                                         Profiler&            profiler) = 0;
 
     virtual void                clear(const ClearCommand& cmd, const RenderContext& context) = 0;
 

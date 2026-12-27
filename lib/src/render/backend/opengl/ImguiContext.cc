@@ -128,6 +128,7 @@ void ImguiContext::shutdown() {
     makeCurrent();
 
     if (_frameActive) {
+        _stats.endFrame();
         ImGui::EndFrame();
         _frameActive = false;
     }
@@ -211,7 +212,9 @@ ImFont* ImguiContext::defaultFont() const {
     return _defaultFont;
 }
 
-void ImguiContext::beginFrame(const RenderContext& context) {
+void ImguiContext::beginFrame(const RenderContext&     context,
+                              const FrameStatsHistory& history,
+                              bool                     gpuTimingAvailable) {
 
     if (!_started) {
         throw logic_error("Cannot begin an ImGui frame before startup().");
@@ -227,6 +230,7 @@ void ImguiContext::beginFrame(const RenderContext& context) {
 
     ImGui_ImplOpenGL3_NewFrame();
     ImGui::NewFrame();
+    _stats.beginFrame(context.visualWorld(), history, gpuTimingAvailable);
 
     _frameActive = true;
 }
@@ -243,6 +247,7 @@ void ImguiContext::endFrame() {
 
     makeCurrent();
 
+    _stats.endFrame();
     ImGui::Render();
     ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
 
