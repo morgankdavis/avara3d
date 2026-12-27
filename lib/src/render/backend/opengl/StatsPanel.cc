@@ -51,6 +51,8 @@ namespace {
     constexpr float STATS_BODY_FONT_SIZE {15.0f};
     const string    STATS_TITLE_FONT {"Neuropol Nova Xp.ttf"};
 
+    constexpr bool INDENT_FRAME_PLOT {false};
+
     constexpr chrono::milliseconds FRAME_STATS_AVERAGING_DURATION {250};
     constexpr chrono::milliseconds FRAME_STATS_AVERAGE_UPDATE_INTERVAL {100};
 
@@ -446,58 +448,62 @@ void StatsPanel::draw(const FrameStats&        stats,
     const float width = math::clamp(viewport.x - 2.0f * STATS_INSET, 1.0f, STATS_WIDTH);
     float bodyTop = 0.0f;
 
-    // use a separate, input-transparent panel to keep the header fixed while the sections scroll
+    // only the logo and build information stay fixed
     {
         ui::Panel header("a3d.stats.header", {.width = width,
                                              .padding = {.top = 4.0f, .left = STATS_INSET},
                                              .anchor = Panel::Anchor::TopLeft,
                                              .interactive = false});
         DrawBrand(*_titleImFont, *_bodyImFont, showStats);
-        if (!showStats) {
-            _refreshPlots = true;
-            _nextAverageUpdate = {};
-            return;
-        }
-
-        const auto now = chrono::steady_clock::now();
-        if (now >= _nextAverageUpdate) {
-            _averages = statsHistory.averages(FRAME_STATS_AVERAGING_DURATION);
-            _nextAverageUpdate = now + FRAME_STATS_AVERAGE_UPDATE_INTERVAL;
-        }
-
-        // refresh every other visible frame and immediately when the panel opens
-        const bool hadGpuTiming = !_plots.gpuDrawTime.empty();
-        const bool timingChanged = _sections.rendering && hadGpuTiming != gpuTimingAvailable;
-        if (_refreshPlots || _plots.frameTime.empty() || timingChanged) {
-            _plots.collect(statsHistory, _sections, gpuTimingAvailable);
-            _refreshPlots = false;
-        }
-        else {
-            _refreshPlots = true;
-        }
-
-        const double fps = _averages.fps();
-        const auto   rate = fps > 0.0 && fps < 1.0 ? std::format("{:.2f}", fps)
-                                                  : FormatCount(static_cast<uint64_t>(std::llround(fps)));
-        header.value("", rate + "fps", {.top = 6.0f});
-        DrawTiming(header, "frame", _plots.frameTime, _averages.frameTime, 34.0f);
         bodyTop = ImGui::GetCursorScreenPos().y;
+    }
+
+    if (!showStats) {
+        _refreshPlots = true;
+        _nextAverageUpdate = {};
+        return;
     }
 
     if (bodyTop + STATS_INSET >= viewport.y) {
         return;
     }
 
+    const auto now = chrono::steady_clock::now();
+    if (now >= _nextAverageUpdate) {
+        _averages = statsHistory.averages(FRAME_STATS_AVERAGING_DURATION);
+        _nextAverageUpdate = now + FRAME_STATS_AVERAGE_UPDATE_INTERVAL;
+    }
+
+    // refresh every other visible frame and immediately when the panel opens
+    const bool hadGpuTiming = !_plots.gpuDrawTime.empty();
+    const bool timingChanged = _sections.rendering && hadGpuTiming != gpuTimingAvailable;
+    if (_refreshPlots || _plots.frameTime.empty() || timingChanged) {
+        _plots.collect(statsHistory, _sections, gpuTimingAvailable);
+        _refreshPlots = false;
+    }
+    else {
+        _refreshPlots = true;
+    }
+
     ui::Panel panel("a3d.stats", {.width = width,
                                   .padding = {.top = bodyTop, .bottom = STATS_INSET, .left = STATS_INSET},
                                   .anchor = Panel::Anchor::TopLeft});
 
-    // keep all ten body plots within a 16-bit draw list even without texture-backed lines
+    // keep all plots within a 16-bit draw list even without texture-backed lines
     auto& flags = ImGui::GetWindowDrawList()->Flags;
     if (sizeof(ImDrawIdx) == 2 && !(flags & ImDrawListFlags_AllowVtxOffset)
         && !(flags & ImDrawListFlags_AntiAliasedLinesUseTex)) {
         flags &= ~ImDrawListFlags_AntiAliasedLines;
     }
+
+    const double fps = _averages.fps();
+    const auto   rate = fps > 0.0 && fps < 1.0 ? std::format("{:.2f}", fps)
+                                              : FormatCount(static_cast<uint64_t>(std::llround(fps)));
+    panel.value("", rate + "fps", {.top = 6.0f});
+
+    panel.indent(INDENT_FRAME_PLOT ? Panel::SECTION_INDENT : 0.0f);
+    DrawTiming(panel, "frame", _plots.frameTime, _averages.frameTime, 34.0f);
+    panel.unindent();
 
     const auto plotSection = [&](string_view label, string_view summary, bool& expanded) {
         const bool wasExpanded = expanded;

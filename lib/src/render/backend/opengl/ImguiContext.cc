@@ -22,6 +22,7 @@
 #include "a3d/Buffer.h"
 #include "a3d/Font.h"
 #include "a3d/render/context/RenderContext.h"
+#include "a3d/ui/Panel.h"
 #include "a3d/util/Filesystem.h"
 
 using namespace std;
@@ -31,7 +32,11 @@ namespace {
 
     // [Private Constants]
 
+    // const std::string DEFAULT_UI_FONT {"SourceCodePro-Semibold.otf"};
+    // const std::string BOLD_UI_FONT {"SourceCodePro-Black.otf"};
+
     const std::string DEFAULT_UI_FONT {"SourceCodePro-Semibold.otf"};
+    const std::string BOLD_UI_FONT {"SourceCodePro-Black.otf"};
 
 } // namespace
 
@@ -101,7 +106,15 @@ void ImguiContext::startup(const RenderContext& context) {
     }
 
     _defaultFont = addFont(std::move(*defaultFont));
-    ImGui::GetIO().FontDefault = _defaultFont;
+    io.FontDefault = _defaultFont;
+
+    if constexpr (ui::Panel::BOLD_SECTION_TITLES) {
+        auto boldFont = util::fs::FontAt(BOLD_UI_FONT);
+        if (boldFont && boldFont->buffer() && boldFont->buffer()->size()) {
+            // each A3D atlas keeps its own optional bold face for Panel
+            io.Fonts->UserData = addFont(std::move(*boldFont));
+        }
+    }
 
     updateDisplayMetrics(context);
 }

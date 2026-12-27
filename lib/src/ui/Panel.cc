@@ -36,6 +36,8 @@ namespace {
 
     constexpr float PANEL_FONT_SIZE {15.0f};
     constexpr float SHADOW_OFFSET {1.0f};
+    constexpr bool  RIGHT_ALIGN_SECTION_ARROWS {true};
+    constexpr float SECTION_ARROW_RADIUS {4.0f};
     constexpr float TOGGLE_BOX_SIZE {16.0f};
     constexpr float TOGGLE_LABEL_GAP {8.0f};
     constexpr float SLIDER_MIN_WIDTH {48.0f};
@@ -87,8 +89,6 @@ namespace {
     constexpr ImVec4 SCROLLBAR_GRAB_ACTIVE_COLOR {1.0f, 1.0f, 1.0f, 1.0f};
 
     // toggles
-    constexpr ImVec4 TOGGLE_ROW_HOVERED_COLOR = HOVER_COLOR;
-    constexpr ImVec4 TOGGLE_ROW_ACTIVE_COLOR = ACTIVE_COLOR;
     constexpr ImVec4 TOGGLE_BOX_HOVERED_COLOR = HOVER_COLOR;
     constexpr ImVec4 TOGGLE_BOX_ACTIVE_COLOR = ACTIVE_COLOR;
     constexpr ImVec4 TOGGLE_BORDER_COLOR {1.0f, 1.0f, 1.0f, 0.88f};
@@ -446,7 +446,7 @@ bool Panel::toggle(string_view label, bool& value, Padding padding) {
 
     ImGui::PushID(toggleLabel.c_str());
     const bool pressed = ImGui::InvisibleButton("##toggle", ImVec2(contentWidth, contentHeight));
-    const bool hovered = ImGui::IsItemHovered();
+    const bool rowHovered = ImGui::IsItemHovered();
     const bool active = ImGui::IsItemActive();
     ImGui::PopID();
 
@@ -461,17 +461,6 @@ bool Panel::toggle(string_view label, bool& value, Padding padding) {
     }
 
     ImDrawList* drawList = ImGui::GetWindowDrawList();
-
-    if (active) {
-        drawList->AddRectFilled(contentPosition,
-                                ImVec2(contentPosition.x + contentWidth, contentPosition.y + contentHeight),
-                                ImGui::GetColorU32(TOGGLE_ROW_ACTIVE_COLOR), scaled(2.0f));
-    }
-    else if (hovered) {
-        drawList->AddRectFilled(contentPosition,
-                                ImVec2(contentPosition.x + contentWidth, contentPosition.y + contentHeight),
-                                ImGui::GetColorU32(TOGGLE_ROW_HOVERED_COLOR), scaled(2.0f));
-    }
 
     const ImVec2 labelSize = ImGui::CalcTextSize(toggleLabel.c_str());
     const ImVec2 labelPosition {
@@ -497,16 +486,18 @@ bool Panel::toggle(string_view label, bool& value, Padding padding) {
     DrawShadowedText(labelPosition, toggleLabel, _shadowOffset);
     drawList->PopClipRect();
 
+    const float rounding = ImGui::GetStyle().FrameRounding;
     drawList->AddRect(ImVec2(boxMin.x + _shadowOffset, boxMin.y + _shadowOffset),
-                      ImVec2(boxMax.x + _shadowOffset, boxMax.y + _shadowOffset), ImGui::GetColorU32(SHADOW_COLOR), scaled(2.0f), 0,
-                      scaled(1.0f));
+                      ImVec2(boxMax.x + _shadowOffset, boxMax.y + _shadowOffset),
+                      ImGui::GetColorU32(SHADOW_COLOR), rounding, 0, scaled(1.0f));
 
+    const bool  hovered = rowHovered && ImGui::IsMouseHoveringRect(boxMin, boxMax);
     const ImU32 boxFill = active    ? ImGui::GetColorU32(TOGGLE_BOX_ACTIVE_COLOR)
                           : hovered ? ImGui::GetColorU32(TOGGLE_BOX_HOVERED_COLOR)
                                     : ImGui::GetColorU32(CONTROL_BACKGROUND_COLOR);
 
-    drawList->AddRectFilled(boxMin, boxMax, boxFill, scaled(2.0f));
-    drawList->AddRect(boxMin, boxMax, ImGui::GetColorU32(TOGGLE_BORDER_COLOR), scaled(2.0f), 0, scaled(1.0f));
+    drawList->AddRectFilled(boxMin, boxMax, boxFill, rounding);
+    drawList->AddRect(boxMin, boxMax, ImGui::GetColorU32(TOGGLE_BORDER_COLOR), rounding, 0, scaled(1.0f));
 
     if (value) {
         const float pad = boxSize * 0.22f;
@@ -554,6 +545,7 @@ void Panel::pushStyle(float scrollbarWidth) {
         ++_styleColorCount;
     };
 
+    const float rounding = ROUNDED_CORNERS ? scaled(2.0f) : 0.0f;
     pushVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
     pushVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
     pushVar(ImGuiStyleVar_WindowRounding, 0.0f);
@@ -563,12 +555,15 @@ void Panel::pushStyle(float scrollbarWidth) {
     pushVar(ImGuiStyleVar_ItemSpacing, ImVec2(scaled(6.0f), SnapPixel(scaled(2.0f))));
     pushVar(ImGuiStyleVar_FramePadding, ImVec2(scaled(8.0f), SnapPixel(scaled(1.0f))));
     pushVar(ImGuiStyleVar_FrameBorderSize, scaled(1.0f));
-    pushVar(ImGuiStyleVar_FrameRounding, scaled(2.0f));
+    pushVar(ImGuiStyleVar_FrameRounding, rounding);
 
     pushVar(ImGuiStyleVar_ScrollbarSize, scrollbarWidth);
     pushVar(ImGuiStyleVar_ScrollbarPadding, SnapPixel(scaled(1.0f)));
-    pushVar(ImGuiStyleVar_ScrollbarRounding, scaled(2.0f));
+    pushVar(ImGuiStyleVar_ScrollbarRounding, rounding);
     pushVar(ImGuiStyleVar_GrabMinSize, scaled(16.0f));
+    if constexpr (!ROUNDED_CORNERS) {
+        pushVar(ImGuiStyleVar_GrabRounding, 0.0f);
+    }
 
     pushColor(ImGuiCol_Text, TEXT_COLOR);
     pushColor(ImGuiCol_Button, CONTROL_BACKGROUND_COLOR);
@@ -727,8 +722,8 @@ bool Panel::drawSection(string_view   text,
     const ImVec2 position = ImGui::GetCursorScreenPos();
     const float  contentWidth = a3d::math::max(1.0f, width - padding.left - padding.right);
     const ImVec2 origin {position.x + padding.left, position.y + padding.top};
-    const ImVec2 textSize = ImGui::CalcTextSize(sectionText.c_str());
-    const float  textHeight = a3d::math::max(textSize.y, ImGui::GetTextLineHeight());
+    const float  textHeight = sectionText.find('\n') == string::npos ? ImGui::GetTextLineHeight()
+                                                                    : ImGui::CalcTextSize(sectionText.c_str()).y;
     const float  height = padding.top + textHeight + padding.bottom;
     const ImVec2 limit {origin.x + contentWidth, origin.y + textHeight};
 
@@ -760,37 +755,59 @@ bool Panel::drawSection(string_view   text,
 
     ImDrawList* drawList = ImGui::GetWindowDrawList();
     float       labelX = origin.x;
+    float       labelRight = limit.x;
 
     if (expanded) {
         if (hovered || active) {
             const ImU32 fill = active ? ImGui::GetColorU32(SECTION_ACTIVE_COLOR) : ImGui::GetColorU32(SECTION_HOVERED_COLOR);
-            drawList->AddRectFilled(origin, limit, fill, scaled(2.0f));
+            drawList->AddRectFilled(origin, limit, fill, ImGui::GetStyle().FrameRounding);
         }
 
-        const ImVec2 center {origin.x + scaled(4.0f), origin.y + textHeight * 0.5f};
-        DrawSectionArrow(center, scaled(4.0f), *expanded, _shadowOffset);
-        labelX += scaled(12.0f);
+        const float radius = scaled(SECTION_ARROW_RADIUS);
+        float       arrowX = origin.x + radius;
+        if constexpr (RIGHT_ALIGN_SECTION_ARROWS) {
+            arrowX = limit.x - radius - _shadowOffset;
+            labelRight = arrowX - radius - scaled(4.0f);
+        }
+        else {
+            // leave room for the arrow even with a small content indent
+            labelX += a3d::math::max(SnapPixel(scaled(SECTION_INDENT)), 2.0f * radius + scaled(2.0f));
+        }
+
+        if (contentWidth >= 2.0f * radius + _shadowOffset) {
+            DrawSectionArrow({arrowX, origin.y + textHeight * 0.5f}, radius, *expanded, _shadowOffset);
+        }
     }
 
-    const float textY = SnapPixel(origin.y + (textHeight - textSize.y) * 0.5f);
-    float       labelRight = limit.x;
+    const float textY = SnapPixel(origin.y);
     if (!summary.empty() && (!expanded || !*expanded || config.showSummaryWhenExpanded)) {
         const string value {summary};
-        const float  valueX = limit.x - ImGui::CalcTextSize(value.c_str()).x;
+        const float  valueX = labelRight - ImGui::CalcTextSize(value.c_str()).x;
         if (valueX > labelX + scaled(VALUE_GAP)) {
             DrawShadowedText(ImVec2(SnapPixel(valueX), textY), value, _shadowOffset);
             labelRight = valueX - scaled(VALUE_GAP);
         }
     }
 
+    ImFont* titleFont = expanded && BOLD_SECTION_TITLES
+                            ? static_cast<ImFont*>(ImGui::GetIO().Fonts->UserData)
+                            : nullptr;
+    if (titleFont) {
+        ImGui::PushFont(titleFont, 0.0f);
+    }
+
     const ImVec2 labelPosition {SnapPixel(labelX), textY};
-    if (labelX + textSize.x <= labelRight) {
+    if (labelX + ImGui::CalcTextSize(sectionText.c_str()).x <= labelRight) {
         DrawShadowedText(labelPosition, sectionText, _shadowOffset);
     }
     else if (labelX < labelRight) {
         drawList->PushClipRect(origin, ImVec2(labelRight, limit.y + _shadowOffset), true);
         DrawShadowedText(labelPosition, sectionText, _shadowOffset);
         drawList->PopClipRect();
+    }
+
+    if (titleFont) {
+        ImGui::PopFont();
     }
 
     endItem();
@@ -1109,8 +1126,14 @@ namespace {
                 drawList->AddTriangleFilled({x - radius, y - half}, {x + radius, y - half}, {x, y + half},
                                             color);
             }
-            else {
-                drawList->AddTriangleFilled({x - half, y - radius}, {x + half, y}, {x - half, y + radius},
+            // else { // pointing right
+            //     drawList->AddTriangleFilled({x - half, y - radius}, {x + half, y}, {x - half, y + radius},
+            //                                 color);
+            // }
+            else { // pointing left
+                drawList->AddTriangleFilled({x + half, y - radius},
+                                            {x + half, y + radius},
+                                            {x - half, y},
                                             color);
             }
         };

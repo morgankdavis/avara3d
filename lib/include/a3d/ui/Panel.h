@@ -48,6 +48,12 @@ namespace a3d::ui {
 class Panel {
 
 public:
+    // [Public Constants]
+
+    static constexpr float SECTION_INDENT {0.0f}; ///< collapsible title inset and default indent width
+    static constexpr bool  BOLD_SECTION_TITLES {true}; ///< use Bold for collapsible titles when available
+    static constexpr bool  ROUNDED_CORNERS {false}; ///< use rounded corners for panel controls and scrollbars
+
     // [Public Types]
 
     /** @brief Viewport corner to which the matching panel corner is anchored. */
@@ -60,10 +66,10 @@ public:
 
     /** @brief Viewport or item padding in logical UI units. */
     struct Padding {
-        float top {0.0f}; ///< Space at the top.
-        float bottom {0.0f}; ///< Space at the bottom.
-        float left {0.0f}; ///< Space on the left.
-        float right {0.0f}; ///< Space on the right.
+        float          top {0.0f}; ///< Space at the top.
+        float          bottom {0.0f}; ///< Space at the bottom.
+        float          left {0.0f}; ///< Space on the left.
+        float          right {0.0f}; ///< Space on the right.
 
         /** @brief Returns zero padding on all sides. */
         static Padding Default() {
@@ -96,7 +102,7 @@ public:
         std::optional<float> maxHeight {}; ///< Optional positive height limit before scaling.
 
         /** @brief Returns the same defaults as value-initializing Options. */
-        static Options Default() {
+        static Options       Default() {
             return {};
         }
     };
@@ -122,9 +128,9 @@ public:
      * Labels, values and markers are borrowed for the duration of plot().
      */
     struct PlotConfig {
-        std::string_view       label {}; ///< Left-aligned label above the graph.
-        std::string_view       value {}; ///< Right-aligned value above the graph, formatted by the caller.
-        float                  height {34.0f}; ///< Graph height in logical UI units, excluding caption and padding.
+        std::string_view label {}; ///< Left-aligned label above the graph.
+        std::string_view value {}; ///< Right-aligned value above the graph, formatted by the caller.
+        float            height {34.0f}; ///< Graph height in logical UI units, excluding caption and padding.
         std::optional<float>   minimum {}; ///< Lower bound of the vertical axis.
         std::optional<float>   maximum {}; ///< Upper bound of the vertical axis.
         std::size_t            offset {0}; ///< Index of the leftmost sample, modulo the sample count.
@@ -132,7 +138,7 @@ public:
         bool                   stepped {false}; ///< Hold each value until the next sample.
 
         /** @brief Returns the default plot configuration. */
-        static PlotConfig Default() {
+        static PlotConfig      Default() {
             return {};
         }
     };
@@ -186,7 +192,7 @@ public:
      *
      * @throws std::invalid_argument if a collapsible heading is empty.
      */
-    template <std::convertible_to<std::string_view> Summary>
+    template<std::convertible_to<std::string_view> Summary>
     bool section(std::string_view text,
                  const Summary&   summary,
                  SectionConfig    config  = SectionConfig::Default(),
@@ -260,7 +266,7 @@ public:
      * @throws std::invalid_argument if the width is negative or non-finite.
      * @throws std::logic_error if a row is incomplete.
      */
-    void indent(float width = 12.0f);
+    void indent(float width = SECTION_INDENT);
 
     /**
      * @brief Restore the left edge in effect before the most recent indent().
@@ -363,29 +369,29 @@ public:
 private:
     // [Private Member Functions]
 
-    float       scaled(float units) const;
-    float       availableWidth() const;
-    void        pushStyle(float scrollbarWidth);
-    void        popIndent();
-    void        beginRow(unsigned itemCount, bool segmented);
-    float       beginItem(Padding& padding) const;
-    float       beginItem() const;
-    void        endItem();
-    void        drawValue(std::string_view label, std::string_view value, Padding padding, bool wrap);
-    bool        drawSection(std::string_view text,
-                            std::string_view summary,
-                            bool*            expanded,
-                            SectionConfig    config,
-                            Padding          padding);
-    bool        drawButton(std::string_view label, bool selected, Padding padding, bool subordinate = false);
+    float scaled(float units) const;
+    float availableWidth() const;
+    void  pushStyle(float scrollbarWidth);
+    void  popIndent();
+    void  beginRow(unsigned itemCount, bool segmented);
+    float beginItem(Padding& padding) const;
+    float beginItem() const;
+    void  endItem();
+    void  drawValue(std::string_view label, std::string_view value, Padding padding, bool wrap);
+    bool  drawSection(std::string_view text,
+                      std::string_view summary,
+                      bool*            expanded,
+                      SectionConfig    config,
+                      Padding          padding);
+    bool  drawButton(std::string_view label, bool selected, Padding padding, bool subordinate = false);
 
-    template <typename T>
-    bool drawSlider(std::string_view label,
-                    T&               value,
-                    T                minimum,
-                    T                maximum,
-                    std::string_view format,
-                    Padding          padding);
+    template<typename T>
+    bool        drawSlider(std::string_view label,
+                           T&               value,
+                           T                minimum,
+                           T                maximum,
+                           std::string_view format,
+                           Padding          padding);
 
     // [Private Member Variables]
 
