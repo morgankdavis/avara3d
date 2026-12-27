@@ -45,6 +45,10 @@ namespace {
     constexpr float SLIDER_GRAB_WIDTH {8.0f};
     constexpr float SCROLLBAR_GRAB_WIDTH {4.0f};
     constexpr float SCROLLBAR_GAP {6.0f};
+    constexpr float ROW_SPACING {1.0f}; // vertical spacing between items before scaling
+    constexpr bool  ROUNDED_CORNERS {false}; // use rounded corners for panel controls and scrollbars
+    constexpr float SCROLLBAR_PADDING_X {0.0f}; // track padding on the left and right of the grab
+    constexpr float SCROLLBAR_PADDING_Y {0.0f}; // track padding above and below the grab
 
     // hovered: mouse over the control
     // active: mouse button held down
@@ -359,12 +363,12 @@ void Panel::unindent() {
     popIndent();
 }
 
-void Panel::row(unsigned itemCount) {
-    beginRow(itemCount, false);
+void Panel::row(unsigned itemCount, float inset) {
+    beginRow(itemCount, false, inset);
 }
 
-void Panel::segmentedRow(unsigned itemCount) {
-    beginRow(itemCount, true);
+void Panel::segmentedRow(unsigned itemCount, float inset) {
+    beginRow(itemCount, true, inset);
 }
 
 bool Panel::button(string_view label, Padding padding) {
@@ -535,7 +539,7 @@ void Panel::pushStyle() {
 
     // ImGui truncates cursor positions toward zero. keep vertical advances integral
     // so rows above the viewport take up the same space when scrolled
-    pushVar(ImGuiStyleVar_ItemSpacing, ImVec2(scaled(6.0f), SnapPixel(scaled(2.0f))));
+    pushVar(ImGuiStyleVar_ItemSpacing, ImVec2(scaled(6.0f), SnapPixel(scaled(ROW_SPACING))));
     pushVar(ImGuiStyleVar_FramePadding, ImVec2(scaled(8.0f), SnapPixel(scaled(1.0f))));
     pushVar(ImGuiStyleVar_FrameBorderSize, scaled(1.0f));
     pushVar(ImGuiStyleVar_FrameRounding, rounding);
@@ -623,10 +627,15 @@ void Panel::popIndent() {
     --_indentDepth;
 }
 
-void Panel::beginRow(unsigned itemCount, bool segmented) {
+void Panel::beginRow(unsigned itemCount, bool segmented, float inset) {
 
     if (itemCount == 0) {
         throw invalid_argument("Panel row item count must be greater than zero.");
+    }
+
+    const float amount = scaled(inset);
+    if (inset < 0.0f || !a3d::math::is_finite(amount)) {
+        throw invalid_argument("Panel row inset must be finite and non-negative.");
     }
 
     if (_rowItemsRemaining != 0) {
@@ -640,7 +649,16 @@ void Panel::beginRow(unsigned itemCount, bool segmented) {
     if (_visible) {
         _rowSpacing = segmented ? 0.0f : ImGui::GetStyle().ItemSpacing.x;
         const float spacing = _rowSpacing * static_cast<float>(itemCount - 1);
-        _rowItemWidth = a3d::math::max(1.0f, (availableWidth() - spacing) / static_cast<float>(itemCount));
+        const float count = static_cast<float>(itemCount);
+        float width = availableWidth() - spacing;
+        if (amount > 0.0f) {
+            // leave at least one pixel per item and move only this row's starting position
+            const float limit = a3d::math::floor(a3d::math::max(0.0f, width - count) * 0.5f);
+            const float offset = a3d::math::min(SnapPixel(amount), limit);
+            ImGui::SetCursorPosX(ImGui::GetCursorPosX() + offset);
+            width -= 2.0f * offset;
+        }
+        _rowItemWidth = a3d::math::max(1.0f, width / count);
     }
 }
 

@@ -50,12 +50,8 @@ class Panel {
 public:
     // [Public Constants]
 
-    static constexpr float SECTION_INDENT {8.0f}; ///< collapsible title inset and default indent width
+    static constexpr float SECTION_INDENT {12.0f}; ///< collapsible title inset and default indent width
     static constexpr bool  BOLD_SECTION_TITLES {true}; ///< use Bold for collapsible titles when available
-    static constexpr bool  ROUNDED_CORNERS {false}; ///< use rounded corners for panel controls and scrollbars
-
-    static constexpr float SCROLLBAR_PADDING_X {0.0f}; ///< track padding on the left and right of the grab
-    static constexpr float SCROLLBAR_PADDING_Y {0.0f}; ///< track padding above and below the grab
 
     // [Public Types]
 
@@ -281,20 +277,24 @@ public:
     /**
      * @brief Arranges the next @p itemCount items horizontally with equal widths.
      *
-     * @throws std::invalid_argument if @p itemCount is zero.
+     * @p inset reserves equal space on the left and right of this row in logical UI units
+     *
+     * @throws std::invalid_argument if @p itemCount is zero or @p inset is negative or non-finite
      * @throws std::logic_error if the previous row is incomplete.
      */
-    void row(unsigned itemCount);
+    void row(unsigned itemCount, float inset = 0.0f);
 
     /**
      * @brief Arranges the next @p itemCount items side by side without gaps.
      *
      * Use button(), option() or subOption() for segments with a shared outline.
      *
-     * @throws std::invalid_argument if @p itemCount is zero.
+     * @p inset reserves equal space on the left and right of the entire row in logical UI units
+     *
+     * @throws std::invalid_argument if @p itemCount is zero or @p inset is negative or non-finite
      * @throws std::logic_error if the previous row is incomplete.
      */
-    void segmentedRow(unsigned itemCount);
+    void segmentedRow(unsigned itemCount, float inset = 0.0f);
 
     /**
      * @brief Draws a button and reports activation once.
@@ -378,7 +378,7 @@ private:
     void  beginScrollbar();
     void  endScrollbar();
     void  popIndent();
-    void  beginRow(unsigned itemCount, bool segmented);
+    void  beginRow(unsigned itemCount, bool segmented, float inset);
     float beginItem(Padding& padding) const;
     float beginItem() const;
     void  endItem();

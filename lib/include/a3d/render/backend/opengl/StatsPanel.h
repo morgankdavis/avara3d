@@ -26,9 +26,9 @@ public:
     // [Internal Types]
 
     struct Sections {
-        bool simulation {true};
-        bool rendering {true};
+        bool simulation {false};
         bool physics {false};
+        bool rendering {false};
         bool application {false};
         bool gpuResources {false};
         bool scene {false};

@@ -61,9 +61,9 @@ bool App::drawDemoPanel() {
         _action = Action::Poke;
     }
 
+    panel.segmentedRow(3);
     switch (_action) {
         case Action::Drop:
-            panel.segmentedRow(3);
             if (panel.subOption("Rocks", _dropAction == DropAction::Rocks)) {
                 _dropAction = DropAction::Rocks;
             }
@@ -75,7 +75,6 @@ bool App::drawDemoPanel() {
             }
             break;
         case Action::Throw:
-            panel.segmentedRow(3);
             if (panel.subOption("Hammer", _throwAction == ThrowAction::Hammer)) {
                 _throwAction = ThrowAction::Hammer;
             }
@@ -87,7 +86,6 @@ bool App::drawDemoPanel() {
             }
             break;
         case Action::Poke:
-            panel.segmentedRow(3);
             if (panel.subOption("Soft", _pokiness == Pokiness::Soft)) {
                 _pokiness = Pokiness::Soft;
             }

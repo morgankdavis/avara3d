@@ -49,6 +49,7 @@ namespace {
     constexpr float STATS_INSET {12.0f};
     constexpr float STATS_TOP_MARGIN {4.0f};
     constexpr float STATS_HEADER_GAP {8.0f};
+    constexpr float STATS_GROUP_GAP {6.0f};
     constexpr float STATS_TITLE_FONT_SIZE {21.0f};
     constexpr float STATS_BODY_FONT_SIZE {15.0f};
     const string    STATS_TITLE_FONT {"Neuropol Nova Xp.ttf"};
@@ -156,7 +157,7 @@ namespace {
     void DrawSimulation(Panel& panel, const SimulationStats& sim, const PlotSamples& plots, string_view simTime) {
 
         panel.indent();
-        panel.plot(plots.steps, {.label = "steps",
+        panel.plot(plots.steps, {.label = "steps/frame",
                                  .value = FormatCount(sim.stepsThisUpdate),
                                  .height = 24.0f,
                                  .minimum = 0.0f,
@@ -207,6 +208,7 @@ namespace {
         DrawTiming(panel, "present", plots.presentTime, avg.presentTime);
         panel.value("panel", FormatTime(avg.panelTime));
 
+        panel.spacer(STATS_GROUP_GAP);
         panel.value("draw calls", FormatCount(stats.drawCalls()));
         panel.indent();
         panel.value("opaque", FormatCount(stats.opaqueDrawCalls));
@@ -214,6 +216,8 @@ namespace {
         panel.value("transparent", FormatCount(stats.transparentDrawCalls));
         panel.value("other", FormatCount(stats.otherDrawCalls));
         panel.unindent();
+
+        panel.spacer(STATS_GROUP_GAP);
         panel.value("triangles", FormatTriangles(stats.triangles));
         panel.value("pipeline changes", FormatCount(stats.pipelineChanges));
         panel.value("program changes", FormatCount(stats.programChanges));
@@ -234,6 +238,8 @@ namespace {
         panel.value("dynamic", FormatCount(stats.dynamicBodies));
         panel.value("kinematic", FormatCount(stats.kinematicBodies));
         panel.unindent();
+
+        panel.spacer(STATS_GROUP_GAP);
         panel.value("shapes", FormatCount(stats.shapeCount()));
         panel.indent();
         panel.value("primitive", FormatCount(stats.primitiveShapes));
@@ -241,7 +247,11 @@ namespace {
         panel.value("convex", FormatCount(stats.convexHullShapes));
         panel.value("concave", FormatCount(stats.concavePolyhedronShapes));
         panel.unindent();
+
+        panel.spacer(STATS_GROUP_GAP);
         panel.value("sleeping bodies", FormatCount(stats.sleepingBodies));
+
+        panel.spacer(STATS_GROUP_GAP);
         panel.value("contacts", FormatCount(stats.activeContacts));
         panel.unindent();
     }
@@ -267,6 +277,21 @@ namespace {
                        string_view             current) {
 
         panel.indent();
+        panel.plot(plots.gpuMemoryMiB, {.label = "current",
+                                        .value = current,
+                                        .height = 24.0f,
+                                        .minimum = 0.0f});
+        panel.value("peak", FormatMemorySize(stats.memory.peakTotalBytes));
+
+        panel.spacer(STATS_GROUP_GAP);
+        const auto usage = stats.memory.totalUsage();
+        panel.value("vertex buffers", FormatMemorySize(usage.vertexBufferBytes));
+        panel.value("index buffers", FormatMemorySize(usage.indexBufferBytes));
+        panel.value("textures", FormatMemorySize(usage.textureBytes));
+        panel.value("render targets", FormatMemorySize(usage.renderTargetBytes));
+        panel.value("uniforms", FormatMemorySize(usage.uniformBufferBytes));
+
+        panel.spacer(STATS_GROUP_GAP);
         panel.value("meshes", FormatCount(stats.meshes));
         panel.value("elements", FormatCount(stats.elements));
         panel.value("textures", FormatCount(stats.textures));
@@ -275,26 +300,10 @@ namespace {
         panel.value("programs", FormatCount(stats.programs));
         panel.value("render targets", FormatCount(stats.renderTargets));
 
-        panel.spacer(6.0f);
-        const auto usage = stats.memory.totalUsage();
-        panel.value("vertex buffers", FormatMemorySize(usage.vertexBufferBytes));
-        panel.value("index buffers", FormatMemorySize(usage.indexBufferBytes));
-        panel.value("textures", FormatMemorySize(usage.textureBytes));
-        panel.value("render targets", FormatMemorySize(usage.renderTargetBytes));
-        panel.value("uniforms", FormatMemorySize(usage.uniformBufferBytes));
-        panel.value("other", FormatMemorySize(usage.otherBytes));
-
-        panel.spacer(6.0f);
-        panel.plot(plots.gpuMemoryMiB, {.label = "current",
-                                        .value = current,
-                                        .height = 24.0f,
-                                        .minimum = 0.0f});
-        panel.value("peak", FormatMemorySize(stats.memory.peakTotalBytes));
-
-        panel.spacer(6.0f);
-        panel.value("created", FormatCount(stats.created));
-        panel.value("released", FormatCount(stats.released));
-        panel.value("uploaded", FormatMemorySize(stats.uploadedBytes));
+        panel.spacer(STATS_GROUP_GAP);
+        panel.value("created/frame", FormatCount(stats.created));
+        panel.value("released/frame", FormatCount(stats.released));
+        panel.value("uploaded/frame", FormatMemorySize(stats.uploadedBytes));
         panel.unindent();
     }
 
@@ -307,7 +316,7 @@ namespace {
         panel.value("elements", FormatCount(stats.elements));
         panel.value("triangles", FormatTriangles(stats.triangles));
 
-        panel.spacer(6.0f);
+        panel.spacer(STATS_GROUP_GAP);
         panel.value("lights", FormatCount(stats.lights));
         panel.indent();
         panel.value("ambient", FormatCount(stats.ambientLights));
@@ -316,7 +325,7 @@ namespace {
         panel.value("directional", FormatCount(stats.directionalLights));
         panel.unindent();
 
-        panel.spacer(6.0f);
+        panel.spacer(STATS_GROUP_GAP);
         panel.value("cameras", FormatCount(stats.cameras));
         panel.unindent();
     }
@@ -341,7 +350,7 @@ namespace {
         }
         field("gpu", util::string::Lowercase(gpu));
 
-        panel.spacer(6.0f);
+        panel.spacer(STATS_GROUP_GAP);
         const auto size = [](math::uvec2 dimensions) {
             return std::format("{}×{}", dimensions.x, dimensions.y);
         };
@@ -529,11 +538,11 @@ void StatsPanel::draw(const FrameStats&        stats,
     if (plotSection("simulation", simTime, _sections.simulation)) {
         DrawSimulation(panel, stats.simulation, _plots, simTime);
     }
-    if (plotSection("rendering", FormatTime(_averages.renderTime), _sections.rendering)) {
-        DrawRendering(panel, stats.rendering, _averages, _plots, gpuTimingAvailable);
-    }
     if (plotSection("physics", FormatTime(_averages.physicsStepTime), _sections.physics)) {
         DrawPhysics(panel, stats.physics, _averages, _plots);
+    }
+    if (plotSection("rendering", FormatTime(_averages.renderTime), _sections.rendering)) {
+        DrawRendering(panel, stats.rendering, _averages, _plots, gpuTimingAvailable);
     }
     if (plotSection("application", FormatTime(_averages.application.totalTime), _sections.application)) {
         DrawApplication(panel, _averages.application, _plots);
