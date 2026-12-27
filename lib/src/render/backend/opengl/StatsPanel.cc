@@ -463,15 +463,11 @@ void StatsPanel::draw(const FrameStats&        stats,
     const float width = math::clamp(viewport.x - 2.0f * STATS_INSET, 1.0f, STATS_WIDTH);
     float       bodyTop = 0.0f;
 
-    // temp
-    float scale = 0.75f;
-
     // only the logo and build information stay fixed
     {
         ui::Panel header("a3d.stats.header", {.width = width,
                                               .padding = {.top = STATS_TOP_MARGIN, .left = STATS_INSET},
                                               .anchor = Panel::Anchor::TopLeft,
-                                              .scale = scale,
                                               .interactive = false});
         DrawHeader(*_titleImFont, *_bodyImFont, showStats);
         // measure from the last header line so the gap stays fixed while scrolling
@@ -507,8 +503,7 @@ void StatsPanel::draw(const FrameStats&        stats,
 
     ui::Panel panel("a3d.stats", {.width = width,
                                   .padding = {.top = bodyTop, .bottom = STATS_INSET, .left = STATS_INSET},
-                                  .anchor = Panel::Anchor::TopLeft,
-                                  .scale = scale});
+                                  .anchor = Panel::Anchor::TopLeft});
 
     // keep all plots within a 16-bit draw list even without texture-backed lines
     auto& flags = ImGui::GetWindowDrawList()->Flags;

@@ -37,7 +37,6 @@ bool App::drawPanel() {
 
 bool App::drawDemoPanel() {
     const float PANEL_WIDTH {200.0f};
-    const float panelScale = env::is(Platform::Desktop) ? 0.75f : 1.00f;
 
     auto& runner = App::runner();
     auto& scene = App::scene();
@@ -45,7 +44,7 @@ bool App::drawDemoPanel() {
     auto& physicsWorld = *scene.physicsWorld();
 
     ui::Panel panel("controls",
-                    {.width = PANEL_WIDTH, .padding = {.top = 12.0f, .right = 12.0f}, .scale = panelScale});
+                    {.width = PANEL_WIDTH, .padding = {.top = 12.0f, .right = 12.0f}});
 
     // -- action --
 
