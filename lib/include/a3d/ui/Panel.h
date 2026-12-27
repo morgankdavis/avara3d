@@ -106,6 +106,13 @@ public:
         }
     };
 
+    /** @brief One label and its corresponding value in a radioRow(). */
+    template<typename T>
+    struct RadioOption {
+        std::string_view label;
+        T                value;
+    };
+
     /** @brief Appearance and expansion behavior of a section heading. */
     struct SectionConfig {
         bool uppercase {false}; ///< Capitalize the heading, leaving the summary unchanged.
@@ -376,11 +383,39 @@ public:
      * @brief Draws a radio button and reports activation of its indicator or label once.
      *
      * The caller supplies @p selected and manages the choice for the group.
-     * Use row() for one horizontal group or emit buttons individually for a vertical list.
+     * Use row() for equal-width columns or radioRow() for equal spacing around the choices.
      *
      * @throws std::invalid_argument if @p label is empty.
      */
     bool radio(std::string_view label, bool selected, Padding padding = Padding::Default());
+
+    /**
+     * @brief Draws a radio group with equal gaps between choices and at both ends.
+     *
+     * Each indicator and label stays together. The group fills one panel item after
+     * applying @p padding. A single choice is centered. When space is tight, the
+     * tab frame keeps its minimum padding and labels are clipped as needed.
+     * Supply distinct labels and values.
+     * Returns true when the selected value changes.
+     *
+     * @code
+     * panel.radioRow(tool, {{"Move", Tool::Move}, {"Rotate", Tool::Rotate}, {"Scale", Tool::Scale}});
+     * @endcode
+     *
+     * @throws std::invalid_argument if any label is empty.
+     */
+    template<typename T, std::size_t N>
+    bool radioRow(T& value, const RadioOption<T> (&options)[N], Padding padding = Padding::Default()) {
+        RadioItem items[N];
+        for (std::size_t i = 0; i < N; ++i) {
+            items[i] = {options[i].label, options[i].value == value};
+        }
+        if (const auto changed = drawRadioRow(items, padding)) {
+            value = options[*changed].value;
+            return true;
+        }
+        return false;
+    }
 
     /**
      * @brief Draws a floating-point slider and reports whether @p value changed.
@@ -443,10 +478,22 @@ private:
         float    selectedRight {};
     };
 
+    struct RadioItem {
+        std::string_view label;
+        bool             selected;
+        float            labelWidth {};
+        float            labelHeight {};
+        float            diameter {};
+
+        void measure(float indicatorDiameter);
+    };
+
     struct RadioMark {
         float x;
         float y;
         float radius;
+
+        void draw() const;
     };
 
     // [Private Member Functions]
@@ -469,6 +516,8 @@ private:
                       SectionConfig    config,
                       Padding          padding);
     bool  drawButton(std::string_view label, bool selected, Padding padding, bool subordinate = false);
+    bool  drawRadio(const RadioItem& item, float x, float y, float width, std::optional<RadioMark>* mark) const;
+    std::optional<std::size_t> drawRadioRow(std::span<RadioItem> items, Padding padding);
 
     template<typename T>
     bool        drawSlider(std::string_view label,

@@ -505,42 +505,17 @@ bool Panel::radio(string_view label, bool selected, Padding padding) {
     const ImVec2 position = ImGui::GetCursorScreenPos();
     const float  contentWidth = a3d::math::max(1.0f, width - padding.left - padding.right);
     const float  height = ImGui::GetFrameHeight();
-    const ImVec2 size = ImGui::CalcTextSize(label.data(), label.data() + label.size());
     const float  diameter = a3d::math::min(SnapPixel(scaled(RADIO_DIAMETER)),
                                           a3d::math::min(height, contentWidth));
+    RadioItem    item {label, selected};
+    item.measure(diameter);
 
     // Put the space between columns before each circle. Keep the last label inside the row.
-    const float  spacing = _rowItemCount > 1 ? a3d::math::floor(_rowSpacing) : 0.0f;
-    const float  span = contentWidth + (_rowItemsRemaining > 1 ? spacing : 0.0f);
-    const float  inset = a3d::math::clamp(span - diameter - size.x - 1.0f, 0.0f, spacing);
-    const ImVec2 origin {position.x + padding.left + inset, position.y + padding.top};
-    const ImVec2 limit {position.x + padding.left + span, origin.y + height};
-    const bool pressed = ChoiceButton("##radio", label, origin, limit);
-
-    if (ImGui::IsItemVisible()) {
-        const float  gap = a3d::math::min(SnapPixel(scaled(RADIO_LABEL_GAP)),
-                                         a3d::math::max(1.0f, span - inset - diameter - size.x));
-        const float  labelOffset = diameter + gap;
-        const float  left = SnapPixel(origin.x);
-        const ImVec2 center {left + diameter * 0.5f, origin.y + height * 0.5f};
-        const ImVec2 text {SnapPixel(left + labelOffset), SnapPixel(center.y - size.y * 0.5f)};
-
-        ImDrawList* drawList = ImGui::GetWindowDrawList();
-        drawList->PushClipRect(origin, limit, true);
-        drawList->AddCircleFilled(center, diameter * 0.5f, ImGui::GetColorU32(CONTROL_BACKGROUND_COLOR));
-        drawList->AddCircle(center, diameter * 0.5f, ImGui::GetColorU32(TOGGLE_BORDER_COLOR), 0, scaled(1.0f));
-        if (_rowItemsRemaining != 0) {
-            // Wait for the entire row so a later click can replace the previous mark on this frame.
-            if (pressed || (selected && !_rowRadio)) {
-                _rowRadio = RadioMark {center.x, center.y, diameter * 0.24f};
-            }
-        }
-        else if (selected) {
-            drawList->AddCircleFilled(center, diameter * 0.24f, ImGui::GetColorU32(CHECK_MARK_COLOR));
-        }
-        DrawShadowedText(text, label, _shadowOffset);
-        drawList->PopClipRect();
-    }
+    const float spacing = _rowItemCount > 1 ? a3d::math::floor(_rowSpacing) : 0.0f;
+    const float span = contentWidth + (_rowItemsRemaining > 1 ? spacing : 0.0f);
+    const float inset = a3d::math::clamp(span - diameter - item.labelWidth - 1.0f, 0.0f, spacing);
+    const bool  pressed = drawRadio(item, position.x + padding.left + inset, position.y + padding.top,
+                                    span - inset, _rowItemsRemaining ? &_rowRadio : nullptr);
 
     ImGui::SetCursorScreenPos(position);
     ImGui::Dummy({width, padding.top + height + padding.bottom});
@@ -937,8 +912,7 @@ void Panel::endItem() {
     _segmentedRow = false;
 
     if (_rowRadio) {
-        ImGui::GetWindowDrawList()->AddCircleFilled({_rowRadio->x, _rowRadio->y}, _rowRadio->radius,
-                                                  ImGui::GetColorU32(CHECK_MARK_COLOR));
+        _rowRadio->draw();
         _rowRadio.reset();
     }
 }
@@ -1266,6 +1240,118 @@ bool Panel::drawButton(string_view label, bool selected, Padding padding, bool s
     endItem();
 
     return pressed;
+}
+
+void Panel::RadioItem::measure(float indicatorDiameter) {
+    const ImVec2 size = ImGui::CalcTextSize(label.data(), label.data() + label.size());
+    labelWidth = size.x;
+    labelHeight = size.y;
+    diameter = indicatorDiameter;
+}
+
+void Panel::RadioMark::draw() const {
+    ImGui::GetWindowDrawList()->AddCircleFilled({x, y}, radius, ImGui::GetColorU32(CHECK_MARK_COLOR));
+}
+
+bool Panel::drawRadio(const RadioItem& item, float x, float y, float width, optional<RadioMark>* mark) const {
+
+    const float  height = ImGui::GetFrameHeight();
+    const ImVec2 origin {x, y};
+    const ImVec2 limit {x + width, y + height};
+    const bool   pressed = ChoiceButton("##radio", item.label, origin, limit);
+
+    if (ImGui::IsItemVisible()) {
+        const float  diameter = a3d::math::min(item.diameter, width);
+        const float  gap = a3d::math::min(SnapPixel(scaled(RADIO_LABEL_GAP)),
+                                         a3d::math::max(1.0f, width - diameter - item.labelWidth));
+        const float  left = SnapPixel(x);
+        const ImVec2 center {left + diameter * 0.5f, y + height * 0.5f};
+        const ImVec2 text {SnapPixel(left + diameter + gap), SnapPixel(center.y - item.labelHeight * 0.5f)};
+
+        ImDrawList* drawList = ImGui::GetWindowDrawList();
+        drawList->PushClipRect(origin, limit, true);
+        drawList->AddCircleFilled(center, diameter * 0.5f, ImGui::GetColorU32(CONTROL_BACKGROUND_COLOR));
+        drawList->AddCircle(center, diameter * 0.5f, ImGui::GetColorU32(TOGGLE_BORDER_COLOR), 0, scaled(1.0f));
+        const RadioMark dot {center.x, center.y, diameter * 0.24f};
+        if (mark) {
+            // A later click in this row can replace an earlier selection on the same frame.
+            if (pressed || (item.selected && !*mark)) {
+                *mark = dot;
+            }
+        }
+        else if (item.selected) {
+            dot.draw();
+        }
+        DrawShadowedText(text, item.label, _shadowOffset);
+        drawList->PopClipRect();
+    }
+    return pressed;
+}
+
+optional<size_t> Panel::drawRadioRow(span<RadioItem> items, Padding padding) {
+
+    for (const auto& item : items) {
+        if (item.label.empty()) {
+            throw invalid_argument("Panel radio label cannot be empty.");
+        }
+    }
+
+    const float width = beginItem(padding);
+    if (!_visible) {
+        endItem();
+        return nullopt;
+    }
+
+    const ImVec2 position = ImGui::GetCursorScreenPos();
+    const float  left = SnapPixel(position.x + padding.left);
+    const float  available = a3d::math::max(1.0f, SnapPixel(position.x + width - padding.right) - left);
+    const float  height = ImGui::GetFrameHeight();
+    const float  diameter = a3d::math::min(SnapPixel(scaled(RADIO_DIAMETER)), height);
+    const float  prefix = diameter + SnapPixel(scaled(RADIO_LABEL_GAP));
+
+    float total = 0.0f;
+    for (auto& item : items) {
+        item.measure(diameter);
+        total += prefix + item.labelWidth;
+    }
+
+    // Count the tab body's existing padding toward the two outer gaps.
+    const bool  fullTabRow = _tabs && _rowItemsRemaining == 0 && _indentDepth == _tabs->indentDepth;
+    const float inset = fullTabRow ? position.x - _tabs->left : 0.0f;
+    const float extra = a3d::math::max(0.0f, available - total);
+    float       gap = (extra + 2.0f * inset) / static_cast<float>(items.size() + 1);
+    float       offset = gap - inset;
+    if (offset < 0.0f && items.size() > 1) {
+        // Keep the minimum tab padding when there isn't room for equal gaps.
+        offset = 0.0f;
+        gap = extra / static_cast<float>(items.size() - 1);
+    }
+
+    // Snap cumulative widths so rounding never accumulates across the row.
+    const float         fit = total > available ? available / total : 1.0f;
+    optional<RadioMark> mark;
+    optional<size_t>    changed;
+    for (size_t i = 0; i < items.size(); ++i) {
+        const auto& item = items[i];
+        const float x = left + SnapPixel(offset);
+        offset += (prefix + item.labelWidth) * fit;
+        const float itemWidth = left + SnapPixel(offset) - x;
+        if (itemWidth > 0.0f) {
+            const bool pressed = drawRadio(item, x, position.y + padding.top, itemWidth, &mark);
+            if (pressed && !item.selected) {
+                changed = i;
+            }
+        }
+        offset += gap;
+    }
+    if (mark) {
+        mark->draw();
+    }
+
+    ImGui::SetCursorScreenPos(position);
+    ImGui::Dummy({width, padding.top + height + padding.bottom});
+    endItem();
+    return changed;
 }
 
 template<typename T>

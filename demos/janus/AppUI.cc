@@ -148,40 +148,21 @@ bool App::drawPanel(float scale) {
         _action = Action::Poke;
     }
 
-    panel.row(3);
     switch (_action) {
         case Action::Drop:
-            if (panel.radio("Rocks", _dropAction == DropAction::Rocks)) {
-                _dropAction = DropAction::Rocks;
-            }
-            if (panel.radio("Coins", _dropAction == DropAction::Coins)) {
-                _dropAction = DropAction::Coins;
-            }
-            if (panel.radio("Balls", _dropAction == DropAction::Balls)) {
-                _dropAction = DropAction::Balls;
-            }
+            panel.radioRow(_dropAction, {{"Rocks", DropAction::Rocks},
+                                         {"Coins", DropAction::Coins},
+                                         {"Balls", DropAction::Balls}});
             break;
         case Action::Throw:
-            if (panel.radio("Hammer", _throwAction == ThrowAction::Hammer)) {
-                _throwAction = ThrowAction::Hammer;
-            }
-            if (panel.radio("Hula", _throwAction == ThrowAction::Hula)) {
-                _throwAction = ThrowAction::Hula;
-            }
-            if (panel.radio("Duck", _throwAction == ThrowAction::Duck)) {
-                _throwAction = ThrowAction::Duck;
-            }
+            panel.radioRow(_throwAction, {{"Hammer", ThrowAction::Hammer},
+                                          {"Hula", ThrowAction::Hula},
+                                          {"Duck", ThrowAction::Duck}});
             break;
         case Action::Poke:
-            if (panel.radio("Soft", _pokiness == Pokiness::Soft)) {
-                _pokiness = Pokiness::Soft;
-            }
-            if (panel.radio("Hard", _pokiness == Pokiness::Hard)) {
-                _pokiness = Pokiness::Hard;
-            }
-            if (panel.radio("Flip", _pokiness == Pokiness::Flip)) {
-                _pokiness = Pokiness::Flip;
-            }
+            panel.radioRow(_pokiness, {{"Soft", Pokiness::Soft},
+                                       {"Hard", Pokiness::Hard},
+                                       {"Flip", Pokiness::Flip}});
             break;
     }
     panel.endTabs();
