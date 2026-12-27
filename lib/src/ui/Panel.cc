@@ -17,6 +17,7 @@
 #include <string>
 
 #include <imgui/imgui.h>
+#include <imgui/imgui_internal.h>
 
 #include "a3d/Assert.h"
 #include "a3d/Math.h"
@@ -42,7 +43,7 @@ namespace {
     constexpr float TOGGLE_LABEL_GAP {8.0f};
     constexpr float SLIDER_MIN_WIDTH {48.0f};
     constexpr float SLIDER_GRAB_WIDTH {8.0f};
-    constexpr float SCROLLBAR_WIDTH {6.0f};
+    constexpr float SCROLLBAR_GRAB_WIDTH {4.0f};
     constexpr float SCROLLBAR_GAP {6.0f};
 
     // hovered: mouse over the control
@@ -117,7 +118,6 @@ Panel::Panel(string_view id, const Options& options):
     _windowName {},
     _scale {options.scale},
     _shadowOffset {},
-    _scrollbarGap {},
     _interactive {options.interactive},
     _indentDepth {0},
     _rowItemsRemaining {0},
@@ -190,8 +190,7 @@ Panel::Panel(string_view id, const Options& options):
 
     ImGui::PushFont(panelFont, scaled(PANEL_FONT_SIZE));
 
-    const float scrollbarWidth = a3d::math::max(1.0f, SnapPixel(scaled(SCROLLBAR_WIDTH)));
-    pushStyle(scrollbarWidth);
+    pushStyle();
 
     const bool right = options.anchor == Anchor::TopRight || options.anchor == Anchor::BottomRight;
     const bool bottom = options.anchor == Anchor::BottomLeft || options.anchor == Anchor::BottomRight;
@@ -210,11 +209,10 @@ Panel::Panel(string_view id, const Options& options):
                              | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoMove
                              | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoNav
                              | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_AlwaysAutoResize
-                             | ImGuiWindowFlags_NoFocusOnAppearing;
+                             | ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoScrollbar;
 
     if (!_interactive) {
         flags |= ImGuiWindowFlags_NoInputs;
-        // Begin() handles the scrollbar itself, including any drag already in progress.
         ImGui::PushStyleVar(ImGuiStyleVar_DisabledAlpha, 1.0f);
         ImGui::BeginDisabled();
     }
@@ -229,19 +227,7 @@ Panel::Panel(string_view id, const Options& options):
 
     _hovered = _interactive && ImGui::IsWindowHovered(ImGuiHoveredFlags_RootAndChildWindows);
 
-    if (ImGui::GetScrollMaxY() > 0.0f) {
-        // ImGui already reserves the track. Round the combined width once so
-        // the gap absorbs any fractional pixel at non-integer scales.
-        const float reserved = SnapPixel(scaled(SCROLLBAR_WIDTH + SCROLLBAR_GAP));
-        _scrollbarGap = a3d::math::max(0.0f, reserved - scrollbarWidth);
-    }
-
-    if (_scrollbarGap > 0.0f) {
-        // Keep long labels and shadows out of the gap as well.
-        const ImVec2 origin = ImGui::GetWindowPos();
-        const ImVec2 limit {origin.x + availableWidth(), origin.y + ImGui::GetWindowHeight()};
-        ImGui::PushClipRect(origin, limit, true);
-    }
+    beginScrollbar();
 
     if (!_interactive) {
         // Keep active clicks and drags from carrying over to read-only controls.
@@ -261,10 +247,7 @@ Panel::~Panel() {
         ImGui::PopID();
     }
 
-    if (_scrollbarGap > 0.0f) {
-        ImGui::PopClipRect();
-    }
-
+    endScrollbar();
     ImGui::End();
 
     if (!_interactive) {
@@ -531,10 +514,10 @@ float Panel::scaled(float units) const {
 }
 
 float Panel::availableWidth() const {
-    return a3d::math::max(1.0f, ImGui::GetContentRegionAvail().x - _scrollbarGap);
+    return a3d::math::max(1.0f, ImGui::GetContentRegionAvail().x - _scrollbarInset);
 }
 
-void Panel::pushStyle(float scrollbarWidth) {
+void Panel::pushStyle() {
 
     const auto pushVar = [this](ImGuiStyleVar key, auto value) {
         ImGui::PushStyleVar(key, value);
@@ -557,8 +540,7 @@ void Panel::pushStyle(float scrollbarWidth) {
     pushVar(ImGuiStyleVar_FrameBorderSize, scaled(1.0f));
     pushVar(ImGuiStyleVar_FrameRounding, rounding);
 
-    pushVar(ImGuiStyleVar_ScrollbarSize, scrollbarWidth);
-    pushVar(ImGuiStyleVar_ScrollbarPadding, SnapPixel(scaled(1.0f)));
+    pushVar(ImGuiStyleVar_ScrollbarPadding, 0.0f);
     pushVar(ImGuiStyleVar_ScrollbarRounding, rounding);
     pushVar(ImGuiStyleVar_GrabMinSize, scaled(16.0f));
     if constexpr (!ROUNDED_CORNERS) {
@@ -571,10 +553,68 @@ void Panel::pushStyle(float scrollbarWidth) {
     pushColor(ImGuiCol_ButtonActive, BUTTON_ACTIVE_COLOR);
     pushColor(ImGuiCol_Border, BORDER_COLOR);
     pushColor(ImGuiCol_BorderShadow, BORDER_SHADOW_COLOR);
-    pushColor(ImGuiCol_ScrollbarBg, CONTROL_BACKGROUND_COLOR);
+    pushColor(ImGuiCol_ScrollbarBg, TRANSPARENT_COLOR);
     pushColor(ImGuiCol_ScrollbarGrab, SCROLLBAR_GRAB_COLOR);
     pushColor(ImGuiCol_ScrollbarGrabHovered, SCROLLBAR_GRAB_HOVERED_COLOR);
     pushColor(ImGuiCol_ScrollbarGrabActive, SCROLLBAR_GRAB_ACTIVE_COLOR);
+}
+
+void Panel::beginScrollbar() {
+
+    const float maxScroll = ImGui::GetScrollMaxY();
+    if (!_visible || !_interactive || maxScroll <= 0.0f) {
+        return;
+    }
+
+    const ImGuiID id = ImGui::GetWindowScrollbarID(ImGui::GetCurrentWindowRead(), ImGuiAxis_Y);
+    const bool    dragging = ImGui::GetActiveID() == id;
+    if (!dragging && !ImGui::IsWindowHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem)) {
+        return;
+    }
+
+    const ImVec2 origin = ImGui::GetWindowPos();
+    const ImVec2 size = ImGui::GetWindowSize();
+    const auto   padding = [this](float units, float extent) {
+        return a3d::math::clamp(SnapPixel(scaled(units)), 0.0f, a3d::math::floor((extent - 1.0f) * 0.5f));
+    };
+    const float  padX = padding(SCROLLBAR_PADDING_X, size.x);
+    const float  padY = padding(SCROLLBAR_PADDING_Y, size.y);
+    const float  grabWidth = a3d::math::max(1.0f, SnapPixel(scaled(SCROLLBAR_GRAB_WIDTH)));
+    const float  width = a3d::math::min(size.x, grabWidth + 2.0f * padX);
+    const ImVec2 limit {origin.x + size.x, origin.y + size.y};
+    const ImVec2 track {limit.x - width, origin.y};
+    const ImRect inner {track.x + padX, track.y + padY, limit.x - padX, limit.y - padY};
+
+    _scrollbarVisible = true;
+    ImDrawList* drawList = ImGui::GetWindowDrawList();
+
+    auto& style = ImGui::GetStyle();
+    drawList->AddRectFilled(track, limit, ImGui::GetColorU32(CONTROL_BACKGROUND_COLOR),
+                            style.ScrollbarRounding);
+
+    // keep ImGui's drag and paging behavior, including the padding in the hit area
+    const ImVec2 savedPadding = style.TouchExtraPadding;
+    style.TouchExtraPadding = {padX, padY};
+    const auto current = static_cast<ImS64>(ImGui::GetScrollY());
+    ImS64      scroll = current;
+    ImGui::ScrollbarEx(inner, id, ImGuiAxis_Y, &scroll, static_cast<ImS64>(size.y),
+                       static_cast<ImS64>(size.y + maxScroll));
+    style.TouchExtraPadding = savedPadding;
+    if (scroll != current) {
+        ImGui::SetScrollY(static_cast<float>(scroll));
+    }
+
+    _scrollbarInset = width + SnapPixel(scaled(SCROLLBAR_GAP));
+    ImGui::PushClipRect(origin, {origin.x + availableWidth(), limit.y}, true);
+}
+
+void Panel::endScrollbar() {
+
+    if (!_scrollbarVisible) {
+        return;
+    }
+
+    ImGui::PopClipRect();
 }
 
 void Panel::popIndent() {
@@ -722,8 +762,9 @@ bool Panel::drawSection(string_view   text,
     const ImVec2 position = ImGui::GetCursorScreenPos();
     const float  contentWidth = a3d::math::max(1.0f, width - padding.left - padding.right);
     const ImVec2 origin {position.x + padding.left, position.y + padding.top};
-    const float  textHeight = sectionText.find('\n') == string::npos ? ImGui::GetTextLineHeight()
-                                                                    : ImGui::CalcTextSize(sectionText.c_str()).y;
+    const float  textHeight = sectionText.find('\n') == string::npos
+                                  ? ImGui::GetTextLineHeight()
+                                  : ImGui::CalcTextSize(sectionText.c_str()).y;
     const float  height = padding.top + textHeight + padding.bottom;
     const ImVec2 limit {origin.x + contentWidth, origin.y + textHeight};
 
@@ -759,7 +800,8 @@ bool Panel::drawSection(string_view   text,
 
     if (expanded) {
         if (hovered || active) {
-            const ImU32 fill = active ? ImGui::GetColorU32(SECTION_ACTIVE_COLOR) : ImGui::GetColorU32(SECTION_HOVERED_COLOR);
+            const ImU32 fill =
+                active ? ImGui::GetColorU32(SECTION_ACTIVE_COLOR) : ImGui::GetColorU32(SECTION_HOVERED_COLOR);
             drawList->AddRectFilled(origin, limit, fill, ImGui::GetStyle().FrameRounding);
         }
 
@@ -789,9 +831,8 @@ bool Panel::drawSection(string_view   text,
         }
     }
 
-    ImFont* titleFont = expanded && BOLD_SECTION_TITLES
-                            ? static_cast<ImFont*>(ImGui::GetIO().Fonts->UserData)
-                            : nullptr;
+    ImFont* titleFont =
+        expanded && BOLD_SECTION_TITLES ? static_cast<ImFont*>(ImGui::GetIO().Fonts->UserData) : nullptr;
     if (titleFont) {
         ImGui::PushFont(titleFont, 0.0f);
     }
@@ -1131,9 +1172,7 @@ namespace {
             //                                 color);
             // }
             else { // pointing left
-                drawList->AddTriangleFilled({x + half, y - radius},
-                                            {x + half, y + radius},
-                                            {x - half, y},
+                drawList->AddTriangleFilled({x + half, y - radius}, {x + half, y + radius}, {x - half, y},
                                             color);
             }
         };

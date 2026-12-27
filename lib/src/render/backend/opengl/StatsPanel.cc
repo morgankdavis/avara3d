@@ -45,7 +45,7 @@ namespace {
 
     // [Private Constants]
 
-    constexpr float STATS_WIDTH {225.0f};
+    constexpr float STATS_WIDTH {200.0f};
     constexpr float STATS_INSET {12.0f};
     constexpr float STATS_TITLE_FONT_SIZE {21.0f};
     constexpr float STATS_BODY_FONT_SIZE {15.0f};
@@ -254,7 +254,7 @@ namespace {
         panel.value("scene did step", FormatTime(avg.sceneDidStepTime));
         panel.value("frame did begin", FormatTime(avg.frameDidBeginTime));
         panel.value("contact did begin", FormatTime(avg.contactDidBeginTime));
-        panel.value("contact did continue", FormatTime(avg.contactDidContinueTime));
+        panel.value("contact did cont.", FormatTime(avg.contactDidContinueTime));
         panel.value("contact did end", FormatTime(avg.contactDidEndTime));
         panel.unindent();
     }
@@ -330,7 +330,11 @@ namespace {
         field("renderer", graphics.renderer);
         field("version", graphics.version);
         field("vendor", graphics.vendor);
-        field("gpu", graphics.gpu);
+        string_view gpu = graphics.gpu;
+        if (gpu.ends_with(')')) {
+            gpu = gpu.substr(0, gpu.rfind(" ("));
+        }
+        field("gpu", gpu);
 
         panel.spacer(6.0f);
         const auto size = [](math::uvec2 dimensions) {

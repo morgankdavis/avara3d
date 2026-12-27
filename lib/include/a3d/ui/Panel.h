@@ -50,9 +50,12 @@ class Panel {
 public:
     // [Public Constants]
 
-    static constexpr float SECTION_INDENT {0.0f}; ///< collapsible title inset and default indent width
+    static constexpr float SECTION_INDENT {8.0f}; ///< collapsible title inset and default indent width
     static constexpr bool  BOLD_SECTION_TITLES {true}; ///< use Bold for collapsible titles when available
     static constexpr bool  ROUNDED_CORNERS {false}; ///< use rounded corners for panel controls and scrollbars
+
+    static constexpr float SCROLLBAR_PADDING_X {0.0f}; ///< track padding on the left and right of the grab
+    static constexpr float SCROLLBAR_PADDING_Y {0.0f}; ///< track padding above and below the grab
 
     // [Public Types]
 
@@ -89,9 +92,9 @@ public:
      *
      * Height follows the contents up to the available space or maxHeight.
      * If space is tight, the anchored edge takes priority, leaving at least
-     * four pixels for the panel. Overflow adds a vertical scrollbar inside
-     * the panel width. Interactive panels accept mouse wheel and scrollbar input.
-     * Scroll position is retained per panel id.
+     * four pixels for the panel. interactive panels show a scrollbar on hover
+     * when content overflows and keep it visible during a drag. each panel id
+     * retains its own scroll position
      */
     struct Options {
         float                width {260.0f}; ///< Panel width before scaling.
@@ -371,7 +374,9 @@ private:
 
     float scaled(float units) const;
     float availableWidth() const;
-    void  pushStyle(float scrollbarWidth);
+    void  pushStyle();
+    void  beginScrollbar();
+    void  endScrollbar();
     void  popIndent();
     void  beginRow(unsigned itemCount, bool segmented);
     float beginItem(Padding& padding) const;
@@ -398,10 +403,12 @@ private:
     std::string _windowName;
     float       _scale;
     float       _shadowOffset;
-    float       _scrollbarGap;
+    float       _scrollbarInset {};
     int         _styleVarCount {};
     int         _styleColorCount {};
     bool        _interactive;
+    bool        _scrollbarVisible {};
+    bool        _scrollbarHovered {};
     unsigned    _indentDepth;
     unsigned    _rowItemsRemaining;
     unsigned    _rowItemCount;
