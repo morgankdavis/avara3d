@@ -30,7 +30,7 @@ namespace a3d::ui {
  * specified number of subsequent items horizontally with equal widths.
  * Finish each row before starting another row or changing indentation.
  * Give interactive controls of the same kind distinct labels within a panel.
- * Rows, sections and indentation do not create separate identity scopes.
+ * Rows, sections, tabs and indentation do not create separate identity scopes.
  *
  * @note when migrating from margin, use .padding = {.top = 12.0f, .right = 12.0f}
  * for the previous top-right inset. use designated SectionConfig fields now that
@@ -271,7 +271,7 @@ public:
     /**
      * @brief Restore the left edge in effect before the most recent indent().
      *
-     * @throws std::logic_error if no indent is active or a row is incomplete.
+     * @throws std::logic_error if no indent is active in the current scope or a row is incomplete.
      */
     void unindent();
 
@@ -296,6 +296,54 @@ public:
      * @throws std::logic_error if the previous row is incomplete.
      */
     void segmentedRow(unsigned itemCount, float inset = 0.0f);
+
+    /**
+     * @brief Begins a row of equal-width tabs attached to a shared content frame.
+     *
+     * Call tab() exactly @p tabCount times, then emit the selected tab's contents
+     * using ordinary panel controls. Finish the frame with endTabs(). The optional
+     * @p inset applies to both sides of the entire group in logical UI units.
+     *
+     * @code
+     * panel.beginTabs(2);
+     * if (panel.tab("Drop", action == Action::Drop)) {
+     *     action = Action::Drop;
+     * }
+     * if (panel.tab("Throw", action == Action::Throw)) {
+     *     action = Action::Throw;
+     * }
+     * if (action == Action::Drop) {
+     *     drawDropOptions(panel);
+     * }
+     * else {
+     *     drawThrowOptions(panel);
+     * }
+     * panel.endTabs();
+     * @endcode
+     *
+     * @throws std::invalid_argument if @p tabCount is zero or @p inset is negative or non-finite.
+     * @throws std::logic_error if a row is incomplete or another tab group is open.
+     */
+    void beginTabs(unsigned tabCount, float inset = 0.0f);
+
+    /**
+     * @brief Draws one tab header and reports activation once.
+     *
+     * The caller owns the selection. Pass true for the current tab and update
+     * the selection on activation before drawing the contents of the group.
+     *
+     * @throws std::invalid_argument if @p label is empty.
+     * @throws std::logic_error if no more tab headers are expected.
+     */
+    bool tab(std::string_view label, bool selected);
+
+    /**
+     * @brief Closes the frame around the selected tab's contents.
+     *
+     * @throws std::logic_error if no group is open, headers or a row are incomplete,
+     *         or an indent inside the group has not been closed.
+     */
+    void endTabs();
 
     /**
      * @brief Draws a button and reports activation once.
@@ -323,6 +371,16 @@ public:
      * @throws std::invalid_argument if @p label is empty.
      */
     bool subOption(std::string_view label, bool selected, Padding padding = {2.0f, 0.0f, 0.0f, 0.0f});
+
+    /**
+     * @brief Draws a radio button and reports activation of its indicator or label once.
+     *
+     * The caller supplies @p selected and manages the choice for the group.
+     * Use row() for one horizontal group or emit buttons individually for a vertical list.
+     *
+     * @throws std::invalid_argument if @p label is empty.
+     */
+    bool radio(std::string_view label, bool selected, Padding padding = Padding::Default());
 
     /**
      * @brief Draws a floating-point slider and reports whether @p value changed.
@@ -371,6 +429,26 @@ public:
     bool hovered() const;
 
 private:
+    // [Private Types]
+
+    struct Tabs {
+        unsigned indentDepth {};
+        bool     headers {true};
+        float    inset {};
+        float    left {};
+        float    right {};
+        float    top {};
+        float    bodyTop {};
+        float    selectedLeft {};
+        float    selectedRight {};
+    };
+
+    struct RadioMark {
+        float x;
+        float y;
+        float radius;
+    };
+
     // [Private Member Functions]
 
     float scaled(float units) const;
@@ -380,6 +458,7 @@ private:
     void  endScrollbar();
     void  popIndent();
     void  beginRow(unsigned itemCount, bool segmented, float inset);
+    void  finishTabs();
     float beginItem(Padding& padding) const;
     float beginItem() const;
     void  endItem();
@@ -418,6 +497,9 @@ private:
     bool        _segmentedRow;
     bool        _visible;
     bool        _hovered;
+
+    std::optional<Tabs>      _tabs;
+    std::optional<RadioMark> _rowRadio;
 };
 
 } // namespace a3d::ui

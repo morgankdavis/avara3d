@@ -43,53 +43,54 @@ bool App::drawPanel(float scale) {
     panel.section("action", {.bold = true}, {.top = 0.0f, .bottom = 12.0f});
     panel.indent();
 
-    panel.segmentedRow(3);
-    if (panel.option("Drop", _action == Action::Drop)) {
+    panel.beginTabs(3);
+    if (panel.tab("Drop", _action == Action::Drop)) {
         _action = Action::Drop;
     }
-    if (panel.option("Throw", _action == Action::Throw)) {
+    if (panel.tab("Throw", _action == Action::Throw)) {
         _action = Action::Throw;
     }
-    if (panel.option("Poke", _action == Action::Poke)) {
+    if (panel.tab("Poke", _action == Action::Poke)) {
         _action = Action::Poke;
     }
 
-    panel.segmentedRow(3);
+    panel.row(3);
     switch (_action) {
         case Action::Drop:
-            if (panel.subOption("Rocks", _dropAction == DropAction::Rocks)) {
+            if (panel.radio("Rocks", _dropAction == DropAction::Rocks)) {
                 _dropAction = DropAction::Rocks;
             }
-            if (panel.subOption("Coins", _dropAction == DropAction::Coins)) {
+            if (panel.radio("Coins", _dropAction == DropAction::Coins)) {
                 _dropAction = DropAction::Coins;
             }
-            if (panel.subOption("Balls", _dropAction == DropAction::Balls)) {
+            if (panel.radio("Balls", _dropAction == DropAction::Balls)) {
                 _dropAction = DropAction::Balls;
             }
             break;
         case Action::Throw:
-            if (panel.subOption("Hammer", _throwAction == ThrowAction::Hammer)) {
+            if (panel.radio("Hammer", _throwAction == ThrowAction::Hammer)) {
                 _throwAction = ThrowAction::Hammer;
             }
-            if (panel.subOption("Hula", _throwAction == ThrowAction::Hula)) {
+            if (panel.radio("Hula", _throwAction == ThrowAction::Hula)) {
                 _throwAction = ThrowAction::Hula;
             }
-            if (panel.subOption("Duck", _throwAction == ThrowAction::Duck)) {
+            if (panel.radio("Duck", _throwAction == ThrowAction::Duck)) {
                 _throwAction = ThrowAction::Duck;
             }
             break;
         case Action::Poke:
-            if (panel.subOption("Soft", _pokiness == Pokiness::Soft)) {
+            if (panel.radio("Soft", _pokiness == Pokiness::Soft)) {
                 _pokiness = Pokiness::Soft;
             }
-            if (panel.subOption("Hard", _pokiness == Pokiness::Hard)) {
+            if (panel.radio("Hard", _pokiness == Pokiness::Hard)) {
                 _pokiness = Pokiness::Hard;
             }
-            if (panel.subOption("Flip", _pokiness == Pokiness::Flip)) {
+            if (panel.radio("Flip", _pokiness == Pokiness::Flip)) {
                 _pokiness = Pokiness::Flip;
             }
             break;
     }
+    panel.endTabs();
     panel.unindent();
 
     // -- simulation --

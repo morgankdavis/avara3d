@@ -11,6 +11,7 @@
 #include "PanelDrawing.h"
 
 #include <cstdio>
+#include <exception>
 #include <functional>
 #include <limits>
 #include <stdexcept>
@@ -41,6 +42,10 @@ namespace {
     constexpr float SECTION_ARROW_RADIUS {4.0f};
     constexpr float TOGGLE_BOX_SIZE {16.0f};
     constexpr float TOGGLE_LABEL_GAP {8.0f};
+    constexpr float RADIO_DIAMETER {11.0f};
+    constexpr float RADIO_LABEL_GAP {4.0f};
+    constexpr float TAB_PADDING_X {4.0f};
+    constexpr float TAB_PADDING_Y {2.0f};
     constexpr float SLIDER_MIN_WIDTH {48.0f};
     constexpr float SLIDER_GRAB_WIDTH {8.0f};
     constexpr float SCROLLBAR_GRAB_WIDTH {4.0f};
@@ -107,6 +112,11 @@ namespace {
     // [Private Non-Member Prototypes]
 
     bool RowVisible(float top, float height, float shadowOffset);
+    bool ChoiceButton(const char*   id,
+                      string_view   label,
+                      const ImVec2& origin,
+                      const ImVec2& limit,
+                      ImDrawFlags   corners = ImDrawFlags_RoundCornersAll);
     void DrawSectionArrow(const ImVec2& center, float radius, bool expanded, float shadowOffset);
     void DrawShadowedText(const ImVec2&    position,
                           std::string_view text,
@@ -241,7 +251,12 @@ Panel::Panel(string_view id, const Options& options):
 
 Panel::~Panel() {
 
-    A3D_ASSERT_MSG(_rowItemsRemaining == 0, "Panel destroyed with an incomplete row.");
+    if (_tabs) {
+        finishTabs();
+    }
+
+    A3D_ASSERT_MSG(_rowItemsRemaining == 0 || std::uncaught_exceptions() != 0,
+                   "Panel destroyed with an incomplete row.");
 
     while (_indentDepth != 0) {
         popIndent();
@@ -356,7 +371,7 @@ void Panel::unindent() {
         throw logic_error("Cannot unindent before the current Panel row is complete.");
     }
 
-    if (_indentDepth == 0) {
+    if (_indentDepth == 0 || (_tabs && _indentDepth == _tabs->indentDepth)) {
         throw logic_error("Cannot unindent a Panel without a matching indent.");
     }
 
@@ -369,6 +384,95 @@ void Panel::row(unsigned itemCount, float inset) {
 
 void Panel::segmentedRow(unsigned itemCount, float inset) {
     beginRow(itemCount, true, inset);
+}
+
+void Panel::beginTabs(unsigned tabCount, float inset) {
+
+    if (_tabs) {
+        throw logic_error("Cannot nest Panel tab groups.");
+    }
+
+    const float origin = ImGui::GetCursorScreenPos().x;
+    beginRow(tabCount, true, inset);
+
+    auto& tabs = _tabs.emplace(Tabs {.indentDepth = _indentDepth});
+    if (!_visible) {
+        return;
+    }
+
+    const ImVec2 position = ImGui::GetCursorScreenPos();
+    const float  width = SnapPixel(_rowItemWidth * static_cast<float>(tabCount));
+    const float  pad = a3d::math::min(SnapPixel(scaled(TAB_PADDING_X)), (width - 1.0f) * 0.5f);
+    tabs.left = position.x;
+    tabs.right = position.x + width;
+    tabs.top = position.y;
+    tabs.bodyTop = position.y + ImGui::GetFrameHeight() + 2.0f * SnapPixel(scaled(TAB_PADDING_Y));
+    tabs.inset = position.x - origin + pad;
+
+    // The final height and active header are known only after the controls have been submitted.
+    ImDrawList* drawList = ImGui::GetWindowDrawList();
+    drawList->ChannelsSplit(2);
+    drawList->ChannelsSetCurrent(1);
+}
+
+bool Panel::tab(string_view label, bool selected) {
+
+    if (!_tabs || !_tabs->headers) {
+        throw logic_error("Panel tab() requires an unfinished tab header row.");
+    }
+    if (label.empty()) {
+        throw invalid_argument("Panel tab label cannot be empty.");
+    }
+
+    auto& tabs = *_tabs;
+    bool  pressed = false;
+    if (_visible) {
+        const unsigned index = _rowItemCount - _rowItemsRemaining;
+        const float    left = tabs.left + SnapPixel(static_cast<float>(index) * _rowItemWidth);
+        const float    right = tabs.left + SnapPixel(static_cast<float>(index + 1) * _rowItemWidth);
+        const ImVec2   origin {left, tabs.top};
+        const ImVec2   limit {right, tabs.bodyTop};
+        pressed = ChoiceButton("##tab", label, origin, limit, ImDrawFlags_RoundCornersTop);
+
+        // A click on a later tab supersedes the selection passed for an earlier one this frame.
+        if (pressed || (selected && tabs.selectedLeft == tabs.selectedRight)) {
+            tabs.selectedLeft = left;
+            tabs.selectedRight = right;
+        }
+
+        if (ImGui::IsItemVisible()) {
+            ImDrawList*  drawList = ImGui::GetWindowDrawList();
+            const ImVec2 size = ImGui::CalcTextSize(label.data(), label.data() + label.size());
+            const ImVec2 text {SnapPixel((left + right - size.x) * 0.5f),
+                               SnapPixel((origin.y + limit.y - size.y) * 0.5f)};
+            drawList->PushClipRect(origin, limit, true);
+            DrawShadowedText(text, label, _shadowOffset);
+            drawList->PopClipRect();
+        }
+    }
+
+    endItem();
+    if (_rowItemsRemaining == 0) {
+        tabs.headers = false;
+        if (_visible) {
+            if (tabs.inset > 0.0f) {
+                ImGui::Indent(tabs.inset);
+            }
+            ImGui::Dummy({0.0f, SnapPixel(scaled(TAB_PADDING_Y))});
+        }
+    }
+    return pressed;
+}
+
+void Panel::endTabs() {
+
+    if (!_tabs) {
+        throw logic_error("Cannot end Panel tabs without a matching beginTabs().");
+    }
+    if (_rowItemsRemaining != 0 || _indentDepth != _tabs->indentDepth) {
+        throw logic_error("Complete the Panel tab headers, rows and indents before ending tabs.");
+    }
+    finishTabs();
 }
 
 bool Panel::button(string_view label, Padding padding) {
@@ -384,6 +488,64 @@ bool Panel::option(string_view label, bool selected, Padding padding) {
 bool Panel::subOption(string_view label, bool selected, Padding padding) {
 
     return drawButton(label, selected, padding, true);
+}
+
+bool Panel::radio(string_view label, bool selected, Padding padding) {
+
+    if (label.empty()) {
+        throw invalid_argument("Panel radio label cannot be empty.");
+    }
+
+    const float width = beginItem(padding);
+    if (!_visible) {
+        endItem();
+        return false;
+    }
+
+    const ImVec2 position = ImGui::GetCursorScreenPos();
+    const float  contentWidth = a3d::math::max(1.0f, width - padding.left - padding.right);
+    const float  height = ImGui::GetFrameHeight();
+    const ImVec2 size = ImGui::CalcTextSize(label.data(), label.data() + label.size());
+    const float  diameter = a3d::math::min(SnapPixel(scaled(RADIO_DIAMETER)),
+                                          a3d::math::min(height, contentWidth));
+
+    // Put the space between columns before each circle. Keep the last label inside the row.
+    const float  spacing = _rowItemCount > 1 ? a3d::math::floor(_rowSpacing) : 0.0f;
+    const float  span = contentWidth + (_rowItemsRemaining > 1 ? spacing : 0.0f);
+    const float  inset = a3d::math::clamp(span - diameter - size.x - 1.0f, 0.0f, spacing);
+    const ImVec2 origin {position.x + padding.left + inset, position.y + padding.top};
+    const ImVec2 limit {position.x + padding.left + span, origin.y + height};
+    const bool pressed = ChoiceButton("##radio", label, origin, limit);
+
+    if (ImGui::IsItemVisible()) {
+        const float  gap = a3d::math::min(SnapPixel(scaled(RADIO_LABEL_GAP)),
+                                         a3d::math::max(1.0f, span - inset - diameter - size.x));
+        const float  labelOffset = diameter + gap;
+        const float  left = SnapPixel(origin.x);
+        const ImVec2 center {left + diameter * 0.5f, origin.y + height * 0.5f};
+        const ImVec2 text {SnapPixel(left + labelOffset), SnapPixel(center.y - size.y * 0.5f)};
+
+        ImDrawList* drawList = ImGui::GetWindowDrawList();
+        drawList->PushClipRect(origin, limit, true);
+        drawList->AddCircleFilled(center, diameter * 0.5f, ImGui::GetColorU32(CONTROL_BACKGROUND_COLOR));
+        drawList->AddCircle(center, diameter * 0.5f, ImGui::GetColorU32(TOGGLE_BORDER_COLOR), 0, scaled(1.0f));
+        if (_rowItemsRemaining != 0) {
+            // Wait for the entire row so a later click can replace the previous mark on this frame.
+            if (pressed || (selected && !_rowRadio)) {
+                _rowRadio = RadioMark {center.x, center.y, diameter * 0.24f};
+            }
+        }
+        else if (selected) {
+            drawList->AddCircleFilled(center, diameter * 0.24f, ImGui::GetColorU32(CHECK_MARK_COLOR));
+        }
+        DrawShadowedText(text, label, _shadowOffset);
+        drawList->PopClipRect();
+    }
+
+    ImGui::SetCursorScreenPos(position);
+    ImGui::Dummy({width, padding.top + height + padding.bottom});
+    endItem();
+    return pressed;
 }
 
 bool Panel::slider(string_view label,
@@ -518,7 +680,8 @@ float Panel::scaled(float units) const {
 }
 
 float Panel::availableWidth() const {
-    return a3d::math::max(1.0f, ImGui::GetContentRegionAvail().x - _scrollbarInset);
+    const float inset = _tabs ? _tabs->inset : 0.0f;
+    return a3d::math::max(1.0f, ImGui::GetContentRegionAvail().x - _scrollbarInset - inset);
 }
 
 void Panel::pushStyle() {
@@ -662,6 +825,73 @@ void Panel::beginRow(unsigned itemCount, bool segmented, float inset) {
     }
 }
 
+void Panel::finishTabs() {
+
+    const Tabs tabs = *_tabs;
+    _tabs.reset();
+    if (!_visible) {
+        return;
+    }
+
+    ImDrawList* drawList = ImGui::GetWindowDrawList();
+    if (tabs.headers) {
+        // The panel is unwinding before the last header. Balance the draw list and any row inset.
+        ImGui::Dummy({0.0f, 0.0f});
+        drawList->ChannelsMerge();
+        return;
+    }
+
+    if (tabs.inset > 0.0f) {
+        ImGui::Unindent(tabs.inset);
+    }
+    ImGui::Dummy({0.0f, SnapPixel(scaled(TAB_PADDING_Y))});
+    const float bottom = ImGui::GetItemRectMax().y;
+
+    drawList->ChannelsSetCurrent(0);
+    const auto& style = ImGui::GetStyle();
+    const bool  selected = tabs.selectedRight > tabs.selectedLeft;
+    const float tabLeft = selected ? tabs.selectedLeft : tabs.left;
+    const float tabRight = selected ? tabs.selectedRight : tabs.right;
+    const float top = selected ? tabs.top : tabs.bodyTop;
+
+    // Follow one contour for both fill and border so the translucent shapes never overlap.
+    // A zero-radius arc contributes just the corner point.
+    const auto trace = [&](float inset) {
+        const float left = tabs.left + inset;
+        const float right = tabs.right - inset;
+        const float seam = tabs.bodyTop + inset;
+        const float x0 = tabLeft + inset;
+        const float x1 = tabRight - inset;
+        const float y0 = top + inset;
+        const float y1 = bottom - inset;
+        const float span = a3d::math::min(x1 - x0, y1 - seam);
+        const float r = a3d::math::clamp(span * 0.5f - 1.0f, 0.0f, style.FrameRounding);
+
+        if (x0 > left) {
+            drawList->PathArcToFast({left + r, seam + r}, r, 6, 9);
+            drawList->PathArcToFast({x0 - r, seam - r}, r, 3, 0);
+        }
+        drawList->PathArcToFast({x0 + r, y0 + r}, r, 6, 9);
+        drawList->PathArcToFast({x1 - r, y0 + r}, r, 9, 12);
+        if (x1 < right) {
+            drawList->PathArcToFast({x1 + r, seam - r}, r, 6, 3);
+            drawList->PathArcToFast({right - r, seam + r}, r, 9, 12);
+        }
+        drawList->PathArcToFast({right - r, y1 - r}, r, 0, 3);
+        drawList->PathArcToFast({left + r, y1 - r}, r, 3, 6);
+    };
+    // Only the stroke needs antialiasing. Insetting the fill's triangles can leave a seam at the join.
+    const ImDrawListFlags flags = drawList->Flags;
+    drawList->Flags &= ~ImDrawListFlags_AntiAliasedFill;
+    trace(0.0f);
+    drawList->PathFillConcave(ImGui::GetColorU32(ImGuiCol_Button));
+    drawList->Flags = flags;
+
+    trace(0.5f);
+    drawList->PathStroke(ImGui::GetColorU32(ImGuiCol_Border), ImDrawFlags_Closed, style.FrameBorderSize);
+    drawList->ChannelsMerge();
+}
+
 float Panel::beginItem(Padding& padding) const {
     padding = {SnapPixel(scaled(padding.top)), SnapPixel(scaled(padding.bottom)), scaled(padding.left),
                scaled(padding.right)};
@@ -669,6 +899,10 @@ float Panel::beginItem(Padding& padding) const {
 }
 
 float Panel::beginItem() const {
+
+    if (_tabs && _tabs->headers) {
+        throw logic_error("Complete the Panel tab headers before adding content.");
+    }
 
     if (!_visible) {
         return 0.0f;
@@ -701,6 +935,12 @@ void Panel::endItem() {
     _rowItemWidth = 0.0f;
     _rowSpacing = 0.0f;
     _segmentedRow = false;
+
+    if (_rowRadio) {
+        ImGui::GetWindowDrawList()->AddCircleFilled({_rowRadio->x, _rowRadio->y}, _rowRadio->radius,
+                                                  ImGui::GetColorU32(CHECK_MARK_COLOR));
+        _rowRadio.reset();
+    }
 }
 
 void Panel::drawValue(string_view label, string_view value, Padding padding, bool wrap) {
@@ -1171,6 +1411,25 @@ namespace {
         const float edge = ImGui::GetStyle().FrameBorderSize + 1.0f;
         return ImGui::IsRectVisible({left, top - edge},
                                     {left + ImGui::GetWindowWidth(), top + height + edge + shadowOffset});
+    }
+
+    bool ChoiceButton(const char*   id,
+                      string_view   label,
+                      const ImVec2& origin,
+                      const ImVec2& limit,
+                      ImDrawFlags   corners) {
+
+        ImGui::SetCursorScreenPos(origin);
+        ImGui::PushID(label.data(), label.data() + label.size());
+        const bool pressed = ImGui::InvisibleButton(id, {limit.x - origin.x, limit.y - origin.y});
+        ImGui::PopID();
+
+        if (ImGui::IsItemVisible() && (ImGui::IsItemActive() || ImGui::IsItemHovered())) {
+            const auto color = ImGui::IsItemActive() ? ImGuiCol_ButtonActive : ImGuiCol_ButtonHovered;
+            ImGui::GetWindowDrawList()->AddRectFilled(origin, limit, ImGui::GetColorU32(color),
+                                                      ImGui::GetStyle().FrameRounding, corners);
+        }
+        return pressed;
     }
 
     void DrawSectionArrow(const ImVec2& center, float radius, bool expanded, float shadowOffset) {
