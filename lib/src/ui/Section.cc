@@ -372,9 +372,13 @@ void StatsPanelData::drawContents(Panel& panel) {
                                                : FormatCount(static_cast<uint64_t>(std::llround(fps)));
     panel.value("", rate + "fps");
 
-    panel.indent(INDENT_FRAME_PLOT ? Panel::SECTION_INDENT : 0.0f);
+    if constexpr (INDENT_FRAME_PLOT) {
+        panel.indent();
+    }
     DrawTiming(panel, "frame", plots(Frame).frameTime, avg.frameTime, 34.0f);
-    panel.unindent();
+    if constexpr (INDENT_FRAME_PLOT) {
+        panel.unindent();
+    }
 
     for (const auto& section : visualWorld.statsPanelConfig().sections) {
         bool& expanded = visualWorld.statsPanelSectionExpanded(section.kind);

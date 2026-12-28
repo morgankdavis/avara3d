@@ -48,12 +48,12 @@ namespace a3d::ui {
  */
 class Panel {
 
+private:
+    // [Private Constants]
+
+    static const float SECTION_INDENT;
+
 public:
-    // [Public Constants]
-
-    static constexpr float SECTION_INDENT {12.0f}; ///< collapsible title inset and default indent width
-    static constexpr bool  BOLD_SECTION_TITLES {true}; ///< use Bold for collapsible titles when available
-
     // [Public Types]
 
     /** @brief Viewport corner to which the matching panel corner is anchored. */

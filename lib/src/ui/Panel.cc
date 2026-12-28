@@ -127,6 +127,10 @@ namespace {
 
 } // namespace
 
+// [Private Constants]
+
+const float Panel::SECTION_INDENT {12.0f};
+
 // [Private Types]
 
 struct Panel::RadioItem {
@@ -1214,7 +1218,7 @@ bool Panel::drawSection(string_view   text,
         }
     }
 
-    const bool bold = BOLD_SECTION_TITLES && config.bold.value_or(expanded != nullptr);
+    const bool bold = config.bold.value_or(expanded != nullptr);
     ImFont* titleFont = bold ? static_cast<ImFont*>(ImGui::GetIO().Fonts->UserData) : nullptr;
     if (titleFont) {
         ImGui::PushFont(titleFont, 0.0f);
