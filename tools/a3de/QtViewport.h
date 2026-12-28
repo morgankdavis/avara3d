@@ -35,7 +35,7 @@ public:
     // [Public Lifecycle Functions]
 
     explicit QtViewport(Antialiasing antialiasingMode, QWidget* parent = nullptr);
-    ~QtViewport() = default;
+    ~QtViewport() override;
 
     // [Public Member Functions]
 
