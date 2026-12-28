@@ -12,10 +12,11 @@
 #include <stdexcept>
 
 #include "a3d/render/backend/opengl/gl.h" // <- MUST be before GLFW
+#include <GLFW/glfw3.h>
 #ifdef A3D_WEB
+    #include <GLFW/emscripten_glfw3.h>
     #include <emscripten/html5.h>
 #endif
-#include <GLFW/glfw3.h>
 #include <imgui/backends/imgui_impl_glfw.h>
 
 #include "a3d/log/Log.h"
@@ -39,17 +40,20 @@ namespace {
     // [Private Constants]
 
 #if defined(A3D_WEB)
-    constexpr const char* WEB_CANVAS_SELECTOR = "#canvas";
+    constexpr const char* WEB_CANVAS_SELECTOR           = "#canvas";
+    constexpr const char* WEB_CANVAS_CONTAINER_SELECTOR = "#a3d-canvas-container";
 #endif
 
     // [Private Non-Member Prototypes]
 
     bool InitGLFW();
 #ifdef A3D_WEB
+    bool EnableWebCanvasAutoResize(GLFWwindow* glfwWindow);
     void InstallWebContextMenuHandler();
     void InstallWebGLContextLostHandler();
-#endif
+#else
     void GLFWWindowSizeCallback(GLFWwindow* glfwWindow, int width, int height);
+#endif
     void GLFWWindowCloseCallback(GLFWwindow* glfwWindow);
     void GLFWFramebufferSizeCallback(GLFWwindow* glfwWindow, int width, int height);
     void GLFWContentScaleCallback(GLFWwindow* glfwWindow, float xScale, float yScale);
@@ -207,6 +211,7 @@ Window::Window(const uvec2& size, bool fullScreen, bool enableHighDPI, Antialias
         }
 
 #ifdef A3D_WEB
+        _canvasAutoResizeEnabled = EnableWebCanvasAutoResize(_glfwWindow.get());
         InstallWebContextMenuHandler();
         InstallWebGLContextLostHandler();
 #endif
@@ -252,7 +257,9 @@ void Window::open() {
     if (_visualWorld && _visualWorld->scene()) {
         glfwMakeContextCurrent(_glfwWindow.get());
 
+#ifndef A3D_WEB
         glfwSetWindowSizeCallback(_glfwWindow.get(), GLFWWindowSizeCallback);
+#endif
 #if defined(A3D_GL_DESKTOP)
         glfwSetWindowCloseCallback(_glfwWindow.get(), GLFWWindowCloseCallback);
 #endif
@@ -277,7 +284,9 @@ void Window::close() {
     // 	log::w()("Window::close() has no effect on web.");
     // 	return;
     // #else
+#ifndef A3D_WEB
     glfwSetWindowSizeCallback(_glfwWindow.get(), nullptr);
+#endif
     glfwSetWindowCloseCallback(_glfwWindow.get(), nullptr);
     glfwSetFramebufferSizeCallback(_glfwWindow.get(), nullptr);
     glfwSetWindowContentScaleCallback(_glfwWindow.get(), nullptr);
@@ -317,6 +326,10 @@ uvec2 Window::size() const {
 }
 
 void Window::size(const uvec2& size) {
+    if (_canvasAutoResizeEnabled) {
+        return;
+    }
+
     glfwSetWindowSize(_glfwWindow.get(), (int) size.x, (int) size.y);
 }
 
@@ -725,6 +738,25 @@ namespace {
     }
 
 #ifdef A3D_WEB
+    bool EnableWebCanvasAutoResize(GLFWwindow* glfwWindow) {
+        // GLFW reports a missing selector as an error. Only check for presence here,
+        // since an initially hidden container can have zero width and height.
+        double width;
+        double height;
+        if (emscripten_get_element_css_size(WEB_CANVAS_CONTAINER_SELECTOR, &width, &height)
+            != EMSCRIPTEN_RESULT_SUCCESS) {
+            return false;
+        }
+
+        const auto result = emscripten::glfw3::MakeCanvasResizable(glfwWindow, WEB_CANVAS_CONTAINER_SELECTOR);
+        if (result != EMSCRIPTEN_RESULT_SUCCESS) {
+            log::w()("Could not enable automatic canvas resizing: {}", result);
+            return false;
+        }
+
+        return true;
+    }
+
     void InstallWebContextMenuHandler() {
         // Suppress the browser context menu over the rendering canvas.
         //
@@ -777,13 +809,13 @@ namespace {
         }
     }
 
-#endif
-
+#else
     void GLFWWindowSizeCallback(GLFWwindow* glfwWindow, int width, int height) {
 
         auto window = (Window*) glfwGetWindowUserPointer(glfwWindow);
         window->size(uvec2(width, height));
     }
+#endif
 
     void GLFWWindowCloseCallback(GLFWwindow* glfwWindow) {
         log::i()("glfwWindow: {:p}", static_cast<void*>(glfwWindow));

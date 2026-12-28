@@ -31,7 +31,9 @@ class Scene;
  *
  * On desktop, Window represents a native application window. On web builds,
  * it represents an HTML canvas backed by WebGL. A3D uses the page's "#canvas"
- * element for browser-specific rendering and input integration.
+ * element for browser-specific rendering and input integration. To enable
+ * automatic resizing, wrap the canvas in an element with id="canvas-container"
+ * whose size is determined by the page independently of the canvas.
  */
 class Window : public RenderContext {
 
@@ -86,10 +88,10 @@ public:
     /** @brief Sets the window title. */
     void        title(const std::string& title);
 
-    /** @brief Returns the window size in platform window coordinates. */
+    /** @brief Returns the logical window size (CSS pixels on web). */
     math::uvec2 size() const;
 
-    /** @brief Sets the window size in platform window coordinates. */
+    /** @brief Sets the logical window size. Ignored while the web container controls sizing. */
     void        size(const math::uvec2& size);
 
     /** @brief Returns the window position in screen coordinates. */
@@ -196,6 +198,7 @@ private:
     bool                                           _open;
     bool                                           _hidden;
     bool                                           _highDPIEnabled;
+    bool                                           _canvasAutoResizeEnabled {false};
     DesktopInputContext*                           _inputContext;
 };
 
