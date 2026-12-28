@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.20)
 
 project(avara3d
-		VERSION 0.3.1
+		VERSION 0.3.2
 		HOMEPAGE_URL https://avara3d.net/)
 
 option(A3D_BUILD_PYTHON # must be before CompileDefinitions, EnvironmentDetect
