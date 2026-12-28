@@ -28,7 +28,29 @@ namespace demo::janus {
 
 namespace {
 
+    // [Private Constants]
+
+    constexpr float PANEL_MIN_WIDTH {560.0f};
+    constexpr float PANEL_MIN_SCALE_WIDTH {948.0f};
+    constexpr float PANEL_MAX_SCALE_WIDTH {1280.0f};
+    constexpr float PANEL_MIN_SCALE {0.8f};
+    constexpr float PANEL_MAX_SCALE {1.0f};
+
     // [Private Non-Member Functions]
+
+    void UpdatePanelLayout(VisualWorld& visualWorld, float width) {
+
+        const float scale = math::remap_01(PANEL_MIN_SCALE_WIDTH, PANEL_MAX_SCALE_WIDTH, PANEL_MIN_SCALE,
+                                           PANEL_MAX_SCALE, width);
+
+        if (visualWorld.statsPanelConfig().scale != scale) {
+            auto config = visualWorld.statsPanelConfig();
+            config.scale = scale;
+            visualWorld.statsPanelConfig(config);
+        }
+
+        visualWorld.statsPanelVisible(width >= PANEL_MIN_WIDTH);
+    }
 
     auto DynamicLightNodes(const Scene& scene) {
         return scene.rootNode()->children(true) | std::views::filter([](const auto& node) {
@@ -126,18 +148,13 @@ bool App::drawPanel() {
     auto& scene = App::scene();
     auto& visualWorld = *scene.visualWorld();
 
-    const float width = static_cast<float>(_window->viewportLogicalSize().x);
-    const float scale = math::remap_01(948.0f, 1280.0f, 0.8f, 1.0f, width);
-
-    if (visualWorld.statsPanelConfig().scale != scale) {
-        auto config = visualWorld.statsPanelConfig();
-        config.scale = scale;
-        visualWorld.statsPanelConfig(config);
+    const auto width = _window->viewportLogicalSize().x;
+    if (_lastPanelViewportWidth != width) {
+        UpdatePanelLayout(visualWorld, static_cast<float>(width));
+        _lastPanelViewportWidth = width;
     }
 
-    const bool showPanels = width >= 560.0f;
-    visualWorld.statsPanelVisible(showPanels);
-    if (!showPanels) {
+    if (!visualWorld.statsPanelVisible()) {
         return false;
     }
 
@@ -147,7 +164,7 @@ bool App::drawPanel() {
 
     ui::Panel panel("controls", {.width = PANEL_WIDTH,
                                  .padding = {.top = 12.0f, .bottom = 12.0f, .right = 12.0f},
-                                 .scale = scale});
+                                 .scale = visualWorld.statsPanelConfig().scale});
 
     // -- action --
 

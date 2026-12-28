@@ -167,6 +167,7 @@ private:
     unsigned                            _simulationGeneration;
     bool                                _pendingSimulationReset;
     std::shared_ptr<LightingControls>   _lightingControls;
+    std::optional<std::uint32_t>        _lastPanelViewportWidth;
 };
 
 } // namespace demo::janus
