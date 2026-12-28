@@ -8,6 +8,7 @@
 
 #include <cstdint>
 #include <string>
+#include <type_traits>
 #include <unordered_map>
 
 #include "a3d/profile/FrameStats.h"
@@ -47,6 +48,10 @@ public:
 
         friend bool     operator==(const AllocationKey&, const AllocationKey&) = default;
     };
+
+    // [Internal Lifecycle Functions]
+
+    OGLMemoryTracker() noexcept(std::is_nothrow_default_constructible_v<decltype(_allocations)>);
 
     // [Internal Member Functions]
 
@@ -88,10 +93,10 @@ private:
     // [Private Member Variables]
 
     std::unordered_map<AllocationKey, Entry, AllocationKeyHash> _allocations;
-    RenderMemoryStats                                           _stats {};
-    std::uint32_t                                               _created {0};
-    std::uint32_t                                               _released {0};
-    std::uint64_t                                               _uploadedBytes {0};
+    RenderMemoryStats                                           _stats;
+    std::uint32_t                                               _created;
+    std::uint32_t                                               _released;
+    std::uint64_t                                               _uploadedBytes;
 };
 
 } // namespace a3d

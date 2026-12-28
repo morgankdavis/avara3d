@@ -70,7 +70,7 @@ protected:
     // [Protected Member Variables]
 
     std::optional<std::string> _name;
-    float                      _contrast {0.0f};
+    float                      _contrast;
 };
 
 } // namespace a3d

@@ -198,7 +198,7 @@ private:
     // [Private Member Variables]
 
     OGLMemoryTracker& _memoryTracker;
-    gl::uint_t        _id {0};
+    gl::uint_t        _id;
 };
 
 } // namespace a3d

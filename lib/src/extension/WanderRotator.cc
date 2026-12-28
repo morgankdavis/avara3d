@@ -14,6 +14,19 @@ using namespace a3d::math;
 
 namespace a3d::ext {
 
+// [Public Lifecycle Functions]
+
+WanderRotator::WanderRotator():
+    minInterval {0.8f},
+    maxInterval {2.5f},
+    minSpeed {0.5f},
+    maxSpeed {1.0f},
+    smoothing {1.0f},
+    _timer {0.0f},
+    _nextChange {1.0f},
+    _angularVelocity {0.0f, 0.0f, 0.0f},
+    _targetAngularVelocity {0.0f, 0.0f, 0.0f} {}
+
 // [Public Member Functions]
 
 void WanderRotator::update(Node& node, float deltaTime) {

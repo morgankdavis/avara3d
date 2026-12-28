@@ -34,7 +34,11 @@ namespace {
 // [Public Lifecycle Functions]
 
 App::App(int argc, char* argv[]):
-    Application(argc, argv, log::Level::Info) {}
+    Application(argc, argv, log::Level::Info),
+    _seed {33},
+    _autoOrbit {true},
+    _fog {true},
+    _lastTime {0.0} {}
 
 App::~App() = default;
 

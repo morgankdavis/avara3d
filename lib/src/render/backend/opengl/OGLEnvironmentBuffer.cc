@@ -18,7 +18,8 @@ namespace a3d {
 // [Internal Lifecycle Functions]
 
 OGLEnvironmentBuffer::OGLEnvironmentBuffer(OGLMemoryTracker& memoryTracker):
-    _memoryTracker {memoryTracker} {}
+    _memoryTracker {memoryTracker},
+    _id {0} {}
 
 OGLEnvironmentBuffer::~OGLEnvironmentBuffer() {
     if (_id) {

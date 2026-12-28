@@ -18,7 +18,11 @@ namespace a3d {
 // [Internal Lifecycle Functions]
 
 OGLLines::OGLLines(OGLMemoryTracker& memoryTracker):
-    memoryTracker {memoryTracker} {}
+    memoryTracker {memoryTracker},
+    vbo {0},
+    vao {0},
+    vertexCount {0},
+    cpuVerts {} {}
 
 // [Internal Member Functions]
 

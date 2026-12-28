@@ -68,7 +68,11 @@ City::City(Node& root, uint32_t seed):
     _root {Node::NamedNode("City")},
     _seed {seed},
     _blocks {BlockCenters()},
-    _blockBounds(_blocks.size()) {
+    _blockBounds(_blocks.size()),
+    _unique {},
+    _shared {},
+    _mode {Mode::Unique},
+    _buildings {0} {
     root.addChild(_root);
     show(SIZES.front(), Mode::Unique);
 }

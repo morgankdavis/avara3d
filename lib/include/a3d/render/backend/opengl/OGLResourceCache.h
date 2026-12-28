@@ -83,11 +83,11 @@ struct OGLMaterial {
 
     OGLMaterial(const Material& material, OGLResourceCache& cache);
 
-    std::array<Property, Material::PROPERTY_COUNT> properties {};
-    float                                          specularExponent        = 64.0f;
-    bool                                           locksAmbientWithDiffuse = false;
-    Material::AlphaMode                            alphaMode               = Material::AlphaMode::Opaque;
-    float                                          alphaCutoff             = 0.0f;
+    std::array<Property, Material::PROPERTY_COUNT> properties;
+    float                                          specularExponent;
+    bool                                           locksAmbientWithDiffuse;
+    Material::AlphaMode                            alphaMode;
+    float                                          alphaCutoff;
 };
 
 struct OGLPipeline {
@@ -97,9 +97,9 @@ struct OGLPipeline {
 
     PipelineDesc desc;
     GLSLProgram& program;
-    gl::enum_t   polygonMode = 0;
-    bool         hasUV0      = false;
-    bool         hasUV1      = false;
+    gl::enum_t   polygonMode;
+    bool         hasUV0;
+    bool         hasUV1;
 };
 
 struct SamplerHash {
@@ -162,7 +162,7 @@ private:
     std::unordered_map<const Mesh*, CachedMesh>                     _meshMap;
     std::unordered_map<const void*, CachedTexture>                  _textureMap;
     std::unordered_map<Sampler, OGLSampler, SamplerHash>            _samplerMap;
-    std::uint32_t                                                  _elementCount {0};
+    std::uint32_t                                                  _elementCount;
 };
 
 } // namespace a3d

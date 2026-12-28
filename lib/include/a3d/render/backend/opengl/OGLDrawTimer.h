@@ -66,10 +66,10 @@ private:
     unsigned                   _bufferSize;
     std::vector<unsigned>      _glQueries;
     std::vector<std::uint64_t> _frameIndices;
-    std::size_t                _oldest {0};
-    std::size_t                _pending {0};
-    bool                       _active      = false;
-    bool                       _initialized = false;
+    std::size_t                _oldest;
+    std::size_t                _pending;
+    bool                       _active;
+    bool                       _initialized;
 };
 
 } // namespace a3d

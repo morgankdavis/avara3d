@@ -77,7 +77,9 @@ namespace {
 
 Wave::Wave(Node& root):
     _cube {Box::Mesh(EDGE, EDGE, EDGE, 1, 1, 1, Material::DiffuseMaterial(Color {"#6485c8"}))},
-    _water {Node::NamedNode("Water")} {
+    _water {Node::NamedNode("Water")},
+    _columns {46},
+    _time {0.0} {
     // _riders {Node::NamedNode("Riders")} {
     cubeMaterial().specular(Material::Property {Color(1.0f)});
     cubeMaterial().specularExponent(10.0f);

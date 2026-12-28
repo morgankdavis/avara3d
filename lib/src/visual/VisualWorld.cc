@@ -102,6 +102,7 @@ VisualWorld::VisualWorld(RenderContext& context):
     _debugOptions {DebugOptions::None},
     _statsPanelVisible {false},
     _statsPanelConfig {},
+    _statsPanelExpanded {},
     _pointOfView {},
     _renderContext {&context},
     _scene {},

@@ -40,6 +40,7 @@ namespace a3d {
 // [Internal Member Functions]
 
 OGLMaterial::OGLMaterial(const Material& material, OGLResourceCache& cache):
+    properties {},
     specularExponent {material.specularExponent()},
     locksAmbientWithDiffuse {material.locksAmbientWithDiffuse()},
     alphaMode {material.alphaMode()},
@@ -84,7 +85,10 @@ OGLMaterial::OGLMaterial(const Material& material, OGLResourceCache& cache):
 
 OGLPipeline::OGLPipeline(const PipelineDesc& desc, GLSLProgram& program, bool polygonModeSupported):
     desc {desc},
-    program {program} {
+    program {program},
+    polygonMode {0},
+    hasUV0 {false},
+    hasUV1 {false} {
 
     const auto& layout = GetVertexLayoutDesc(desc.vertexLayoutKey);
     const auto  has = [&](VertexSemantic semantic) {
@@ -168,7 +172,8 @@ namespace {
 // [Internal Lifecycle Functions]
 
 OGLResourceCache::OGLResourceCache(OGLMemoryTracker& memoryTracker):
-    _memoryTracker {memoryTracker} {}
+    _memoryTracker {memoryTracker},
+    _elementCount {0} {}
 
 OGLResourceCache::~OGLResourceCache() {
     log::d()("Destroying OGLResourceCache {:p}", static_cast<void*>(this));

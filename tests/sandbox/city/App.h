@@ -53,10 +53,10 @@ private:
     std::unique_ptr<City>               _city;
     std::shared_ptr<a3d::Node>          _camera;
     a3d::ext::TurntableCameraController _controller;
-    std::uint32_t                       _seed {33};
-    bool                                _autoOrbit {true};
-    bool                                _fog {true};
-    double                              _lastTime {0.0};
+    std::uint32_t                       _seed;
+    bool                                _autoOrbit;
+    bool                                _fog;
+    double                              _lastTime;
 };
 
 } // namespace sandbox::city

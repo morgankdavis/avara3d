@@ -40,7 +40,20 @@ namespace {
 // [Public Lifecycle Functions]
 
 Scratch::Scratch(int argc, char* argv[]):
-    Application(argc, argv, APP_LOG_LEVEL) {
+    Application(argc, argv, APP_LOG_LEVEL),
+    _degreesPerSecond {30},
+    _reverse {false},
+    _bananaExpanded {true},
+    _panelScale {1.0f},
+    _panelMaxHeight {400},
+    _panelInteractive {true},
+    _random {42},
+    _plotStep {0},
+    _sine {},
+    _noise {},
+    _spikes {},
+    _steps {},
+    _markers {} {
 
     // Start with a full history so the first frame exercises the entire plot.
     for (size_t i = 0; i < _sine.size(); ++i) {

@@ -54,12 +54,12 @@ private:
     OGLLines&                  _lines;
     OGLEnvironmentBuffer&      _environmentBuffer;
     std::shared_ptr<Mesh>      _backgroundMesh;
-    GLSLProgram                _skyboxProgram {"skybox"};
-    GLSLProgram                _groundProgram {"ground"};
-    GLSLProgram                _defaultProgram {"default"};
+    GLSLProgram                _skyboxProgram;
+    GLSLProgram                _groundProgram;
+    GLSLProgram                _defaultProgram;
     std::optional<GLSLProgram> _wireframeProgram;
-    GLSLProgram                _linesProgram {"lines"};
-    std::uint32_t              _programCount {0};
+    GLSLProgram                _linesProgram;
+    std::uint32_t              _programCount;
 };
 
 } // namespace a3d

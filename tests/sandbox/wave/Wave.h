@@ -58,8 +58,8 @@ private:
     std::shared_ptr<a3d::Node> _water;
     // std::shared_ptr<a3d::Node> _riders;
     // Riders                     _kind {Riders::None};
-    unsigned                   _columns {46};
-    double                     _time {0.0};
+    unsigned                   _columns;
+    double                     _time;
 };
 
 } // namespace sandbox::wave

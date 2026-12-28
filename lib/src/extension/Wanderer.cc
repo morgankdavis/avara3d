@@ -33,7 +33,8 @@ Wanderer::Wanderer(const shared_ptr<Node>& node):
 Wanderer::Wanderer(const shared_ptr<Node>& node, const Config& config):
     _node {node},
     _config {config},
-    _random {config.seed} {
+    _random {config.seed},
+    _phase {0.0} {
 
     if (!node) {
         throw invalid_argument("Wanderer requires a node");

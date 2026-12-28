@@ -350,7 +350,7 @@ private:
     DebugOptions                       _debugOptions;
     bool                               _statsPanelVisible;
     StatsPanel::Config                 _statsPanelConfig;
-    std::array<bool, SECTION_COUNT>    _statsPanelExpanded {};
+    std::array<bool, SECTION_COUNT>    _statsPanelExpanded;
     std::weak_ptr<Node>                _pointOfView;
     RenderContext*                     _renderContext;
     Scene*                             _scene;

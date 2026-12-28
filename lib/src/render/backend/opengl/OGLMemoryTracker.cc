@@ -13,6 +13,15 @@ using namespace std;
 
 namespace a3d {
 
+// [Internal Lifecycle Functions]
+
+OGLMemoryTracker::OGLMemoryTracker() noexcept(std::is_nothrow_default_constructible_v<decltype(_allocations)>):
+    _allocations {},
+    _stats {},
+    _created {0},
+    _released {0},
+    _uploadedBytes {0} {}
+
 // [Internal Member Functions]
 
 void OGLMemoryTracker::beginFrame() {

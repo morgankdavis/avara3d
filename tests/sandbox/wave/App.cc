@@ -29,7 +29,10 @@ namespace {
 // [Public Lifecycle Functions]
 
 App::App(int argc, char* argv[]):
-    Application(argc, argv, log::Level::Info) {}
+    Application(argc, argv, log::Level::Info),
+    _playing {false},
+    _stage {0},
+    _nextStageTime {0.0} {}
 
 App::~App() = default;
 

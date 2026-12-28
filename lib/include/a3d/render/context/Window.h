@@ -206,7 +206,7 @@ private:
     bool                                           _open;
     bool                                           _hidden;
     bool                                           _highDPIEnabled;
-    bool                                           _canvasAutoResizeEnabled {false};
+    bool                                           _canvasAutoResizeEnabled;
     DesktopInputContext*                           _inputContext;
 };
 

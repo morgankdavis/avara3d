@@ -45,6 +45,10 @@ namespace ui {
             std::vector<float> gpuMemoryMiB;
         };
 
+        // [Internal Lifecycle Functions]
+
+        StatsPanelData();
+
         // [Internal Static Member Functions]
 
         static StatsPanelData& Current();
@@ -73,18 +77,18 @@ namespace ui {
 
         // [Private Member Variables]
 
-        VisualWorld*             _world {};
-        const FrameStatsHistory* _history {};
-        bool                     _gpuTimingAvailable {};
+        VisualWorld*             _world;
+        const FrameStatsHistory* _history;
+        bool                     _gpuTimingAvailable;
 
-        FrameStatsHistory::Averages        _averages {};
-        FrameStatsHistory::SteadyTimePoint _nextAverageUpdate {};
-        bool                               _usedAverages {};
+        FrameStatsHistory::Averages        _averages;
+        FrameStatsHistory::SteadyTimePoint _nextAverageUpdate;
+        bool                               _usedAverages;
 
         PlotSamples _plots;
         PlotMask    _previous;
         PlotMask    _requested;
-        bool        _refreshPlots {};
+        bool        _refreshPlots;
     };
 
 } // namespace ui

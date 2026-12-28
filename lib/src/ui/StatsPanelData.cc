@@ -27,6 +27,17 @@ namespace {
 
 } // namespace
 
+// [Internal Lifecycle Functions]
+
+StatsPanelData::StatsPanelData():
+    _world {},
+    _history {},
+    _gpuTimingAvailable {},
+    _averages {},
+    _nextAverageUpdate {},
+    _usedAverages {},
+    _refreshPlots {} {}
+
 // [Internal Static Member Functions]
 
 StatsPanelData& StatsPanelData::Current() {

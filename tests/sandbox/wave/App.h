@@ -48,9 +48,9 @@ private:
 
     std::unique_ptr<a3d::Window> _window;
     std::unique_ptr<Wave>        _wave;
-    bool                         _playing {false};
-    unsigned                     _stage {0};
-    double                       _nextStageTime {0.0};
+    bool                         _playing;
+    unsigned                     _stage;
+    double                       _nextStageTime;
 };
 
 } // namespace sandbox::wave

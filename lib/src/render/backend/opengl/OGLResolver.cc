@@ -56,7 +56,12 @@ OGLResolver::OGLResolver(OGLResourceCache&     cache,
     _cache {cache},
     _lines {lines},
     _environmentBuffer {environmentBuffer},
-    _backgroundMesh {Box::Mesh(1.0f, 1.0f, 1.0f)} {
+    _backgroundMesh {Box::Mesh(1.0f, 1.0f, 1.0f)},
+    _skyboxProgram {"skybox"},
+    _groundProgram {"ground"},
+    _defaultProgram {"default"},
+    _linesProgram {"lines"},
+    _programCount {0} {
 
     if (polygonModeSupported) {
         _wireframeProgram.emplace("wireframe");

@@ -14,6 +14,7 @@
 #include <cstddef>
 #include <map>
 #include <string>
+#include <type_traits>
 
 namespace a3d {
 
@@ -46,7 +47,7 @@ public:
 
     // [Internal Lifecycle Functions]
 
-    Profiler() = default;
+    Profiler() noexcept(std::is_nothrow_default_constructible_v<decltype(_keyedSamples)>);
 
     Profiler(const Profiler&)            = delete;
     Profiler& operator=(const Profiler&) = delete;
@@ -75,7 +76,7 @@ private:
 
     // [Private Member Variables]
 
-    std::array<std::chrono::nanoseconds, TAG_COUNT> _taggedSamples {};
+    std::array<std::chrono::nanoseconds, TAG_COUNT> _taggedSamples;
     std::map<std::string, std::chrono::nanoseconds> _keyedSamples;
 };
 

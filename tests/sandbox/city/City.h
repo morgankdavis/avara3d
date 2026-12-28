@@ -65,10 +65,10 @@ private:
     std::vector<a3d::math::vec2> _blocks;
     std::vector<a3d::AABB>       _blockBounds;
     std::shared_ptr<a3d::Mesh>   _sharedBox;
-    Districts                    _unique {};
-    Districts                    _shared {};
-    Mode                         _mode {Mode::Unique};
-    unsigned                     _buildings {0};
+    Districts                    _unique;
+    Districts                    _shared;
+    Mode                         _mode;
+    unsigned                     _buildings;
 };
 
 } // namespace sandbox::city

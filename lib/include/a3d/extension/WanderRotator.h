@@ -30,11 +30,16 @@ class WanderRotator {
 public:
     // [Public Member Variables]
 
-    float minInterval {0.8f}; ///< Minimum time between target changes, in seconds.
-    float maxInterval {2.5f}; ///< Maximum time between target changes, in seconds.
-    float minSpeed {0.5f};    ///< Minimum target angular speed, in radians per second.
-    float maxSpeed {1.0f};    ///< Maximum target angular speed, in radians per second.
-    float smoothing {1.0f}; ///< Smoothing rate toward target angular velocity; larger values respond faster.
+    float minInterval; ///< Minimum time between target changes, in seconds.
+    float maxInterval; ///< Maximum time between target changes, in seconds.
+    float minSpeed;    ///< Minimum target angular speed, in radians per second.
+    float maxSpeed;    ///< Maximum target angular speed, in radians per second.
+    float smoothing;   ///< Smoothing rate toward target angular velocity; larger values respond faster.
+
+    // [Public Lifecycle Functions]
+
+    /** @brief Creates a rotator at rest with the default timing and speed ranges. */
+    WanderRotator();
 
     // [Public Member Functions]
 
@@ -48,11 +53,11 @@ private:
 
     // [Private Member Variables]
 
-    float      _timer {0.0f};
-    float      _nextChange {1.0f};
+    float      _timer;
+    float      _nextChange;
 
-    math::vec3 _angularVelocity {0.0f, 0.0f, 0.0f};
-    math::vec3 _targetAngularVelocity {0.0f, 0.0f, 0.0f};
+    math::vec3 _angularVelocity;
+    math::vec3 _targetAngularVelocity;
 };
 
 } // namespace a3d::ext

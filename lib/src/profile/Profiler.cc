@@ -14,6 +14,11 @@ using namespace std;
 
 namespace a3d {
 
+// [Internal Lifecycle Functions]
+
+Profiler::Profiler() noexcept(std::is_nothrow_default_constructible_v<decltype(_keyedSamples)>):
+    _taggedSamples {} {}
+
 // [Internal Member Functions]
 
 void Profiler::add(Tag tag, chrono::nanoseconds ns) noexcept {

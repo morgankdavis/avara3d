@@ -35,7 +35,11 @@ OGLDrawTimer::OGLDrawTimer(unsigned bufferedFrames):
     _queryTarget {},
     _bufferSize(MinBufferSize(bufferedFrames)),
     _glQueries(_bufferSize),
-    _frameIndices(_bufferSize) {}
+    _frameIndices(_bufferSize),
+    _oldest {0},
+    _pending {0},
+    _active {false},
+    _initialized {false} {}
 
 OGLDrawTimer::~OGLDrawTimer() {
     // ! requires a current GL context !

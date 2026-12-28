@@ -41,10 +41,10 @@ struct OGLLines {
     // [Internal Member Variables]
 
     OGLMemoryTracker&   memoryTracker;
-    gl::uint_t          vbo         = 0;
-    gl::uint_t          vao         = 0;
-    gl::sizei_t         vertexCount = 0;
-    std::vector<Vertex> cpuVerts    = {};
+    gl::uint_t          vbo;
+    gl::uint_t          vao;
+    gl::sizei_t         vertexCount;
+    std::vector<Vertex> cpuVerts;
 };
 
 } // namespace a3d

@@ -68,20 +68,20 @@ private:
     std::unique_ptr<a3d::Window>  _window;
     a3d::ext::FlyCameraController _cameraController;
     std::weak_ptr<a3d::Node>      _bananaNode;
-    int                           _degreesPerSecond {30};
-    bool                          _reverse {false};
-    bool                          _bananaExpanded {true};
-    float                         _panelScale {1.0f};
-    int                           _panelMaxHeight {400};
-    bool                          _panelInteractive {true};
+    int                           _degreesPerSecond;
+    bool                          _reverse;
+    bool                          _bananaExpanded;
+    float                         _panelScale;
+    int                           _panelMaxHeight;
+    bool                          _panelInteractive;
 
-    std::minstd_rand _random {42};
-    std::size_t      _plotStep {0};
-    PlotSamples      _sine {};
-    PlotSamples      _noise {};
-    PlotSamples      _spikes {};
-    PlotSamples      _steps {};
-    PlotSamples      _markers {};
+    std::minstd_rand _random;
+    std::size_t      _plotStep;
+    PlotSamples      _sine;
+    PlotSamples      _noise;
+    PlotSamples      _spikes;
+    PlotSamples      _steps;
+    PlotSamples      _markers;
 };
 
 } // namespace sandbox::scratch

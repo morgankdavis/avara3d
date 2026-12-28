@@ -20,10 +20,12 @@ namespace a3d {
 // [Public Lifecycle Functions]
 
 Camera::Camera():
-    _name {} {}
+    _name {},
+    _contrast {0.0f} {}
 
 Camera::Camera(const string& name):
-    _name {name} {}
+    _name {name},
+    _contrast {0.0f} {}
 
 Camera::~Camera() {
 

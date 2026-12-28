@@ -77,9 +77,10 @@ Window::Window(const uvec2& size, bool fullScreen, bool enableHighDPI, Antialias
     _vSyncEnabled {false},
     _cursorCaptured {false},
     _cursorHidden {false},
-    _highDPIEnabled {enableHighDPI},
     _open {false},
     _hidden {false},
+    _highDPIEnabled {enableHighDPI},
+    _canvasAutoResizeEnabled {false},
     _inputContext {} {
 
     log::d();
