@@ -82,6 +82,11 @@ if (A3D_DESKTOP)
 			PRIVATE
 			a3d::glfw)
 
+elseif (A3D_WEB)
+
+	# use the same GLFW headers as the port linked by a3d_set_emscripten_link_options().
+	target_compile_options(avara3d PRIVATE "--use-port=contrib.glfw3")
+
 endif()
 
 if (A3D_LINUX)
