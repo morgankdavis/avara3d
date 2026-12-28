@@ -84,8 +84,11 @@ if (A3D_DESKTOP)
 
 elseif (A3D_WEB)
 
-	# use the same GLFW headers as the port linked by a3d_set_emscripten_link_options().
+	# use the same GLFW headers as the port linked by a3d_set_emscripten_link_options()
 	target_compile_options(avara3d PRIVATE "--use-port=contrib.glfw3")
+
+	# ImGui ignores GLFW wheel events when compiled for Emscripten's built-in GLFW
+	target_compile_options(imgui PRIVATE "--use-port=contrib.glfw3")
 
 endif()
 
