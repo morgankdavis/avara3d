@@ -32,7 +32,7 @@ class Scene;
  * On desktop, Window represents a native application window. On web builds,
  * it represents an HTML canvas backed by WebGL. A3D uses the page's "#canvas"
  * element for browser-specific rendering and input integration. To enable
- * automatic resizing, wrap the canvas in an element with id="canvas-container"
+ * automatic resizing, wrap the canvas in an element with id="a3d-canvas-container"
  * whose size is determined by the page independently of the canvas.
  */
 class Window : public RenderContext {
@@ -51,6 +51,14 @@ public:
      * For a windowed context, @p size specifies the initial window size. Full-screen
      * windows use the primary monitor's current video mode. High-DPI and antialiasing
      * requests are applied when supported by the platform.
+     *
+     * On web, @p size sets the initial dimensions in CSS pixels. With automatic
+     * resizing enabled, the window follows the container and keeps its last
+     * valid size while either container dimension is zero.
+     *
+     * When @p enableHighDPI is true on web, the framebuffer follows the browser's
+     * device pixel ratio. Otherwise it uses one pixel per logical pixel. Cursor
+     * positions and UI layout use logical coordinates in both cases.
      *
      * @throws std::runtime_error if the window/context initialization fails.
      */

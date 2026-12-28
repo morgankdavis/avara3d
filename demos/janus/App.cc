@@ -27,7 +27,7 @@ namespace {
     // [Private Constants]
 
     const log::Level                         APP_LOG_LEVEL {log::Level::Debug};
-    const uvec2 /*WINDOW_SIZE {1280, 768};*/ WINDOW_SIZE {950, 570};
+    const uvec2                              WINDOW_SIZE {1280, 768};//WINDOW_SIZE {950, 570};
     const bool                               ENABLE_HIGH_DPI {true};
     const RenderContext::Antialiasing        ANTIALIASING {RenderContext::Antialiasing::None};
     const double                             TIME_STEP {1.0 / 120.0};
