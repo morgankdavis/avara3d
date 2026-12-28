@@ -33,7 +33,6 @@
 #include "a3d/Image.h"
 #include "a3d/Math.h"
 #include "a3d/profile/FrameStats.h"
-#include "a3d/profile/FrameStatsHistory.h"
 #include "a3d/profile/Profile.h"
 #include "a3d/profile/Profiler.h"
 #include "a3d/render/PassAssembly.h"
@@ -70,7 +69,7 @@ namespace {
 
     // [Private Non-Member Prototypes]
 
-    shared_ptr<const SystemStats::Graphics> ReadGraphicsInfo();
+    RendererInfo ReadRendererInfo();
 
     void UploadMVP(GLSLProgram& program, const mat4& model, const mat4& view, const mat4& proj);
     void UploadDrawUniforms(const PassAssembly::Item& item, GLSLProgram& program);
@@ -273,8 +272,9 @@ bool OGLRenderer::InitGL(GLGetProcAddress getProcAddress) {
 OGLRenderer::OGLRenderer():
     Renderer {},
     _isInitialized {false},
-    _glCapabilities {},
+    _info {},
     _capabilities {},
+    _display {},
     _resourceCache {_memoryTracker},
     _boundPipeline {nullptr},
     _fullscreenTriangleVao {},
@@ -302,13 +302,13 @@ OGLRenderer::~OGLRenderer() {
 bool OGLRenderer::initialize(const RenderContext& context) {
     log::i();
 
-    _system.graphics = ReadGraphicsInfo();
+    _info = ReadRendererInfo();
 #ifndef A3D_GL_WEB
     _sampleFramebuffer.reset();
 #endif
 
 #ifdef A3D_GL_DESKTOP
-    _glCapabilities.polygonMode = true;
+    _capabilities.wireframeRendering = true;
 #elif defined(A3D_GL_WEB)
     _webSceneTarget = make_unique<WebSceneTarget>(_memoryTracker, context.antialiasing());
     const auto webGLContext = emscripten_webgl_get_current_context();
@@ -317,30 +317,28 @@ bool OGLRenderer::initialize(const RenderContext& context) {
         char*      extensions = emscripten_webgl_get_supported_extensions();
         const bool advertised = extensions && std::strstr(extensions, "WEBGL_polygon_mode");
         log::i()("WEBGL_polygon_mode advertised: {}", advertised ? "yes" : "no");
-        _glCapabilities.polygonMode = emscripten_webgl_enable_WEBGL_polygon_mode(webGLContext);
-        log::i()("WEBGL_polygon_mode enabled: {}", _glCapabilities.polygonMode ? "yes" : "no");
+        _capabilities.wireframeRendering = emscripten_webgl_enable_WEBGL_polygon_mode(webGLContext);
+        log::i()("WEBGL_polygon_mode enabled: {}", _capabilities.wireframeRendering ? "yes" : "no");
         std::free(extensions);
     }
     else {
-        _glCapabilities.polygonMode = false;
+        _capabilities.wireframeRendering = false;
         log::w()("No current Emscripten WebGL context.");
     }
 #elif defined(A3D_GL_ES)
-    _glCapabilities.polygonMode = false;
+    _capabilities.wireframeRendering = false;
 #endif
-    _capabilities.wireframeRendering = _glCapabilities.polygonMode;
 
     _environmentBuffer.initialize();
     _resolver =
-        make_unique<OGLResolver>(_resourceCache, _lines, _environmentBuffer, _glCapabilities.polygonMode);
+        make_unique<OGLResolver>(_resourceCache, _lines, _environmentBuffer, _capabilities.wireframeRendering);
 
     glGenVertexArrays(1, &_fullscreenTriangleVao);
     if (!_fullscreenTriangleVao) {
         throw runtime_error("Couldn't create fullscreen vertex array.");
     }
 
-    _glCapabilities.drawTimer = ENABLE_GPU_TIMING && _drawTimer.initialize();
-    _capabilities.gpuTiming = _glCapabilities.drawTimer;
+    _capabilities.gpuTiming = ENABLE_GPU_TIMING && _drawTimer.initialize();
 
     _imguiContext.startup(context);
     _statsPanel.initialize(_imguiContext);
@@ -354,25 +352,34 @@ bool OGLRenderer::isInitialized() const {
     return _isInitialized;
 }
 
-const Renderer::Capabilities& OGLRenderer::capabilities() const {
+const RendererInfo& OGLRenderer::info() const {
+    return _info;
+}
+
+const RendererCapabilities& OGLRenderer::capabilities() const {
     return _capabilities;
 }
 
 void OGLRenderer::beginFrame(const Scene&,
-                             const RenderContext& context,
-                             FrameStats&          stats,
-                             Profiler&            profiler,
-                             FrameStatsHistory&   statsHistory) {
+                             const RenderContext&     context,
+                             FrameStats&              stats,
+                             Profiler&                profiler,
+                             const FrameStatsHistory& statsHistory) {
 
     _memoryTracker.beginFrame();
 
-    if (_glCapabilities.drawTimer && stats.frameIndex) {
+    if (_capabilities.gpuTiming && stats.frameIndex) {
         // a new run can start with a clear-only frame and reuse the previous run's frame indices
         if (*stats.frameIndex == 0) {
             _drawTimer.discardPending();
         }
-        while (const auto result = _drawTimer.poll()) {
-            statsHistory.recordGpuDrawTime(result->frameIndex, result->time);
+        // Leave excess queries pending if the timer ever outgrows the snapshot.
+        for (size_t i = 0; i < RenderingStats::MAX_GPU_DRAW_TIMES; ++i) {
+            const auto result = _drawTimer.poll();
+            if (!result) {
+                break;
+            }
+            stats.rendering.addGpuDrawTime(result->frameIndex, result->time);
         }
     }
 
@@ -397,7 +404,7 @@ void OGLRenderer::endFrame(const Scene&,
                            FrameStats&          stats,
                            Profiler&            profiler) {
 
-    stats.system = _system;
+    stats.display = _display;
 
     auto& resources = stats.gpuResources;
     _resourceCache.collect(resources);
@@ -416,7 +423,7 @@ void OGLRenderer::endFrame(const Scene&,
     // restore normal polygon rasterization before presenting the scene and drawing ImGui.
 #ifdef A3D_GL_WEB
     prof::profile(profiler, Profiler::Tag::RenderSubmit, [&] {
-        if (_glCapabilities.polygonMode) {
+        if (_capabilities.wireframeRendering) {
             glPolygonModeWEBGL(GL_FRONT_AND_BACK, GL_FILL_WEBGL);
             glDisable(GL_POLYGON_OFFSET_LINE_WEBGL);
         }
@@ -445,27 +452,27 @@ void OGLRenderer::clear(const ClearCommand& cmd, const RenderContext& context) {
         _resourceCache.releaseExpiredResources();
     }
 
-    _system.collect(context);
-    const auto fbSize = _system.framebufferSize;
+    _display.collect(context);
+    const auto fbSize = _display.framebufferSize;
 #ifdef A3D_GL_WEB
     _webSceneTarget->bind();
-    _system.renderSize = {static_cast<uint32_t>(_webSceneTarget->width),
-                          static_cast<uint32_t>(_webSceneTarget->height)};
-    _system.msaaSamples = static_cast<uint32_t>(_webSceneTarget->actualSamples);
+    _display.renderSize = {static_cast<uint32_t>(_webSceneTarget->width),
+                           static_cast<uint32_t>(_webSceneTarget->height)};
+    _display.msaaSamples = static_cast<uint32_t>(_webSceneTarget->actualSamples);
 #else
     // GLFW uses framebuffer 0. QOpenGLWidget supplies its own non-zero framebuffer.
     const auto framebuffer = context.defaultFramebuffer();
     glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
 
     // query the bound scene target on first use, replacement or resize
-    if (_sampleFramebuffer != framebuffer || _system.renderSize != fbSize) {
+    if (_sampleFramebuffer != framebuffer || _display.renderSize != fbSize) {
         GLint samples = 0;
         if (fbSize.x && fbSize.y) {
             glGetIntegerv(GL_SAMPLES, &samples);
         }
         _sampleFramebuffer = framebuffer;
-        _system.renderSize = fbSize;
-        _system.msaaSamples = static_cast<uint32_t>(samples);
+        _display.renderSize = fbSize;
+        _display.msaaSamples = static_cast<uint32_t>(samples);
     }
 #endif
 #ifdef A3D_GL_DESKTOP
@@ -543,7 +550,7 @@ void OGLRenderer::render(const PassAssembly& assembly, const FrameParams& frame)
         return _resolver->resolve(assembly, frame);
     });
 
-    const bool timeDraw = _glCapabilities.drawTimer && frame.frameIndex;
+    const bool timeDraw = _capabilities.gpuTiming && frame.frameIndex;
     if (timeDraw) {
         _drawTimer.begin(*frame.frameIndex);
     }
@@ -925,27 +932,27 @@ namespace {
 
     // [Private Non-Member Functions]
 
-    shared_ptr<const SystemStats::Graphics> ReadGraphicsInfo() {
+    RendererInfo ReadRendererInfo() {
         const auto read = [](GLenum name) {
             const auto* value = reinterpret_cast<const char*>(glGetString(name));
             return value ? value : "";
         };
 
-        auto info = make_shared<SystemStats::Graphics>();
+        RendererInfo info;
 #if defined(A3D_GL_WEB)
-        info->renderer = "webgl";
+        info.api = "webgl";
 #elif defined(A3D_GL_ES)
-        info->renderer = "opengl es";
+        info.api = "opengl es";
 #else
-        info->renderer = "opengl";
+        info.api = "opengl";
 #endif
-        info->version = read(GL_VERSION);
-        info->vendor = read(GL_VENDOR);
-        info->gpu = read(GL_RENDERER);
+        info.version = read(GL_VERSION);
+        info.vendor = read(GL_VENDOR);
+        info.gpu = read(GL_RENDERER);
 
-        log::i()("GL_VENDOR: {}", info->vendor);
-        log::i()("GL_RENDERER: {}", info->gpu);
-        log::i()("GL_VERSION: {}", info->version);
+        log::i()("GL_VENDOR: {}", info.vendor);
+        log::i()("GL_RENDERER: {}", info.gpu);
+        log::i()("GL_VERSION: {}", info.version);
         return info;
     }
 

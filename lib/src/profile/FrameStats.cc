@@ -7,12 +7,49 @@
 
 #include "a3d/profile/FrameStats.h"
 
-#include "a3d/Environment.h"
 #include "a3d/physics/PhysicsWorld.h"
 #include "a3d/profile/Profiler.h"
 #include "a3d/render/context/RenderContext.h"
 
 namespace a3d {
+
+// [Public Member Functions]
+
+std::uint64_t RenderMemoryStats::Usage::totalBytes() const {
+    return textureBytes + vertexBufferBytes + indexBufferBytes + uniformBufferBytes + renderTargetBytes
+           + otherBytes;
+}
+
+RenderMemoryStats::Usage RenderMemoryStats::totalUsage() const {
+    return {
+        .textureBytes       = engine.textureBytes + ui.textureBytes,
+        .vertexBufferBytes  = engine.vertexBufferBytes + ui.vertexBufferBytes,
+        .indexBufferBytes   = engine.indexBufferBytes + ui.indexBufferBytes,
+        .uniformBufferBytes = engine.uniformBufferBytes + ui.uniformBufferBytes,
+        .renderTargetBytes  = engine.renderTargetBytes + ui.renderTargetBytes,
+        .otherBytes         = engine.otherBytes + ui.otherBytes,
+    };
+}
+
+std::uint64_t RenderMemoryStats::totalBytes() const {
+    return engine.totalBytes() + ui.totalBytes();
+}
+
+// [Public Lifecycle Functions]
+
+RenderingStats::RenderingStats():
+    _gpuDrawTimes {},
+    _gpuDrawTimeCount {0} {}
+
+// [Public Member Functions]
+
+std::uint32_t RenderingStats::drawCalls() const {
+    return opaqueDrawCalls + maskDrawCalls + transparentDrawCalls + otherDrawCalls;
+}
+
+std::span<const RenderingStats::GPUDrawTime> RenderingStats::completedGpuDrawTimes() const & {
+    return {_gpuDrawTimes.data(), _gpuDrawTimeCount};
+}
 
 // [Internal Member Functions]
 
@@ -28,9 +65,22 @@ void RenderingStats::collect(const Profiler& profiler) {
     presentTime = profiler.time(Profiler::Tag::Present);
 }
 
-std::uint32_t RenderingStats::drawCalls() const {
-    return opaqueDrawCalls + maskDrawCalls + transparentDrawCalls + otherDrawCalls;
+void RenderingStats::addGpuDrawTime(std::uint64_t frameIndex, std::chrono::nanoseconds time) {
+    _gpuDrawTimes.at(_gpuDrawTimeCount) = {frameIndex, time};
+    ++_gpuDrawTimeCount;
 }
+
+// [Public Member Functions]
+
+std::uint32_t PhysicsStats::bodyCount() const {
+    return staticBodies + dynamicBodies + kinematicBodies;
+}
+
+std::uint32_t PhysicsStats::shapeCount() const {
+    return primitiveShapes + boundingBoxShapes + convexHullShapes + concavePolyhedronShapes;
+}
+
+// [Internal Member Functions]
 
 void PhysicsStats::collect(const PhysicsWorld& world) {
     const auto inventory = world.inventory();
@@ -43,14 +93,6 @@ void PhysicsStats::collect(const PhysicsWorld& world) {
     convexHullShapes = inventory.convexHullShapes;
     concavePolyhedronShapes = inventory.concavePolyhedronShapes;
     activeContacts = inventory.activeContacts;
-}
-
-std::uint32_t PhysicsStats::bodyCount() const {
-    return staticBodies + dynamicBodies + kinematicBodies;
-}
-
-std::uint32_t PhysicsStats::shapeCount() const {
-    return primitiveShapes + boundingBoxShapes + convexHullShapes + concavePolyhedronShapes;
 }
 
 void ApplicationStats::collect(const Profiler& profiler) {
@@ -67,49 +109,7 @@ void ApplicationStats::collect(const Profiler& profiler) {
                 + frameDidBeginTime + contactDidBeginTime + contactDidContinueTime + contactDidEndTime;
 }
 
-// [Internal Static Members]
-
-const std::string_view SystemStats::platform = []() -> std::string_view {
-    switch (env::platform) {
-        case Platform::Linux:
-            return "linux";
-        case Platform::macOS:
-            return "macos";
-        case Platform::Windows:
-            return "windows";
-        case Platform::Android:
-            return "android";
-        case Platform::iOS:
-            return "ios";
-        case Platform::Web:
-            return "web";
-        default:
-            return "unknown";
-    }
-}();
-
-const std::string_view SystemStats::architecture =
-#if defined(__wasm64__)
-    "wasm64";
-#elif defined(__wasm32__) || defined(__EMSCRIPTEN__)
-    "wasm32";
-#elif defined(__aarch64__) || defined(__arm64__) || defined(_M_ARM64) || defined(_M_ARM64EC)
-    "arm64";
-#elif defined(__arm__) || defined(_M_ARM)
-    "arm";
-#elif defined(__x86_64__) || defined(_M_X64)
-    "x86_64";
-#elif defined(__i386__) || defined(_M_IX86)
-    "x86";
-#elif defined(__riscv) && __riscv_xlen == 64
-    "riscv64";
-#else
-    "unknown";
-#endif
-
-// [Internal Member Functions]
-
-void SystemStats::collect(const RenderContext& context) {
+void DisplayStats::collect(const RenderContext& context) {
     windowSize = context.viewportLogicalSize();
     framebufferSize = context.framebufferSize();
     vSyncEnabled = context.vSyncEnabled();

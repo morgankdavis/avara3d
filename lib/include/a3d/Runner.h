@@ -12,17 +12,16 @@
 #include <chrono>
 #include <cstdint>
 #include <functional>
+#include <optional>
 
 #include "a3d/SimulationConfig.h"
+#include "a3d/profile/FrameStats.h"
 #include "a3d/profile/FrameStatsHistory.h"
 #include "a3d/profile/Profiler.h"
 
 #include "a3d/TestAccessFwd.h"
 
 namespace a3d {
-
-struct FrameStats;
-struct SimulationStats;
 
 class Scene;
 
@@ -222,6 +221,17 @@ public:
 
     /** @brief Returns the total number of completed fixed simulation steps. */
     std::uint64_t  simulationStepCount() const;
+
+    /**
+     * @brief Returns a copy of the last completed update's statistics.
+     *
+     * Returns std::nullopt until the first update completes. During an update
+     * the result describes the preceding update, even if it did not render.
+     * The copy remains valid after the Runner is destroyed.
+     *
+     * @see RenderingStats::completedGpuDrawTimes()
+     */
+    std::optional<FrameStats> frameStats() const;
 
     /** @brief Returns the current Runner lifecycle state. */
     State          state() const;

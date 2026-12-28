@@ -21,6 +21,8 @@
 #include "a3d/Color.h"
 #include "a3d/Image.h"
 #include "a3d/Math.h"
+#include "a3d/render/RendererCapabilities.h"
+#include "a3d/render/RendererInfo.h"
 #include "a3d/scene/HitTestResult.h"
 #include "a3d/util/Bitmask.h"
 #include "a3d/visual/Atmosphere.h"
@@ -69,10 +71,8 @@ public:
     /** @brief A solid color, a skybox, or a 2D image (reserved for future use). */
     using Background = std::variant<Color, Skybox, Image>;
 
-    /** @brief Rendering capabilities available through this VisualWorld. */
-    struct Capabilities {
-        bool wireframeRendering {false}; ///< Whether wireframe rendering is supported.
-    };
+    /** @brief Alias for RendererCapabilities retained for existing applications. */
+    using Capabilities = RendererCapabilities;
 
     /** @brief Scene-wide debug visualization options. */
     enum class DebugOptions : std::uint32_t {
@@ -150,8 +150,11 @@ public:
 
     // [Public Member Functions]
 
-    /** @brief Returns the rendering capabilities currently available to the VisualWorld. */
-    Capabilities                       capabilities() const;
+    /** @brief Returns a copy of the renderer identity, or std::nullopt until initialization succeeds. */
+    std::optional<RendererInfo>        rendererInfo() const;
+
+    /** @brief Returns the renderer's supported features. All are false before initialization. */
+    RendererCapabilities               capabilities() const;
 
     /** @brief Returns the optional Scene background. */
     const std::optional<Background>&   background() const;
@@ -322,7 +325,7 @@ public:
                                             const RenderInfo&        info,
                                             FrameStats&              stats,
                                             Profiler&                profiler,
-                                            FrameStatsHistory&       statsHistory);
+                                            const FrameStatsHistory& statsHistory);
 
     const Material::Property&          backgroundContents() const;
 

@@ -26,8 +26,9 @@ public:
     using SteadyTimePoint = std::chrono::time_point<std::chrono::steady_clock>;
 
     struct Sample {
-        SteadyTimePoint completedAt;
-        FrameStats      stats;
+        SteadyTimePoint                         completedAt;
+        FrameStats                              stats;
+        std::optional<std::chrono::nanoseconds> gpuDrawTime; // time measured for this frame, matched later
     };
 
     struct Averages {
@@ -62,7 +63,6 @@ public:
     // [Internal Member Functions]
 
     void                      add(const FrameStats& stats);
-    void                      recordGpuDrawTime(std::uint64_t frameIndex, std::chrono::nanoseconds time);
 
     const std::deque<Sample>& samples() const;
 
@@ -72,6 +72,8 @@ public:
 
 private:
     // [Private Member Functions]
+
+    void recordGpuDrawTime(const RenderingStats::GPUDrawTime& result);
 
     std::optional<std::chrono::nanoseconds> averageGpuDrawTime(std::chrono::milliseconds window) const;
 

@@ -15,6 +15,7 @@
 #include <string>
 #include <string_view>
 
+#include "a3d/Environment.h"
 #include "a3d/Math.h"
 #include "a3d/ui/Panel.h"
 #include "a3d/ui/StatsPanelData.h"
@@ -293,20 +294,18 @@ void Section::Scene::Draw(Panel& panel) {
 void Section::System::Draw(Panel& panel) {
 
     auto&       data = StatsPanelData::Current();
-    const auto& stats = data.stats().system;
-
-    static const SystemStats::Graphics unavailable {};
-    const auto&                        graphics = stats.graphics ? *stats.graphics : unavailable;
+    const auto& stats = data.stats().display;
+    const auto  info = data.world().rendererInfo().value_or(RendererInfo {});
 
     const auto field = [&](string_view label, string_view value) {
         panel.wrappedValue(label, value.empty() ? "unavailable" : value);
     };
-    field("platform", SystemStats::platform);
-    field("architecture", SystemStats::architecture);
-    field("renderer", graphics.renderer);
-    field("version", util::string::Lowercase(graphics.version));
-    field("vendor", util::string::Lowercase(graphics.vendor));
-    string_view gpu = graphics.gpu;
+    field("platform", env::platformName);
+    field("architecture", env::architectureName);
+    field("renderer", info.api);
+    field("version", util::string::Lowercase(info.version));
+    field("vendor", util::string::Lowercase(info.vendor));
+    string_view gpu = info.gpu;
     if (gpu.ends_with(')')) {
         gpu = gpu.substr(0, gpu.rfind(" ("));
     }
@@ -413,7 +412,7 @@ void StatsPanelData::drawContents(Panel& panel) {
                 break;
             }
             case Kind::System:
-                draw("system", SystemStats::platform, Section::System::Draw);
+                draw("system", env::platformName, Section::System::Draw);
                 break;
             case Kind::Debug:
                 draw("debug", {}, Section::Debug::Draw);

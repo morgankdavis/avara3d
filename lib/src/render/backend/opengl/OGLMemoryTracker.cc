@@ -99,7 +99,7 @@ RenderMemoryStats OGLMemoryTracker::stats() const {
 // [Private Member Functions]
 
 uint64_t& OGLMemoryTracker::usageBytes(const Entry& entry) {
-    auto& usage = entry.source == Source::A3D ? _stats.a3d : _stats.imgui;
+    auto& usage = entry.source == Source::A3D ? _stats.engine : _stats.ui;
     switch (entry.category) {
         case Category::Texture:
             return usage.textureBytes;

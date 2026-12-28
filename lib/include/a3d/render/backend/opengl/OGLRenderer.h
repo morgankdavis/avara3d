@@ -53,13 +53,14 @@ public:
     bool                          initialize(const RenderContext& context) override;
     bool                          isInitialized() const override;
 
-    const Renderer::Capabilities& capabilities() const override;
+    const RendererInfo&         info() const override;
+    const RendererCapabilities& capabilities() const override;
 
-    void                          beginFrame(const Scene&         scene,
-                                             const RenderContext& context,
-                                             FrameStats&          stats,
-                                             Profiler&            profiler,
-                                             FrameStatsHistory&   statsHistory) override;
+    void                          beginFrame(const Scene&             scene,
+                                             const RenderContext&     context,
+                                             FrameStats&              stats,
+                                             Profiler&                profiler,
+                                             const FrameStatsHistory& statsHistory) override;
     void                          endFrame(const Scene&         scene,
                                            const RenderContext& context,
                                            FrameStats&          stats,
@@ -78,11 +79,6 @@ private:
     struct WebSceneTarget;
 #endif
 
-    struct Capabilities {
-        bool polygonMode {false};
-        bool drawTimer {false};
-    };
-
     // [Private Member Functions]
 
     void draw(const OGLDrawPacket& packet, const FrameParams& frame);
@@ -96,10 +92,10 @@ private:
 
     // [Private Member Variables]
 
-    bool _isInitialized;
-    OGLRenderer::Capabilities    _glCapabilities;
-    Renderer::Capabilities       _capabilities;
-    SystemStats                  _system;
+    bool                         _isInitialized;
+    RendererInfo                 _info;
+    RendererCapabilities         _capabilities;
+    DisplayStats                 _display;
     OGLMemoryTracker             _memoryTracker;
 #ifdef A3D_GL_WEB
     std::unique_ptr<WebSceneTarget> _webSceneTarget;

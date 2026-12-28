@@ -198,6 +198,14 @@ uint64_t Runner::simulationStepCount() const {
     return _simulationStepCount;
 }
 
+optional<FrameStats> Runner::frameStats() const {
+    const auto& samples = _frameStatsHistory.samples();
+    if (samples.empty()) {
+        return nullopt;
+    }
+    return samples.back().stats;
+}
+
 Runner::State Runner::state() const {
     return _state;
 }

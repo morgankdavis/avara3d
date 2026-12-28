@@ -14,6 +14,8 @@
 
 #include "a3d/Image.h"
 #include "a3d/Math.h"
+#include "a3d/render/RendererCapabilities.h"
+#include "a3d/render/RendererInfo.h"
 #include "a3d/scene/Scene.h"
 
 namespace a3d {
@@ -32,11 +34,6 @@ class Renderer {
 
 public:
     // [Internal Types]
-
-    struct Capabilities {
-        bool wireframeRendering {false};
-        bool gpuTiming {false};
-    };
 
     struct ClearCommand {
 
@@ -89,13 +86,14 @@ public:
     virtual bool                initialize(const RenderContext& context) = 0;
     virtual bool                isInitialized() const                    = 0;
 
-    virtual const Capabilities& capabilities() const = 0;
+    virtual const RendererInfo&         info() const = 0;
+    virtual const RendererCapabilities& capabilities() const = 0;
 
-    virtual void                beginFrame(const Scene&         scene,
-                                           const RenderContext& context,
-                                           FrameStats&          stats,
-                                           Profiler&            profiler,
-                                           FrameStatsHistory&   statsHistory) = 0;
+    virtual void                beginFrame(const Scene&             scene,
+                                           const RenderContext&     context,
+                                           FrameStats&              stats,
+                                           Profiler&                profiler,
+                                           const FrameStatsHistory& statsHistory) = 0;
     virtual void                endFrame(const Scene&         scene,
                                          const RenderContext& context,
                                          FrameStats&          stats,

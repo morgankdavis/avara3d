@@ -195,8 +195,8 @@ void StatsPanelData::collectPlots(PlotMask mask) {
             _plots.submitTime[i] = rendered ? ms(rendering.submitTime) : math::F32_QUIET_NAN;
             _plots.presentTime[i] = rendered ? ms(rendering.presentTime) : math::F32_QUIET_NAN;
             if (_gpuTimingAvailable) {
-                _plots.gpuDrawTime[i] =
-                    rendered && rendering.gpuDrawTime ? ms(*rendering.gpuDrawTime) : math::F32_QUIET_NAN;
+                const auto& time = samples[i].gpuDrawTime;
+                _plots.gpuDrawTime[i] = time ? ms(*time) : math::F32_QUIET_NAN;
             }
         }
         if (mask[GPUResources]) {

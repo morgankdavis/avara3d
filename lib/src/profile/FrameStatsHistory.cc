@@ -31,25 +31,14 @@ FrameStatsHistory::FrameStatsHistory(chrono::milliseconds historyTime):
 void FrameStatsHistory::add(const FrameStats& stats) {
 
     const auto now = chrono::steady_clock::now();
-    _samples.emplace_back(now, stats);
+    _samples.emplace_back(now, stats, nullopt);
 
     while (!_samples.empty() && now - _samples.front().completedAt > _historyTime) {
         _samples.pop_front();
     }
-}
 
-void FrameStatsHistory::recordGpuDrawTime(uint64_t frameIndex, chrono::nanoseconds time) {
-
-    // results usually arrive a few frames late. the original sample may have expired
-    for (auto it = _samples.rbegin(); it != _samples.rend(); ++it) {
-        auto& sample = it->stats;
-        if (!sample.frameIndex || *sample.frameIndex > frameIndex) {
-            continue;
-        }
-        if (*sample.frameIndex == frameIndex) {
-            sample.rendering.gpuDrawTime = time;
-        }
-        break;
+    for (const auto& result : stats.rendering.completedGpuDrawTimes()) {
+        recordGpuDrawTime(result);
     }
 }
 
@@ -149,6 +138,21 @@ FrameStatsHistory::Averages FrameStatsHistory::averages(chrono::milliseconds win
 
 // [Private Member Functions]
 
+void FrameStatsHistory::recordGpuDrawTime(const RenderingStats::GPUDrawTime& result) {
+
+    // Frame indices increase across rendered updates. An older result may have expired.
+    for (auto it = _samples.rbegin(); it != _samples.rend(); ++it) {
+        const auto& frameIndex = it->stats.frameIndex;
+        if (!frameIndex || *frameIndex > result.frameIndex) {
+            continue;
+        }
+        if (*frameIndex == result.frameIndex) {
+            it->gpuDrawTime = result.time;
+        }
+        break;
+    }
+}
+
 optional<chrono::nanoseconds> FrameStatsHistory::averageGpuDrawTime(chrono::milliseconds window) const {
 
     // a query can arrive after its frame has left the CPU averaging window
@@ -161,15 +165,14 @@ optional<chrono::nanoseconds> FrameStatsHistory::averageGpuDrawTime(chrono::mill
             break;
         }
 
-        const auto& stats = it->stats;
-        if (!stats.frameIndex || !stats.rendering.gpuDrawTime) {
+        if (!it->gpuDrawTime) {
             continue;
         }
 
         if (!end) {
             end = it->completedAt;
         }
-        total += *stats.rendering.gpuDrawTime;
+        total += *it->gpuDrawTime;
         ++count;
     }
 

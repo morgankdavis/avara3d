@@ -121,17 +121,22 @@ VisualWorld::~VisualWorld() {
 
 // [Public Member Functions]
 
-VisualWorld::Capabilities VisualWorld::capabilities() const {
+optional<RendererInfo> VisualWorld::rendererInfo() const {
 
-    Capabilities capabilities {};
-
-    if (_renderContext) {
-        if (auto renderer = _renderContext->renderer()) {
-            capabilities.wireframeRendering = renderer->capabilities().wireframeRendering;
-        }
+    const auto* renderer = _renderContext ? _renderContext->renderer() : nullptr;
+    if (!renderer || !renderer->isInitialized()) {
+        return nullopt;
     }
+    return renderer->info();
+}
 
-    return capabilities;
+RendererCapabilities VisualWorld::capabilities() const {
+
+    const auto* renderer = _renderContext ? _renderContext->renderer() : nullptr;
+    if (!renderer || !renderer->isInitialized()) {
+        return {};
+    }
+    return renderer->capabilities();
 }
 
 const std::optional<VisualWorld::Background>& VisualWorld::background() const {
@@ -616,7 +621,7 @@ bool VisualWorld::draw(const Scene&             scene,
                        const RenderInfo&        info,
                        FrameStats&              stats,
                        Profiler&                profiler,
-                       FrameStatsHistory&       statsHistory) {
+                       const FrameStatsHistory& statsHistory) {
 
     prof::profile(profiler, Profiler::Tag::Render, [&] {
         if (!_renderContext) {
