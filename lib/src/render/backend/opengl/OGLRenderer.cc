@@ -393,7 +393,7 @@ void OGLRenderer::beginFrame(const Scene&,
 }
 
 void OGLRenderer::endFrame(const Scene&,
-                           const RenderContext&,
+                           const RenderContext& context,
                            FrameStats&          stats,
                            Profiler&            profiler) {
 

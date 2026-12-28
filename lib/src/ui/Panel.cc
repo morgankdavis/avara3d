@@ -16,6 +16,7 @@
 #include <limits>
 #include <stdexcept>
 #include <string>
+#include <utility>
 
 #include <imgui/imgui.h>
 #include <imgui/imgui_internal.h>
@@ -38,6 +39,7 @@ namespace {
 
     constexpr float PANEL_FONT_SIZE {15.0f};
     constexpr float SHADOW_OFFSET {1.0f};
+    constexpr float BORDER_WIDTH {0.5f};
     constexpr bool  RIGHT_ALIGN_SECTION_ARROWS {true};
     constexpr float SECTION_ARROW_RADIUS {4.0f};
     constexpr float TOGGLE_BOX_SIZE {16.0f};
@@ -69,7 +71,7 @@ namespace {
     constexpr ImVec4 TRANSPARENT_COLOR {0.0f, 0.0f, 0.0f, 0.0f};
     constexpr ImVec4 CONTROL_BACKGROUND_COLOR {0.03f, 0.03f, 0.03f, 0.34f};
     constexpr ImVec4 SLIDER_GRAB_COLOR {0.65f, 0.65f, 0.65f, 0.9f};
-    constexpr ImVec4 BORDER_COLOR {1.0f, 1.0f, 1.0f, 0.70f};
+    constexpr ImU32  BORDER_COLOR {IM_COL32(255, 255, 255, 128)};
     constexpr ImVec4 BORDER_SHADOW_COLOR = TRANSPARENT_COLOR;
 
     // buttons and unselected segments
@@ -82,7 +84,6 @@ namespace {
     constexpr ImVec4 SELECTED_OPTION_COLOR {0.24f, 0.24f, 0.24f, 0.47f};
     constexpr ImVec4 SELECTED_OPTION_HOVERED_COLOR {HOVER_COLOR};
     constexpr ImVec4 SELECTED_OPTION_ACTIVE_COLOR {ACTIVE_COLOR};
-    constexpr ImVec4 SELECTED_OPTION_BORDER_COLOR {1.0f, 1.0f, 1.0f, 1.0f};
 
     // sliders and selected segments
     constexpr ImVec4 SLIDER_TRACK_HOVERED_COLOR = {HOVER_COLOR};
@@ -101,7 +102,7 @@ namespace {
     // toggles
     constexpr ImVec4 TOGGLE_BOX_HOVERED_COLOR = HOVER_COLOR;
     constexpr ImVec4 TOGGLE_BOX_ACTIVE_COLOR = ACTIVE_COLOR;
-    constexpr ImVec4 TOGGLE_BORDER_COLOR {1.0f, 1.0f, 1.0f, 0.88f};
+    constexpr ImVec4 TOGGLE_BORDER_COLOR {1.0f, 1.0f, 1.0f, 0.88f}; // radio indicators
     constexpr ImVec4 CHECK_MARK_COLOR {1.0f, 1.0f, 1.0f, 1.0f};
 
     // section headers
@@ -125,6 +126,41 @@ namespace {
                           const ImVec4*    clip = nullptr);
 
 } // namespace
+
+// [Private Types]
+
+struct Panel::RadioItem {
+    string  label; // A temporary label must survive until the end of the row.
+    ImGuiID id;
+    ImVec2  labelSize;
+    ImRect  bounds;
+    float   column;
+    float   diameter;
+    bool    selected;
+    bool    padded;
+    bool    submitted {};
+    bool    pressed {};
+    bool    hovered {};
+    bool    active {};
+
+    void submit() {
+        // Dummy() handles layout separately. Register the hit box without advancing the cursor.
+        submitted = true;
+        if (!ImGui::ItemAdd(bounds, id, nullptr, ImGuiItemFlags_NoNav)) {
+            return;
+        }
+        pressed = ImGui::ButtonBehavior(bounds, id, nullptr, nullptr);
+        hovered = ImGui::IsItemHovered();
+        active = ImGui::IsItemActive();
+        if (active) {
+            // Only one item can be active. Save its bounds relative to its column
+            // so a release can be handled by the corresponding radio() call.
+            auto* storage = ImGui::GetStateStorage();
+            storage->SetFloat(ImGui::GetID("##radio-offset"), bounds.Min.x - column);
+            storage->SetFloat(ImGui::GetID("##radio-width"), bounds.GetWidth());
+        }
+    }
+};
 
 // [Public Lifecycle Functions]
 
@@ -505,20 +541,43 @@ bool Panel::radio(string_view label, bool selected, Padding padding) {
     const ImVec2 position = ImGui::GetCursorScreenPos();
     const float  contentWidth = a3d::math::max(1.0f, width - padding.left - padding.right);
     const float  height = ImGui::GetFrameHeight();
+    const ImVec2 size = ImGui::CalcTextSize(label.data(), label.data() + label.size());
     const float  diameter = a3d::math::min(SnapPixel(scaled(RADIO_DIAMETER)),
                                           a3d::math::min(height, contentWidth));
-    RadioItem    item {label, selected};
-    item.measure(diameter);
 
-    // Put the space between columns before each circle. Keep the last label inside the row.
-    const float spacing = _rowItemCount > 1 ? a3d::math::floor(_rowSpacing) : 0.0f;
-    const float span = contentWidth + (_rowItemsRemaining > 1 ? spacing : 0.0f);
-    const float inset = a3d::math::clamp(span - diameter - item.labelWidth - 1.0f, 0.0f, spacing);
-    const bool  pressed = drawRadio(item, position.x + padding.left + inset, position.y + padding.top,
-                                    span - inset, _rowItemsRemaining ? &_rowRadio : nullptr);
+    // Use the usual column bounds unless the completed row consists entirely of radios.
+    const float  spacing = _rowItemCount > 1 ? a3d::math::floor(_rowSpacing) : 0.0f;
+    const float  span = contentWidth + (_rowItemsRemaining > 1 ? spacing : 0.0f);
+    const float  inset = a3d::math::clamp(span - diameter - size.x - 1.0f, 0.0f, spacing);
+    const ImVec2 origin {position.x + padding.left + inset, position.y + padding.top};
+    const ImVec2 limit {position.x + padding.left + span, origin.y + height};
+    ImGui::PushID(label.data(), label.data() + label.size());
+    const auto id = ImGui::GetID("##radio");
+    ImGui::PopID();
 
-    ImGui::SetCursorScreenPos(position);
+    RadioItem item {string {label}, id, size, {origin, limit}, position.x, diameter, selected,
+                    padding.left != 0.0f || padding.right != 0.0f};
     ImGui::Dummy({width, padding.top + height + padding.bottom});
+    if (_rowItemsRemaining == 0) {
+        item.submit();
+        drawRadio(item, selected);
+        return item.pressed;
+    }
+
+    // On release the caller needs the answer before the remaining labels are known.
+    if (ImGui::GetActiveID() == id && ImGui::IsMouseReleased(ImGuiMouseButton_Left)) {
+        const auto* storage = ImGui::GetStateStorage();
+        const float offset = storage->GetFloat(ImGui::GetID("##radio-offset"), origin.x - position.x);
+        const float extent = storage->GetFloat(ImGui::GetID("##radio-width"), span - inset);
+        item.bounds.Min.x = position.x + offset;
+        item.bounds.Max.x = item.bounds.Min.x + extent;
+        item.submit();
+    }
+    const bool pressed = item.pressed;
+    if (_rowItemsRemaining == _rowItemCount) {
+        _radios.reserve(_rowItemCount);
+    }
+    _radios.push_back(std::move(item));
     endItem();
     return pressed;
 }
@@ -611,9 +670,10 @@ bool Panel::toggle(string_view label, bool& value, Padding padding) {
     drawList->PopClipRect();
 
     const float rounding = ImGui::GetStyle().FrameRounding;
+    const float borderSize = ImGui::GetStyle().FrameBorderSize;
     drawList->AddRect(ImVec2(boxMin.x + _shadowOffset, boxMin.y + _shadowOffset),
                       ImVec2(boxMax.x + _shadowOffset, boxMax.y + _shadowOffset),
-                      ImGui::GetColorU32(SHADOW_COLOR), rounding, 0, scaled(1.0f));
+                      ImGui::GetColorU32(SHADOW_COLOR), rounding, 0, borderSize);
 
     const bool  hovered = rowHovered && ImGui::IsMouseHoveringRect(boxMin, boxMax);
     const ImU32 boxFill = active    ? ImGui::GetColorU32(TOGGLE_BOX_ACTIVE_COLOR)
@@ -621,7 +681,7 @@ bool Panel::toggle(string_view label, bool& value, Padding padding) {
                                     : ImGui::GetColorU32(CONTROL_BACKGROUND_COLOR);
 
     drawList->AddRectFilled(boxMin, boxMax, boxFill, rounding);
-    drawList->AddRect(boxMin, boxMax, ImGui::GetColorU32(TOGGLE_BORDER_COLOR), rounding, 0, scaled(1.0f));
+    drawList->AddRect(boxMin, boxMax, ImGui::GetColorU32(ImGuiCol_Border), rounding, 0, borderSize);
 
     if (value) {
         const float pad = boxSize * 0.22f;
@@ -679,7 +739,7 @@ void Panel::pushStyle() {
     // so rows above the viewport take up the same space when scrolled
     pushVar(ImGuiStyleVar_ItemSpacing, ImVec2(scaled(6.0f), SnapPixel(scaled(ROW_SPACING))));
     pushVar(ImGuiStyleVar_FramePadding, ImVec2(scaled(8.0f), SnapPixel(scaled(1.0f))));
-    pushVar(ImGuiStyleVar_FrameBorderSize, scaled(1.0f));
+    pushVar(ImGuiStyleVar_FrameBorderSize, scaled(BORDER_WIDTH));
     pushVar(ImGuiStyleVar_FrameRounding, rounding);
 
     pushVar(ImGuiStyleVar_ScrollbarPadding, 0.0f);
@@ -796,6 +856,7 @@ void Panel::beginRow(unsigned itemCount, bool segmented, float inset) {
             ImGui::SetCursorPosX(ImGui::GetCursorPosX() + offset);
             width -= 2.0f * offset;
         }
+        _rowWidth = width + spacing;
         _rowItemWidth = a3d::math::max(1.0f, width / count);
     }
 }
@@ -863,7 +924,7 @@ void Panel::finishTabs() {
     drawList->Flags = flags;
 
     trace(0.5f);
-    drawList->PathStroke(ImGui::GetColorU32(ImGuiCol_Border), ImDrawFlags_Closed, style.FrameBorderSize);
+    drawList->PathStroke(IM_COL32(255, 255, 255, 128), ImDrawFlags_Closed, scaled(0.5f));
     drawList->ChannelsMerge();
 }
 
@@ -906,15 +967,105 @@ void Panel::endItem() {
         return;
     }
 
+    if (!_radios.empty()) {
+        finishRadios();
+    }
+
     _rowItemCount = 0;
+    _rowWidth = 0.0f;
     _rowItemWidth = 0.0f;
     _rowSpacing = 0.0f;
     _segmentedRow = false;
+}
 
-    if (_rowRadio) {
-        _rowRadio->draw();
-        _rowRadio.reset();
+void Panel::finishRadios() {
+
+    if (!_segmentedRow && _radios.size() == _rowItemCount) {
+        layoutRadios();
     }
+
+    const RadioItem* selected = nullptr;
+    for (auto& item : _radios) {
+        if (!item.submitted && item.bounds.GetWidth() > 0.0f) {
+            item.submit();
+        }
+        // A click replaces the previous selection on the same frame.
+        if (item.pressed || (item.selected && !selected)) {
+            selected = &item;
+        }
+    }
+    for (const auto& item : _radios) {
+        drawRadio(item, &item == selected);
+    }
+    _radios.clear();
+}
+
+void Panel::layoutRadios() {
+
+    const float diameter = a3d::math::min(SnapPixel(scaled(RADIO_DIAMETER)), ImGui::GetFrameHeight());
+    const float prefix = diameter + SnapPixel(scaled(RADIO_LABEL_GAP));
+    float       total = 0.0f;
+    for (const auto& item : _radios) {
+        if (item.padded) {
+            return;
+        }
+        total += prefix + item.labelSize.x;
+    }
+
+    // Count the tab body's existing padding toward the two outer gaps.
+    const float left = _radios.front().column;
+    const float width = SnapPixel(_rowWidth);
+    const float inset = _tabs && _indentDepth == _tabs->indentDepth
+                            ? a3d::math::min(SnapPixel(scaled(TAB_PADDING_X)), left - _tabs->left)
+                            : 0.0f;
+    const float extra = a3d::math::max(0.0f, width - total);
+    float       gap = (extra + 2.0f * inset) / static_cast<float>(_rowItemCount + 1);
+    float       offset = gap - inset;
+    if (offset < 0.0f && _rowItemCount > 1) {
+        offset = 0.0f;
+        gap = extra / static_cast<float>(_rowItemCount - 1);
+    }
+
+    // Snap cumulative widths so rounding never accumulates across the row.
+    const float fit = total > width ? width / total : 1.0f;
+    for (auto& item : _radios) {
+        item.bounds.Min.x = left + SnapPixel(offset);
+        offset += (prefix + item.labelSize.x) * fit;
+        item.bounds.Max.x = left + SnapPixel(offset);
+        item.diameter = a3d::math::min(diameter, item.bounds.GetWidth());
+        offset += gap;
+    }
+}
+
+void Panel::drawRadio(const RadioItem& item, bool selected) const {
+
+    const auto& bounds = item.bounds;
+    if (bounds.GetWidth() <= 0.0f || !ImGui::IsRectVisible(bounds.Min, bounds.Max)) {
+        return;
+    }
+
+    ImDrawList* drawList = ImGui::GetWindowDrawList();
+    if (item.active || item.hovered) {
+        const auto color = item.active ? ImGuiCol_ButtonActive : ImGuiCol_ButtonHovered;
+        drawList->AddRectFilled(bounds.Min, bounds.Max, ImGui::GetColorU32(color),
+                                ImGui::GetStyle().FrameRounding);
+    }
+
+    const float  diameter = item.diameter;
+    const float  gap = a3d::math::min(SnapPixel(scaled(RADIO_LABEL_GAP)),
+                                     a3d::math::max(1.0f, bounds.GetWidth() - diameter - item.labelSize.x));
+    const float  left = SnapPixel(bounds.Min.x);
+    const ImVec2 center {left + diameter * 0.5f, bounds.GetCenter().y};
+    const ImVec2 text {SnapPixel(left + diameter + gap), SnapPixel(center.y - item.labelSize.y * 0.5f)};
+
+    drawList->PushClipRect(bounds.Min, bounds.Max, true);
+    drawList->AddCircleFilled(center, diameter * 0.5f, ImGui::GetColorU32(CONTROL_BACKGROUND_COLOR));
+    drawList->AddCircle(center, diameter * 0.5f, ImGui::GetColorU32(TOGGLE_BORDER_COLOR), 0, scaled(1.0f));
+    if (selected) {
+        drawList->AddCircleFilled(center, diameter * 0.24f, ImGui::GetColorU32(CHECK_MARK_COLOR));
+    }
+    DrawShadowedText(text, item.label, _shadowOffset);
+    drawList->PopClipRect();
 }
 
 void Panel::drawValue(string_view label, string_view value, Padding padding, bool wrap) {
@@ -1156,13 +1307,12 @@ bool Panel::drawButton(string_view label, bool selected, Padding padding, bool s
             ImGui::PushStyleColor(ImGuiCol_Button, SELECTED_OPTION_COLOR);
             ImGui::PushStyleColor(ImGuiCol_ButtonHovered, SELECTED_OPTION_HOVERED_COLOR);
             ImGui::PushStyleColor(ImGuiCol_ButtonActive, SELECTED_OPTION_ACTIVE_COLOR);
-            ImGui::PushStyleColor(ImGuiCol_Border, SELECTED_OPTION_BORDER_COLOR);
         }
 
         pressed = ImGui::Button(buttonLabel.c_str(), ImVec2(contentWidth, contentHeight));
 
         if (selected) {
-            ImGui::PopStyleColor(4);
+            ImGui::PopStyleColor(3);
         }
     }
     else {
@@ -1240,118 +1390,6 @@ bool Panel::drawButton(string_view label, bool selected, Padding padding, bool s
     endItem();
 
     return pressed;
-}
-
-void Panel::RadioItem::measure(float indicatorDiameter) {
-    const ImVec2 size = ImGui::CalcTextSize(label.data(), label.data() + label.size());
-    labelWidth = size.x;
-    labelHeight = size.y;
-    diameter = indicatorDiameter;
-}
-
-void Panel::RadioMark::draw() const {
-    ImGui::GetWindowDrawList()->AddCircleFilled({x, y}, radius, ImGui::GetColorU32(CHECK_MARK_COLOR));
-}
-
-bool Panel::drawRadio(const RadioItem& item, float x, float y, float width, optional<RadioMark>* mark) const {
-
-    const float  height = ImGui::GetFrameHeight();
-    const ImVec2 origin {x, y};
-    const ImVec2 limit {x + width, y + height};
-    const bool   pressed = ChoiceButton("##radio", item.label, origin, limit);
-
-    if (ImGui::IsItemVisible()) {
-        const float  diameter = a3d::math::min(item.diameter, width);
-        const float  gap = a3d::math::min(SnapPixel(scaled(RADIO_LABEL_GAP)),
-                                         a3d::math::max(1.0f, width - diameter - item.labelWidth));
-        const float  left = SnapPixel(x);
-        const ImVec2 center {left + diameter * 0.5f, y + height * 0.5f};
-        const ImVec2 text {SnapPixel(left + diameter + gap), SnapPixel(center.y - item.labelHeight * 0.5f)};
-
-        ImDrawList* drawList = ImGui::GetWindowDrawList();
-        drawList->PushClipRect(origin, limit, true);
-        drawList->AddCircleFilled(center, diameter * 0.5f, ImGui::GetColorU32(CONTROL_BACKGROUND_COLOR));
-        drawList->AddCircle(center, diameter * 0.5f, ImGui::GetColorU32(TOGGLE_BORDER_COLOR), 0, scaled(1.0f));
-        const RadioMark dot {center.x, center.y, diameter * 0.24f};
-        if (mark) {
-            // A later click in this row can replace an earlier selection on the same frame.
-            if (pressed || (item.selected && !*mark)) {
-                *mark = dot;
-            }
-        }
-        else if (item.selected) {
-            dot.draw();
-        }
-        DrawShadowedText(text, item.label, _shadowOffset);
-        drawList->PopClipRect();
-    }
-    return pressed;
-}
-
-optional<size_t> Panel::drawRadioRow(span<RadioItem> items, Padding padding) {
-
-    for (const auto& item : items) {
-        if (item.label.empty()) {
-            throw invalid_argument("Panel radio label cannot be empty.");
-        }
-    }
-
-    const float width = beginItem(padding);
-    if (!_visible) {
-        endItem();
-        return nullopt;
-    }
-
-    const ImVec2 position = ImGui::GetCursorScreenPos();
-    const float  left = SnapPixel(position.x + padding.left);
-    const float  available = a3d::math::max(1.0f, SnapPixel(position.x + width - padding.right) - left);
-    const float  height = ImGui::GetFrameHeight();
-    const float  diameter = a3d::math::min(SnapPixel(scaled(RADIO_DIAMETER)), height);
-    const float  prefix = diameter + SnapPixel(scaled(RADIO_LABEL_GAP));
-
-    float total = 0.0f;
-    for (auto& item : items) {
-        item.measure(diameter);
-        total += prefix + item.labelWidth;
-    }
-
-    // Count the tab body's existing padding toward the two outer gaps.
-    const bool  fullTabRow = _tabs && _rowItemsRemaining == 0 && _indentDepth == _tabs->indentDepth;
-    const float inset = fullTabRow ? position.x - _tabs->left : 0.0f;
-    const float extra = a3d::math::max(0.0f, available - total);
-    float       gap = (extra + 2.0f * inset) / static_cast<float>(items.size() + 1);
-    float       offset = gap - inset;
-    if (offset < 0.0f && items.size() > 1) {
-        // Keep the minimum tab padding when there isn't room for equal gaps.
-        offset = 0.0f;
-        gap = extra / static_cast<float>(items.size() - 1);
-    }
-
-    // Snap cumulative widths so rounding never accumulates across the row.
-    const float         fit = total > available ? available / total : 1.0f;
-    optional<RadioMark> mark;
-    optional<size_t>    changed;
-    for (size_t i = 0; i < items.size(); ++i) {
-        const auto& item = items[i];
-        const float x = left + SnapPixel(offset);
-        offset += (prefix + item.labelWidth) * fit;
-        const float itemWidth = left + SnapPixel(offset) - x;
-        if (itemWidth > 0.0f) {
-            const bool pressed = drawRadio(item, x, position.y + padding.top, itemWidth, &mark);
-            if (pressed && !item.selected) {
-                changed = i;
-            }
-        }
-        offset += gap;
-    }
-    if (mark) {
-        mark->draw();
-    }
-
-    ImGui::SetCursorScreenPos(position);
-    ImGui::Dummy({width, padding.top + height + padding.bottom});
-    endItem();
-    return changed;
 }
 
 template<typename T>

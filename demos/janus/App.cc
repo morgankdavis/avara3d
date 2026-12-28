@@ -40,14 +40,15 @@ namespace {
 
     // [Private Non-Member Prototypes]
 
-    Ground                    CreateGround();
-    Atmosphere                CreateAtmosphere();
-    unique_ptr<VisualWorld>   CreateVisualWorld(RenderContext& context, Ground ground, Atmosphere atmosphere);
-    vector<shared_ptr<Node>>  ConfigureEnvironmentNodes(const Node& root);
-    void                      ConfigureDynamicsNodes(const Node& root);
-    shared_ptr<Node>          CreateGroundNode();
-    void                      ConfigureTransientsTracker(ext::TransientsTracker& tracker);
-    shared_ptr<Node>          CreateCamera(ext::TurntableCameraController& controller);
+    Ground                   CreateGround();
+    Atmosphere               CreateAtmosphere();
+    unique_ptr<VisualWorld>  CreateVisualWorld(RenderContext& context, Ground ground, Atmosphere atmosphere);
+    vector<shared_ptr<Node>> ConfigureEnvironmentNodes(const Node& root);
+    void                     ConfigureDynamicsNodes(const Node& root);
+    shared_ptr<Node>         CreateGroundNode();
+    void                     ConfigureTransientsTracker(ext::TransientsTracker& tracker);
+    void ConfigureCameraController(ext::TurntableCameraController& controller, const Node& cameraNode);
+    // shared_ptr<Node>          CreateCamera(ext::TurntableCameraController& controller);
     optional<App::PickResult> Pick(const VisualWorld&         visualWorld,
                                    const vec2&                screenPosition,
                                    const vector<const Node*>& ignoredNodes = {},
@@ -105,14 +106,13 @@ std::unique_ptr<Scene> App::init() {
 
         // load the base scene
 
-        auto scene = util::fs::SceneAt("janus/janus.gltf", Scene::ImportOptions::ImportMeshes
-                                                               | Scene::ImportOptions::ImportMaterials
-                                                               | Scene::ImportOptions::ImportLights);
+        auto scene = util::fs::SceneAt("janus/janus.gltf");
         scene->visualWorld(std::move(visualWorld));
         scene->physicsWorld(std::move(physicsWorld));
         scene->inputContext(Window::InputContext());
 
         /*  root
+                camera
                 environment
                     environment.phys
                         evora.phys
@@ -178,10 +178,10 @@ std::unique_ptr<Scene> App::init() {
 
         ConfigureTransientsTracker(_transientsTracker);
 
-        // create and configure the camera and camera controller
+        // configure the camera controller
 
-        _cameraNode = CreateCamera(_cameraController);
-        scene->rootNode()->addChild(_cameraNode);
+        _cameraNode = scene->rootNode()->childNamed("camera");
+        ConfigureCameraController(_cameraController, *_cameraNode);
         scene->visualWorld()->pointOfView(_cameraNode);
 
         // open the window
@@ -891,12 +891,7 @@ namespace {
                              .distanceLimit = ext::TransientsTracker::DistanceLimit {.radius = 100.0f}});
     }
 
-    shared_ptr<Node> CreateCamera(ext::TurntableCameraController& controller) {
-
-        auto camera = make_shared<PerspectiveCamera>(0.1f, 1000.0f, radians(45.0f));
-        camera->contrast(0.6f);
-        auto cameraNode = Node::CameraNode(camera);
-        cameraNode->name("Camera");
+    void ConfigureCameraController(ext::TurntableCameraController& controller, const Node& cameraNode) {
 
         auto cameraConfig = controller.config();
         cameraConfig.controls.orbitButton = DesktopInputContext::MouseButton::One;
@@ -906,12 +901,13 @@ namespace {
         cameraConfig.maxDistance = 100.0f;
         controller.config(cameraConfig);
 
-        controller.view({.target = vec3 {-0.17735787f, 4.7262487f, 0.43490386f},
-                         .yaw = radians(-12.607612f),
-                         .pitch = radians(-4.3214903f),
-                         .distance = 17.4275f});
+        const auto position = cameraNode.worldPosition();
+        const auto forward = cameraNode.worldForward();
 
-        return cameraNode;
+        const auto distance =
+            math::length(vec2 {position.x, position.z}) / math::length(vec2 {forward.x, forward.z});
+
+        controller.view(cameraNode, distance);
     }
 
     optional<App::PickResult> Pick(const VisualWorld&         visualWorld,

@@ -102,7 +102,8 @@ void Panel::plot(span<const float> samples, PlotConfig config, Padding padding) 
 
     // match the stats panel's transparent frame and trace insets
     ImDrawList* drawList = ImGui::GetWindowDrawList();
-    drawList->AddRect(origin, limit, IM_COL32(255, 255, 255, 128), 0.0f, 0, scaled(0.5f));
+    drawList->AddRect(origin, limit, ImGui::GetColorU32(ImGuiCol_Border), 0.0f, 0,
+                      ImGui::GetStyle().FrameBorderSize);
     const ImVec2 inset {scaled(4.0f), scaled(3.0f)};
     const ImVec2 first {origin.x + inset.x, origin.y + inset.y};
     const ImVec2 last {limit.x - inset.x, limit.y - inset.y};

@@ -32,10 +32,10 @@ namespace {
 
     auto DynamicLightNodes(const Scene& scene) {
         return scene.rootNode()->children(true) | std::views::filter([](const auto& node) {
-            const auto* light = node->light().get();
-            return dynamic_cast<const SpotLight*>(light) || dynamic_cast<const PointLight*>(light)
-                   || dynamic_cast<const DirectionalLight*>(light);
-        });
+                   const auto* light = node->light().get();
+                   return dynamic_cast<const SpotLight*>(light) || dynamic_cast<const PointLight*>(light)
+                          || dynamic_cast<const DirectionalLight*>(light);
+               });
     }
 
 } // namespace
@@ -75,7 +75,7 @@ struct App::LightingControls {
     void applyWarmth() const {
         // interpolate in linear RGB. half strength gives sRGB #FFF5E8 on white
         static const Color WARM {"#FFEACD"};
-        const auto tint = math::lerp_linear_rgba(vec4 {1.0f}, WARM.rgba(), warmth / 100.0f);
+        const auto         tint = math::lerp_linear_rgba(vec4 {1.0f}, WARM.rgba(), warmth / 100.0f);
 
         for (const auto& [light, initialColor] : initialColors) {
             light->color(Color {initialColor * tint});
@@ -127,6 +127,7 @@ bool App::drawPanel(float scale) {
     auto& scene = App::scene();
     auto& visualWorld = *scene.visualWorld();
     auto& physicsWorld = *scene.physicsWorld();
+    auto& input = static_cast<DesktopInputContext&>(*scene.inputContext());
 
     ui::Panel panel("controls", {.width = PANEL_WIDTH,
                                  .padding = {.top = 12.0f, .bottom = 12.0f, .right = 12.0f},
@@ -148,21 +149,40 @@ bool App::drawPanel(float scale) {
         _action = Action::Poke;
     }
 
+    panel.row(3);
     switch (_action) {
         case Action::Drop:
-            panel.radioRow(_dropAction, {{"Rocks", DropAction::Rocks},
-                                         {"Coins", DropAction::Coins},
-                                         {"Balls", DropAction::Balls}});
+            if (panel.radio("Rocks", _dropAction == DropAction::Rocks)) {
+                _dropAction = DropAction::Rocks;
+            }
+            if (panel.radio("Coins", _dropAction == DropAction::Coins)) {
+                _dropAction = DropAction::Coins;
+            }
+            if (panel.radio("Balls", _dropAction == DropAction::Balls)) {
+                _dropAction = DropAction::Balls;
+            }
             break;
         case Action::Throw:
-            panel.radioRow(_throwAction, {{"Hammer", ThrowAction::Hammer},
-                                          {"Hula", ThrowAction::Hula},
-                                          {"Duck", ThrowAction::Duck}});
+            if (panel.radio("Hammer", _throwAction == ThrowAction::Hammer)) {
+                _throwAction = ThrowAction::Hammer;
+            }
+            if (panel.radio("Hula", _throwAction == ThrowAction::Hula)) {
+                _throwAction = ThrowAction::Hula;
+            }
+            if (panel.radio("Duck", _throwAction == ThrowAction::Duck)) {
+                _throwAction = ThrowAction::Duck;
+            }
             break;
         case Action::Poke:
-            panel.radioRow(_pokiness, {{"Soft", Pokiness::Soft},
-                                       {"Hard", Pokiness::Hard},
-                                       {"Flip", Pokiness::Flip}});
+            if (panel.radio("Soft", _pokiness == Pokiness::Soft)) {
+                _pokiness = Pokiness::Soft;
+            }
+            if (panel.radio("Hard", _pokiness == Pokiness::Hard)) {
+                _pokiness = Pokiness::Hard;
+            }
+            if (panel.radio("Flip", _pokiness == Pokiness::Flip)) {
+                _pokiness = Pokiness::Flip;
+            }
             break;
     }
     panel.endTabs();
@@ -322,164 +342,162 @@ bool App::drawPanel(float scale) {
 
     // -- tweaks --
 
-    if (panel.section("tweaks",
-              {.collapsible = true, .expanded = false},
-              {.top = 6.0f, .bottom = 6.0f})) {
-        // panel.indent();
+    if (input.keyDown(DesktopInputContext::Key::T)) {
 
-        // -- atmosphere --
+        if (panel.section("tweaks", {.collapsible = true, .expanded = false}, {.top = 6.0f, .bottom = 6.0f})) {
 
-        panel.section("atmosphere", {}, {.top = 0.0f, .bottom = 4.0f});
-        panel.indent();
+            // -- atmosphere --
 
-        bool atmosphereEnabled = visualWorld.atmosphere().has_value();
-        if (panel.toggle("enable atmosphere", atmosphereEnabled)) {
-            visualWorld.atmosphere(atmosphereEnabled ? std::optional {_atmosphere} : std::nullopt);
-        }
+            panel.section("atmosphere", {}, {.top = 0.0f, .bottom = 4.0f});
+            panel.indent();
 
-        if (atmosphereEnabled) {
-
-            auto& atmosphere = _atmosphere;
-            bool  changed = false;
-
-            if (atmosphere.haze) {
-
-                float alpha = atmosphere.haze->color.a();
-
-                if (panel.slider("haze alpha", alpha, 0.0f, 1.0f, "%.2f")) {
-                    const auto rgb = atmosphere.haze->color.rgb();
-                    atmosphere.haze->color = Color {rgb.x, rgb.y, rgb.z, alpha};
-                    changed = true;
-                }
-
-                changed |= panel.slider("haze density", atmosphere.haze->density, 0.0f, 1.5f, "%.2f");
+            bool atmosphereEnabled = visualWorld.atmosphere().has_value();
+            if (panel.toggle("enable atmosphere", atmosphereEnabled)) {
+                visualWorld.atmosphere(atmosphereEnabled ? std::optional {_atmosphere} : std::nullopt);
             }
 
-            changed |= panel.slider("scale height", atmosphere.scaleHeight, 0.1f, 5.0f, "%.2f");
+            if (atmosphereEnabled) {
 
-            if (atmosphere.limbGlow) {
+                auto& atmosphere = _atmosphere;
+                bool  changed = false;
 
-                float alpha = atmosphere.limbGlow->color.a();
+                if (atmosphere.haze) {
 
-                if (panel.slider("limb alpha", alpha, 0.0f, 1.0f, "%.2f")) {
-                    const auto rgb = atmosphere.limbGlow->color.rgb();
-                    atmosphere.limbGlow->color = Color {rgb.x, rgb.y, rgb.z, alpha};
-                    changed = true;
+                    float alpha = atmosphere.haze->color.a();
+
+                    if (panel.slider("haze alpha", alpha, 0.0f, 1.0f, "%.2f")) {
+                        const auto rgb = atmosphere.haze->color.rgb();
+                        atmosphere.haze->color = Color {rgb.x, rgb.y, rgb.z, alpha};
+                        changed = true;
+                    }
+
+                    changed |= panel.slider("haze density", atmosphere.haze->density, 0.0f, 1.5f, "%.2f");
                 }
 
-                changed |= panel.slider("limb intensity", atmosphere.limbGlow->intensity, 0.0f, 2.0f, "%.2f");
-            }
+                changed |= panel.slider("scale height", atmosphere.scaleHeight, 0.1f, 5.0f, "%.2f");
 
-            if (changed) {
-                visualWorld.atmosphere(atmosphere);
-            }
-        }
+                if (atmosphere.limbGlow) {
 
-        if (panel.button("Reset Atmosphere")) {
-            resetAtmosphere();
-        }
+                    float alpha = atmosphere.limbGlow->color.a();
 
-        panel.unindent();
+                    if (panel.slider("limb alpha", alpha, 0.0f, 1.0f, "%.2f")) {
+                        const auto rgb = atmosphere.limbGlow->color.rgb();
+                        atmosphere.limbGlow->color = Color {rgb.x, rgb.y, rgb.z, alpha};
+                        changed = true;
+                    }
 
-        // -- ground --
-
-        panel.section("ground");
-        panel.indent();
-
-        bool groundEnabled = visualWorld.ground().has_value();
-        if (panel.toggle("enable ground", groundEnabled)) {
-            visualWorld.ground(groundEnabled ? std::optional {_ground} : std::nullopt);
-        }
-
-        if (groundEnabled) {
-
-            auto& ground = _ground;
-            bool  changed = false;
-
-            if (ground.horizonHaze) {
-
-                float alpha = ground.horizonHaze->color.a();
-
-                if (panel.slider("horizon alpha", alpha, 0.0f, 1.0f, "%.2f")) {
-                    const auto rgb = ground.horizonHaze->color.rgb();
-                    ground.horizonHaze->color = Color {rgb.x, rgb.y, rgb.z, alpha};
-                    changed = true;
+                    changed |=
+                        panel.slider("limb intensity", atmosphere.limbGlow->intensity, 0.0f, 2.0f, "%.2f");
                 }
 
-                float angularWidth = degrees(ground.horizonHaze->angularWidth);
-
-                if (panel.slider("horizon width", angularWidth, 0.1f, 15.0f, "%.1f deg")) {
-                    ground.horizonHaze->angularWidth = radians(angularWidth);
-                    changed = true;
+                if (changed) {
+                    visualWorld.atmosphere(atmosphere);
                 }
             }
 
-            if (ground.radialFade) {
-                auto& fade = *ground.radialFade;
-                changed |=
-                    panel.slider("fade start", fade.startDistance, 0.0f, fade.endDistance - 0.1f, "%.1f");
-                changed |=
-                    panel.slider("fade end", fade.endDistance, fade.startDistance + 0.1f, 250.0f, "%.1f");
+            if (panel.button("Reset Atmosphere")) {
+                resetAtmosphere();
             }
 
-            if (changed) {
-                visualWorld.ground(ground);
-            }
-        }
+            panel.unindent();
 
-        if (panel.button("Reset Ground")) {
-            resetGround();
-        }
+            // -- ground --
 
-        panel.unindent();
+            panel.section("ground");
+            panel.indent();
 
-        // -- lighting --
-
-        panel.section("lighting");
-        panel.indent();
-
-        const bool defaultLighting = visualWorld.defaultLightingEnabled();
-
-        auto dynamicLightNodes = DynamicLightNodes(scene);
-        bool dynamicLightsEnabled = std::ranges::any_of(dynamicLightNodes, [](const auto& node) {
-            return !node->hidden();
-        });
-
-        if (panel.toggle("enable dynamic lights", dynamicLightsEnabled)) {
-            for (const auto& node : dynamicLightNodes) {
-                node->hidden(!dynamicLightsEnabled);
-            }
-        }
-
-        auto& controls = *_lightingControls;
-
-        if (!defaultLighting && controls.ambient) {
-            float ambient = controls.ambient->color().r();
-            if (panel.slider("ambient", ambient, 0.0f, 0.3f, "%.3f")) {
-                controls.ambient->color(Color {ambient});
-            }
-        }
-
-        if (!defaultLighting && dynamicLightsEnabled) {
-            if (panel.slider("warmth", controls.warmth, 0, 100, "%d%%")) {
-                controls.applyWarmth();
+            bool groundEnabled = visualWorld.ground().has_value();
+            if (panel.toggle("enable ground", groundEnabled)) {
+                visualWorld.ground(groundEnabled ? std::optional {_ground} : std::nullopt);
             }
 
-            for (auto& [label, group] : controls.groups) {
-                if (panel.slider(label, group.scale, 0.0f, 3.0f, "%.2fx")) {
-                    group.applyScale();
+            if (groundEnabled) {
+
+                auto& ground = _ground;
+                bool  changed = false;
+
+                if (ground.horizonHaze) {
+
+                    float alpha = ground.horizonHaze->color.a();
+
+                    if (panel.slider("horizon alpha", alpha, 0.0f, 1.0f, "%.2f")) {
+                        const auto rgb = ground.horizonHaze->color.rgb();
+                        ground.horizonHaze->color = Color {rgb.x, rgb.y, rgb.z, alpha};
+                        changed = true;
+                    }
+
+                    float angularWidth = degrees(ground.horizonHaze->angularWidth);
+
+                    if (panel.slider("horizon width", angularWidth, 0.1f, 15.0f, "%.1f deg")) {
+                        ground.horizonHaze->angularWidth = radians(angularWidth);
+                        changed = true;
+                    }
+                }
+
+                if (ground.radialFade) {
+                    auto& fade = *ground.radialFade;
+                    changed |=
+                        panel.slider("fade start", fade.startDistance, 0.0f, fade.endDistance - 0.1f, "%.1f");
+                    changed |=
+                        panel.slider("fade end", fade.endDistance, fade.startDistance + 0.1f, 250.0f, "%.1f");
+                }
+
+                if (changed) {
+                    visualWorld.ground(ground);
                 }
             }
+
+            if (panel.button("Reset Ground")) {
+                resetGround();
+            }
+
+            panel.unindent();
+
+            // -- lighting --
+
+            panel.section("lighting");
+            panel.indent();
+
+            const bool defaultLighting = visualWorld.defaultLightingEnabled();
+
+            auto dynamicLightNodes = DynamicLightNodes(scene);
+            bool dynamicLightsEnabled = std::ranges::any_of(dynamicLightNodes, [](const auto& node) {
+                return !node->hidden();
+            });
+
+            if (panel.toggle("enable dynamic lights", dynamicLightsEnabled)) {
+                for (const auto& node : dynamicLightNodes) {
+                    node->hidden(!dynamicLightsEnabled);
+                }
+            }
+
+            auto& controls = *_lightingControls;
+
+            if (!defaultLighting && controls.ambient) {
+                float ambient = controls.ambient->color().r();
+                if (panel.slider("ambient", ambient, 0.0f, 0.3f, "%.3f")) {
+                    controls.ambient->color(Color {ambient});
+                }
+            }
+
+            if (!defaultLighting && dynamicLightsEnabled) {
+                if (panel.slider("warmth", controls.warmth, 0, 100, "%d%%")) {
+                    controls.applyWarmth();
+                }
+
+                for (auto& [label, group] : controls.groups) {
+                    if (panel.slider(label, group.scale, 0.0f, 3.0f, "%.2fx")) {
+                        group.applyScale();
+                    }
+                }
+            }
+
+            if (panel.button("Reset Lights")) {
+                resetLighting();
+            }
+
+            panel.unindent();
         }
-
-        if (panel.button("Reset Lights")) {
-            resetLighting();
-        }
-
-        panel.unindent();
-        // }
-
-        // panel.unindent();
     }
 
     return panel.hovered();

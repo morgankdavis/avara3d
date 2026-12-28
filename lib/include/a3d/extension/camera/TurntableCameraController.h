@@ -9,6 +9,7 @@
 #ifndef AVARA3D_EXTENSION_CAMERA_TURNTABLECAMERACONTROLLER_H
 #define AVARA3D_EXTENSION_CAMERA_TURNTABLECAMERACONTROLLER_H
 
+#include <concepts>
 #include <memory>
 #include <optional>
 #include <variant>
@@ -140,6 +141,33 @@ public:
      * @throws std::invalid_argument if the View or its target is invalid.
      */
     void          view(const View& view);
+
+    // Deduce the node type so view({}) still selects view(const View&).
+    /**
+     * @brief Adopts the position and viewing direction of @p pov using the current orbit distance.
+     *
+     * Equivalent to view(pov, view().distance). The default distance is 10 scene units.
+     *
+     * @throws std::invalid_argument if the current distance or the resulting target is not finite.
+     */
+    template<std::derived_from<Node> NodeType>
+    void view(const NodeType& pov) {
+        view(pov, _view.distance);
+    }
+
+    /**
+     * @brief Adopts the world-space position and viewing direction of @p pov.
+     *
+     * Sets a fixed world-space target @p distance scene units ahead of the eye.
+     * Pitch and distance are clamped before placing the target so the eye stays
+     * in place. Roll is ignored. A vertical viewing direction retains the current yaw.
+     *
+     * The controller neither modifies nor retains @p pov. Call apply() to write
+     * the resulting View to a Node.
+     *
+     * @throws std::invalid_argument if @p distance or the resulting target is not finite.
+     */
+    void          view(const Node& pov, float distance);
 
     /**
      * @brief Sets a fixed world-space orbit target.

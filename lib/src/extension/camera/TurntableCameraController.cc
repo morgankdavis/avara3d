@@ -24,6 +24,7 @@ namespace {
 
     void ValidateConfig(const TurntableCameraController::Config& config);
     bool TryResolveNodeTarget(const TurntableCameraController::NodeTarget& target, vec3& worldPosition);
+    vec3 TargetToEye(float yaw, float pitch);
 
 } // namespace
 
@@ -91,6 +92,28 @@ void TurntableCameraController::view(const View& view) {
 
     _view = nextView;
     _resolvedTarget = nextResolvedTarget;
+}
+
+void TurntableCameraController::view(const Node& pov, float distance) {
+
+    if (!math::is_finite(distance)) {
+        throw invalid_argument("TurntableCameraController orbit distance must be finite.");
+    }
+
+    // Orbit angles describe the direction from the target back to the eye.
+    const vec3  back = -pov.worldForward();
+    const float horizontal = math::length(vec2 {back.x, back.z});
+    const float yaw = horizontal > math::F32_COMPARE_EPSILON ? math::atan2(back.x, back.z) : _view.yaw;
+    const float pitch = math::clamp(math::atan2(back.y, horizontal), _config.minPitch, _config.maxPitch);
+    distance = math::clamp(distance, _config.minDistance, _config.maxDistance);
+
+    // Use the same offset as apply() so clamping cannot move the eye.
+    const vec3 target = pov.worldPosition() - TargetToEye(yaw, pitch) * distance;
+    if (!math::is_finite(target.x) || !math::is_finite(target.y) || !math::is_finite(target.z)) {
+        throw invalid_argument("TurntableCameraController orbit target must be finite.");
+    }
+
+    view(View {.target = target, .yaw = yaw, .pitch = pitch, .distance = distance});
 }
 
 void TurntableCameraController::target(const vec3& worldPosition) {
@@ -173,15 +196,7 @@ TurntableCameraController::UpdateResult TurntableCameraController::update(Deskto
 
         const float worldUnitsPerPixel = 2.0f * _view.distance * math::tan(vFov * 0.5f) / viewportHeight;
 
-        const float cosPitch = math::cos(_view.pitch);
-
-        const vec3 targetToEye {
-            math::sin(_view.yaw) * cosPitch,
-            math::sin(_view.pitch),
-            math::cos(_view.yaw) * cosPitch,
-        };
-
-        const vec3 forward = -targetToEye;
+        const vec3 forward = -TargetToEye(_view.yaw, _view.pitch);
         const vec3 right = math::normalize(math::cross(forward, vec3 {0.0f, 1.0f, 0.0f}));
         const vec3 up = math::normalize(math::cross(right, forward));
         const vec3 translation = (-right * delta.x + up * delta.y) * worldUnitsPerPixel;
@@ -345,15 +360,7 @@ void TurntableCameraController::apply(Node& pov) {
 
     const vec3 targetPosition = resolveTarget();
 
-    const float cosPitch = math::cos(_view.pitch);
-
-    const vec3 offset {
-        math::sin(_view.yaw) * cosPitch,
-        math::sin(_view.pitch),
-        math::cos(_view.yaw) * cosPitch,
-    };
-
-    const vec3 eye = targetPosition + offset * _view.distance;
+    const vec3 eye = targetPosition + TargetToEye(_view.yaw, _view.pitch) * _view.distance;
 
     const mat4 viewTransform = math::look_at(eye, targetPosition, vec3 {0.0f, 1.0f, 0.0f});
 
@@ -489,6 +496,11 @@ namespace {
         worldPosition = resolved;
 
         return true;
+    }
+
+    vec3 TargetToEye(float yaw, float pitch) {
+        const float cosPitch = math::cos(pitch);
+        return {math::sin(yaw) * cosPitch, math::sin(pitch), math::cos(yaw) * cosPitch};
     }
 
 } // namespace

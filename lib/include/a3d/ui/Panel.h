@@ -15,6 +15,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace a3d::ui {
 
@@ -27,7 +28,7 @@ namespace a3d::ui {
  * identities.
  *
  * Items are arranged in a vertical stack by default. row() arranges the
- * specified number of subsequent items horizontally with equal widths.
+ * specified number of subsequent items horizontally.
  * Finish each row before starting another row or changing indentation.
  * Give interactive controls of the same kind distinct labels within a panel.
  * Rows, sections, tabs and indentation do not create separate identity scopes.
@@ -104,13 +105,6 @@ public:
         static Options       Default() {
             return {};
         }
-    };
-
-    /** @brief One label and its corresponding value in a radioRow(). */
-    template<typename T>
-    struct RadioOption {
-        std::string_view label;
-        T                value;
     };
 
     /** @brief Appearance and expansion behavior of a section heading. */
@@ -283,7 +277,11 @@ public:
     void unindent();
 
     /**
-     * @brief Arranges the next @p itemCount items horizontally with equal widths.
+     * @brief Arranges the next @p itemCount items horizontally.
+     *
+     * Rows of radio buttons share free space equally between choices and at
+     * both ends. Mixed rows and rows with explicit horizontal padding on
+     * individual radio buttons use the usual equal-width columns.
      *
      * @p inset reserves equal space on the left and right of this row in logical UI units
      *
@@ -383,39 +381,11 @@ public:
      * @brief Draws a radio button and reports activation of its indicator or label once.
      *
      * The caller supplies @p selected and manages the choice for the group.
-     * Use row() for equal-width columns or radioRow() for equal spacing around the choices.
+     * Use row() for one horizontal group or emit buttons individually for a vertical list.
      *
      * @throws std::invalid_argument if @p label is empty.
      */
     bool radio(std::string_view label, bool selected, Padding padding = Padding::Default());
-
-    /**
-     * @brief Draws a radio group with equal gaps between choices and at both ends.
-     *
-     * Each indicator and label stays together. The group fills one panel item after
-     * applying @p padding. A single choice is centered. When space is tight, the
-     * tab frame keeps its minimum padding and labels are clipped as needed.
-     * Supply distinct labels and values.
-     * Returns true when the selected value changes.
-     *
-     * @code
-     * panel.radioRow(tool, {{"Move", Tool::Move}, {"Rotate", Tool::Rotate}, {"Scale", Tool::Scale}});
-     * @endcode
-     *
-     * @throws std::invalid_argument if any label is empty.
-     */
-    template<typename T, std::size_t N>
-    bool radioRow(T& value, const RadioOption<T> (&options)[N], Padding padding = Padding::Default()) {
-        RadioItem items[N];
-        for (std::size_t i = 0; i < N; ++i) {
-            items[i] = {options[i].label, options[i].value == value};
-        }
-        if (const auto changed = drawRadioRow(items, padding)) {
-            value = options[*changed].value;
-            return true;
-        }
-        return false;
-    }
 
     /**
      * @brief Draws a floating-point slider and reports whether @p value changed.
@@ -478,23 +448,7 @@ private:
         float    selectedRight {};
     };
 
-    struct RadioItem {
-        std::string_view label;
-        bool             selected;
-        float            labelWidth {};
-        float            labelHeight {};
-        float            diameter {};
-
-        void measure(float indicatorDiameter);
-    };
-
-    struct RadioMark {
-        float x;
-        float y;
-        float radius;
-
-        void draw() const;
-    };
+    struct RadioItem;
 
     // [Private Member Functions]
 
@@ -509,6 +463,9 @@ private:
     float beginItem(Padding& padding) const;
     float beginItem() const;
     void  endItem();
+    void  finishRadios();
+    void  layoutRadios();
+    void  drawRadio(const RadioItem& item, bool selected) const;
     void  drawValue(std::string_view label, std::string_view value, Padding padding, bool wrap);
     bool  drawSection(std::string_view text,
                       std::string_view summary,
@@ -516,8 +473,6 @@ private:
                       SectionConfig    config,
                       Padding          padding);
     bool  drawButton(std::string_view label, bool selected, Padding padding, bool subordinate = false);
-    bool  drawRadio(const RadioItem& item, float x, float y, float width, std::optional<RadioMark>* mark) const;
-    std::optional<std::size_t> drawRadioRow(std::span<RadioItem> items, Padding padding);
 
     template<typename T>
     bool        drawSlider(std::string_view label,
@@ -541,14 +496,15 @@ private:
     unsigned    _indentDepth;
     unsigned    _rowItemsRemaining;
     unsigned    _rowItemCount;
+    float       _rowWidth {};
     float       _rowItemWidth;
     float       _rowSpacing;
     bool        _segmentedRow;
     bool        _visible;
     bool        _hovered;
 
-    std::optional<Tabs>      _tabs;
-    std::optional<RadioMark> _rowRadio;
+    std::optional<Tabs>    _tabs;
+    std::vector<RadioItem> _radios;
 };
 
 } // namespace a3d::ui
