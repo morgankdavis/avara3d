@@ -26,13 +26,12 @@ namespace {
 
     // [Private Constants]
 
-    const log::Level                         APP_LOG_LEVEL {log::Level::Debug};
-    const uvec2                              WINDOW_SIZE {1280, 768};//WINDOW_SIZE {950, 570};
-    const bool                               ENABLE_HIGH_DPI {true};
-    const RenderContext::Antialiasing        ANTIALIASING {RenderContext::Antialiasing::None};
-    const double                             TIME_STEP {1.0 / 120.0};
-    const std::uint32_t                      MAX_CATCH_UP_STEPS {8};
-    const float                              PANEL_SCALE {0.85f};
+    const log::Level                  APP_LOG_LEVEL {log::Level::Debug};
+    const uvec2                       WINDOW_SIZE {1280, 768};
+    const bool                        ENABLE_HIGH_DPI {true};
+    const RenderContext::Antialiasing ANTIALIASING {RenderContext::Antialiasing::None};
+    const double                      TIME_STEP {1.0 / 120.0};
+    const std::uint32_t               MAX_CATCH_UP_STEPS {8};
 
     const u8vec3 ROCK_GRID_SIZE {3, 3, 3};
     const u8vec3 COIN_GRID_SIZE {3, 3, 3};
@@ -48,7 +47,6 @@ namespace {
     shared_ptr<Node>         CreateGroundNode();
     void                     ConfigureTransientsTracker(ext::TransientsTracker& tracker);
     void ConfigureCameraController(ext::TurntableCameraController& controller, const Node& cameraNode);
-    // shared_ptr<Node>          CreateCamera(ext::TurntableCameraController& controller);
     optional<App::PickResult> Pick(const VisualWorld&         visualWorld,
                                    const vec2&                screenPosition,
                                    const vector<const Node*>& ignoredNodes = {},
@@ -97,8 +95,6 @@ std::unique_ptr<Scene> App::init() {
         // create and configure the visual world
 
         auto visualWorld = CreateVisualWorld(*_window, _ground, _atmosphere);
-        visualWorld->statsPanelConfig({.scale = PANEL_SCALE});
-        visualWorld->statsPanelVisible(true);
 
         // create the physics world
 
@@ -290,7 +286,7 @@ void App::frameDidBegin(Runner&                        runner,
         _cameraController.apply(*_cameraNode);
     }
 
-    const bool hovered = drawPanel(PANEL_SCALE);
+    const bool hovered = drawPanel();
 
     if (_window->cursorCaptured() || hovered) {
         hover(nullptr);

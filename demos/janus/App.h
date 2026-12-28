@@ -128,7 +128,7 @@ private:
     // [Private Member Functions]
 
     void initLightingControls(a3d::Scene& scene);
-    bool drawPanel(float scale);
+    bool drawPanel();
     void hover(const a3d::VisualWorld& visualWorld, const a3d::math::vec2& screenPosition);
     void hover(const std::shared_ptr<a3d::Node>& node);
     void select(const a3d::VisualWorld& visualWorld, const a3d::math::vec2& screenPosition);

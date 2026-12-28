@@ -119,13 +119,29 @@ void App::initLightingControls(Scene& scene) {
     }
 }
 
-bool App::drawPanel(float scale) {
+bool App::drawPanel() {
 
     const float PANEL_WIDTH {200.0f};
 
-    auto& runner = App::runner();
     auto& scene = App::scene();
     auto& visualWorld = *scene.visualWorld();
+
+    const float width = static_cast<float>(_window->viewportLogicalSize().x);
+    const float scale = math::remap_01(948.0f, 1280.0f, 0.8f, 1.0f, width);
+
+    if (visualWorld.statsPanelConfig().scale != scale) {
+        auto config = visualWorld.statsPanelConfig();
+        config.scale = scale;
+        visualWorld.statsPanelConfig(config);
+    }
+
+    const bool showPanels = width >= 560.0f;
+    visualWorld.statsPanelVisible(showPanels);
+    if (!showPanels) {
+        return false;
+    }
+
+    auto& runner = App::runner();
     auto& physicsWorld = *scene.physicsWorld();
     auto& input = static_cast<DesktopInputContext&>(*scene.inputContext());
 
