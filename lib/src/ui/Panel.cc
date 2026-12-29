@@ -473,9 +473,12 @@ bool Panel::tab(string_view label, bool selected) {
     auto& tabs = *_tabs;
     bool  pressed = false;
     if (_visible) {
+        const auto edge = [&](unsigned i) {
+            return tabs.left + SnapPixel(static_cast<float>(i) * _rowItemWidth);
+        };
         const unsigned index = _rowItemCount - _rowItemsRemaining;
-        const float    left = tabs.left + SnapPixel(static_cast<float>(index) * _rowItemWidth);
-        const float    right = tabs.left + SnapPixel(static_cast<float>(index + 1) * _rowItemWidth);
+        const float    left = edge(index);
+        const float    right = edge(index + 1);
         const ImVec2   origin {left, tabs.top};
         const ImVec2   limit {right, tabs.bodyTop};
         pressed = ChoiceButton("##tab", label, origin, limit, ImDrawFlags_RoundCornersTop);
@@ -486,8 +489,34 @@ bool Panel::tab(string_view label, bool selected) {
             tabs.selectedRight = right;
         }
 
+        // Wait for the last header so a click can move the selection in this frame.
+        ImDrawList* drawList = ImGui::GetWindowDrawList();
+        if (_rowItemsRemaining == 1 && RowVisible(tabs.top, tabs.bodyTop - tabs.top, 0.0f)) {
+            const ImU32 color = ImGui::GetColorU32(ImGuiCol_Border, 0.5f);
+            const float thickness = ImGui::GetStyle().FrameBorderSize;
+            const auto  divider = [&](float x) {
+                drawList->AddLine({x, tabs.top + 0.5f}, {x, tabs.bodyTop - 0.5f}, color, thickness);
+            };
+
+            // finishTabs() supplies the selected outline and the bottom edge of every inactive tab.
+            for (unsigned i = 0; i < _rowItemCount; ++i) {
+                const float x0 = edge(i);
+                const float x1 = edge(i + 1);
+                if (x0 == tabs.selectedLeft && x1 == tabs.selectedRight) {
+                    continue;
+                }
+                // AddLine offsets both endpoints by half a pixel. Stop at the adjacent border.
+                drawList->AddLine({x0 - 0.5f, tabs.top}, {x1 - 0.5f, tabs.top}, color, thickness);
+                if (i == 0 || x0 != tabs.selectedRight) {
+                    divider(x0);
+                }
+                if (i + 1 == _rowItemCount) {
+                    divider(x1 - 1.0f);
+                }
+            }
+        }
+
         if (ImGui::IsItemVisible()) {
-            ImDrawList*  drawList = ImGui::GetWindowDrawList();
             const ImVec2 size = ImGui::CalcTextSize(label.data(), label.data() + label.size());
             const ImVec2 text {SnapPixel((left + right - size.x) * 0.5f),
                                SnapPixel((origin.y + limit.y - size.y) * 0.5f)};
