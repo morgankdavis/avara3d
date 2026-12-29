@@ -110,7 +110,8 @@ void ApplicationStats::collect(const Profiler& profiler) {
 }
 
 void DisplayStats::collect(const RenderContext& context) {
-    windowSize = context.viewportLogicalSize();
+    viewportSize = context.viewportLogicalSize();
+    viewportScale = context.viewportScale();
     framebufferSize = context.framebufferSize();
     vSyncEnabled = context.vSyncEnabled();
 }

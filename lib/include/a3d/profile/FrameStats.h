@@ -412,7 +412,8 @@ struct DisplayStats {
 
     // [Public Member Variables]
 
-    math::uvec2 windowSize {};      ///< Logical viewport width and height in device-independent units.
+    math::uvec2 viewportSize {};    ///< Logical viewport width and height in device-independent units.
+    math::vec2  viewportScale {};   ///< Framebuffer pixels per logical viewport unit along X and Y.
     math::uvec2 framebufferSize {}; ///< Output framebuffer width and height in pixels.
     math::uvec2 renderSize {};      ///< Scene target width and height in pixels before presentation.
 

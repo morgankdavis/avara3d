@@ -71,6 +71,16 @@ namespace {
         return std::format("{}:{:02}:{:02}", elapsed / 3600, elapsed / 60 % 60, elapsed % 60);
     }
 
+    string FormatViewportScale(const DisplayStats& stats) {
+        if (!stats.viewportSize.x || !stats.viewportSize.y || !stats.framebufferSize.x || !stats.framebufferSize.y) {
+            return "n/a";
+        }
+
+        const auto x = std::format("{:.2f}x", stats.viewportScale.x);
+        const auto y = std::format("{:.2f}x", stats.viewportScale.y);
+        return x == y ? x : x + " / " + y;
+    }
+
     string FormatMemorySize(uint64_t bytes) {
         constexpr double KB = 1024.0;
         constexpr double MB = KB * 1024.0;
@@ -315,7 +325,8 @@ void Section::System::Draw(Panel& panel) {
     const auto size = [](math::uvec2 dimensions) {
         return std::format("{}×{}", dimensions.x, dimensions.y);
     };
-    panel.value("window", size(stats.windowSize));
+    panel.value("viewport", size(stats.viewportSize));
+    panel.wrappedValue("viewport scale", FormatViewportScale(stats));
     panel.value("framebuffer", size(stats.framebufferSize));
     panel.value("render size", size(stats.renderSize));
     panel.value("msaa", stats.msaaSamples > 1 ? std::format("{}x", stats.msaaSamples) : "off");
