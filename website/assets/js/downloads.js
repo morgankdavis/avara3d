@@ -23,18 +23,39 @@
             ).href;
         });
 
-    document
-        .querySelectorAll("[data-download-channel]")
-        .forEach((panel) => {
-            void loadDownloadChannel(panel);
-        });
+    void loadDownloads();
+
+    async function loadDownloads() {
+        const stablePanel = document.querySelector('[data-download-channel="stable"]');
+        const previewPanel = document.querySelector('[data-download-channel="testing"]');
+
+        // Render Stable as soon as it loads. Keep Preview hidden until we can compare.
+        const [stable, preview] = await Promise.all([
+            loadDownloadChannel(stablePanel),
+            loadDownloadChannel(previewPanel)
+        ]);
+
+        if (preview) {
+            const stableBuild = buildNumberOf(stable);
+            const previewBuild = buildNumberOf(preview);
+            previewPanel.hidden = stableBuild !== null &&
+                previewBuild !== null && previewBuild <= stableBuild;
+        }
+    }
+
+    function buildNumberOf(manifest) {
+        if (Number.isSafeInteger(manifest?.buildNumber)) {
+            return manifest.buildNumber;
+        }
+        return Number.isSafeInteger(manifest?.pipelineIid) ? manifest.pipelineIid : null;
+    }
 
     async function loadDownloadChannel(panel) {
-        const channel = panel.dataset.downloadChannel;
-        const summary = panel.querySelector("[data-download-summary]");
+        const channel = panel?.dataset.downloadChannel;
+        const summary = panel?.querySelector("[data-download-summary]");
 
         if (!channel || !summary) {
-            return;
+            return null;
         }
 
         const manifestUrl = new URL(
@@ -97,6 +118,9 @@
                     link.title = `SHA-256: ${packageInfo.sha256}`;
                     link.removeAttribute("aria-disabled");
                 });
+
+            // A channel without a usable download cannot supersede another one.
+            return panel.querySelector("[data-download-link][href]") ? manifest : null;
         } catch (error) {
             summary.textContent = "Not yet published";
 
@@ -108,6 +132,7 @@
                 `Could not load ${channel} downloads manifest:`,
                 error
             );
+            return null;
         }
     }
 
@@ -128,80 +153,64 @@
         link.textContent = "Not available";
     }
 
+    function gitLabLink(label, url, title) {
+        const link = document.createElement("a");
+        link.href = url;
+        link.textContent = label;
+        link.title = title;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        return link;
+    }
+
     function renderSummary(summary, manifest) {
-        const parts = [];
+        summary.replaceChildren();
+
+        function append(item) {
+            if (summary.hasChildNodes()) {
+                summary.append(" · ");
+            }
+            summary.append(item);
+        }
 
         if (
             typeof manifest.version === "string" &&
             /^\d+\.\d+\.\d+$/.test(manifest.version)
         ) {
-            parts.push(`v${manifest.version}`);
+            append(`v${manifest.version}`);
         }
 
-        const buildNumber = Number.isInteger(manifest.buildNumber)
-            ? manifest.buildNumber
-            : Number.isInteger(manifest.pipelineIid)
-                ? manifest.pipelineIid
-                : null;
-
+        const buildNumber = buildNumberOf(manifest);
         if (buildNumber !== null) {
-            parts.push(`build ${buildNumber}`);
+            const label = `build ${buildNumber}`;
+            // The pipeline URL uses GitLab's global ID, not the project build number.
+            const pipelineUrl = manifest.pipelineUrl;
+            if (
+                typeof pipelineUrl === "string" &&
+                /^https?:\/\/gitlab\.mkd\.net\/a3d\/avara3d\/-\/pipelines\/\d+\/?$/.test(pipelineUrl)
+            ) {
+                append(gitLabLink(label, pipelineUrl, `View ${label} in GitLab CI/CD`));
+            } else {
+                append(label);
+            }
         }
 
-        summary.replaceChildren();
-
-        if (parts.length > 0) {
-            summary.append(
-                document.createTextNode(parts.join(" · "))
-            );
-        }
-
-        const shortCommit =
-            typeof manifest.shortCommit === "string"
-                ? manifest.shortCommit
-                : "";
-
-        const commit =
-            typeof manifest.commit === "string"
-                ? manifest.commit
-                : "";
-
-        if (shortCommit) {
-            if (parts.length > 0) {
-                summary.append(
-                    document.createTextNode(" · ")
-                );
-            }
-
-            if (/^[0-9a-f]{40}$/i.test(commit)) {
-                const branch =
-                    typeof manifest.branch === "string" && manifest.branch
-                        ? manifest.branch
-                        : manifest.channel;
-
-                const link = document.createElement("a");
-
-                link.className = "download-commit-link";
-                link.href =
-                    `https://gitlab.mkd.net/a3d/avara3d/-/tree/${encodeURIComponent(commit)}`;
-                link.textContent = shortCommit;
-                link.title =
-                    `View ${branch} @ ${commit.slice(0, 12)} in GitLab`;
-                link.target = "_blank";
-                link.rel = "noopener noreferrer";
-
-                summary.append(link);
-            }
-            else {
-                summary.append(
-                    document.createTextNode(shortCommit)
-                );
+        const { shortCommit, commit } = manifest;
+        if (typeof shortCommit === "string" && shortCommit) {
+            if (typeof commit === "string" && /^[0-9a-f]{40}$/i.test(commit)) {
+                const branch = manifest.branch || manifest.channel;
+                append(gitLabLink(
+                    shortCommit,
+                    `https://gitlab.mkd.net/a3d/avara3d/-/tree/${commit}`,
+                    `View ${branch} @ ${commit.slice(0, 12)} in GitLab`
+                ));
+            } else {
+                append(shortCommit);
             }
         }
 
         if (!summary.hasChildNodes()) {
-            summary.textContent =
-                manifest.publicLabel || manifest.channel;
+            summary.textContent = manifest.publicLabel || manifest.channel;
         }
     }
 
