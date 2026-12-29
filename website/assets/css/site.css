@@ -1036,7 +1036,7 @@ kbd,
     margin-inline: auto;
 }
 
-@media (max-width: 980px) {
+@media (max-width: 959px) {
     .demo-frame {
         grid-template-columns: 1fr;
     }
@@ -1379,7 +1379,7 @@ kbd,
     transform: translateY(-1px);
 }
 
-@media (max-width: 980px) {
+@media (max-width: 959px) {
     .demo-controls {
         display: grid;
         grid-template-columns: 1fr 1.25fr;
