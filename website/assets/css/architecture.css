@@ -657,11 +657,10 @@
 }
 
 
-/* Extraction + packet construction */
+/* Pass assembly + sorting */
 
 .render-pipeline > div:nth-of-type(3),
-.render-pipeline > div:nth-of-type(4),
-.render-pipeline > div:nth-of-type(5) {
+.render-pipeline > div:nth-of-type(4) {
     background: linear-gradient(
             180deg,
             rgba(166, 140, 255, .055),
@@ -671,14 +670,14 @@
 }
 
 .render-pipeline > div:nth-of-type(3)::before,
-.render-pipeline > div:nth-of-type(4)::before,
-.render-pipeline > div:nth-of-type(5)::before {
+.render-pipeline > div:nth-of-type(4)::before {
     background: var(--violet);
 }
 
 
-/* Backend + execution */
+/* OpenGL resolution + execution */
 
+.render-pipeline > div:nth-of-type(5),
 .render-pipeline > div:nth-of-type(6) {
     background: linear-gradient(
             180deg,
@@ -688,6 +687,7 @@
     rgba(8, 8, 11, .82);
 }
 
+.render-pipeline > div:nth-of-type(5)::before,
 .render-pipeline > div:nth-of-type(6)::before {
     background: var(--pink);
 }

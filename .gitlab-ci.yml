@@ -20,7 +20,6 @@ linux-debug:
     tags:
         - ubuntu-23
     except:
-        - testing
         - stable
     script:
         - echo "Starting Linux debug build..."
@@ -53,7 +52,6 @@ macos-debug:
     tags:
         - macos-15
     except:
-        - testing
         - stable
     script:
         - echo "Starting macOS debug build..."
@@ -98,7 +96,6 @@ windows-debug:
     tags:
         - windows-10
     except:
-        - testing
         - stable
     script:
         - echo "Starting Windows debug build..."
@@ -131,7 +128,6 @@ web-debug:
     tags:
         - ubuntu-23
     except:
-        - testing
         - stable
     script:
         - echo "Starting Web debug build..."
@@ -167,7 +163,6 @@ linux-release:
     tags:
         - ubuntu-23
     only:
-        - testing
         - stable
     script:
         - echo "Starting Linux release build..."
@@ -200,7 +195,6 @@ macos-release:
     tags:
         - macos-15
     only:
-        - testing
         - stable
     script: &macos-release-script
         - echo "Starting macOS release build..."
@@ -245,7 +239,6 @@ windows-release:
     tags:
         - windows-10
     only:
-        - testing
         - stable
     script:
         - echo "Starting Windows release build..."
@@ -278,7 +271,6 @@ web-release:
     tags:
         - ubuntu-23
     only:
-        - testing
         - stable
     script:
         - echo "Starting Web release build..."
@@ -313,6 +305,8 @@ linux-release-manual:
     stage: build
     tags:
         - ubuntu-23
+    except:
+        - stable
     when: manual
     script:
         - echo "Starting Linux release build..."
@@ -339,12 +333,14 @@ linux-release-manual:
         expose_as: "linux-release"
         paths:
             - "${A3D_LINUX_RELEASE}/"
-        expire_in: 2 days
+        expire_in: 2 weeks
 
 macos-release-manual:
     stage: build
     tags:
         - macos-15
+    except:
+        - stable
     when: manual
     script: *macos-release-script
     artifacts:
@@ -352,12 +348,14 @@ macos-release-manual:
         expose_as: "macos-release"
         paths:
             - "${A3D_MACOS_RELEASE}/"
-        expire_in: 2 days
+        expire_in: 2 weeks
 
 windows-release-manual:
     stage: build
     tags:
         - windows-10
+    except:
+        - stable
     when: manual
     script:
         - echo "Starting Windows release build..."
@@ -383,12 +381,14 @@ windows-release-manual:
         expose_as: "windows-release"
         paths:
             - "${A3D_WINDOWS_RELEASE}/"
-        expire_in: 2 days
+        expire_in: 2 weeks
 
 web-release-manual:
     stage: build
     tags:
         - ubuntu-23
+    except:
+        - stable
     when: manual
     script:
         - echo "Starting Web release build..."
@@ -417,7 +417,7 @@ web-release-manual:
         expose_as: "web-release"
         paths:
             - "${A3D_WEB_RELEASE}/"
-        expire_in: 2 days
+        expire_in: 2 weeks
 
 documentation:
     stage: build
@@ -836,52 +836,6 @@ website-publish-production:
             allow_failure: true
         -   when: never
 
-website-restore-production-redirect:
-    stage: deploy
-    tags:
-        - ubuntu-23
-    needs: [ ]
-    resource_group: avara3d-website-deployment
-    script:
-        - |
-            set -euo pipefail
-
-            : "${CLOUDFLARE_ACCOUNT_ID:?CLOUDFLARE_ACCOUNT_ID is not set}"
-            : "${CLOUDFLARE_API_TOKEN:?CLOUDFLARE_API_TOKEN is not set}"
-
-            source "${EMSDK_ROOT}/emsdk_env.sh"
-
-            rm -rf build-production-redirect
-            mkdir -p build-production-redirect
-
-            cat > build-production-redirect/index.html <<'EOF'
-            <!DOCTYPE html>
-            <html>
-              <head>
-                <meta http-equiv="refresh" content="1; url='https://gitlab.mkd.net/a3d/avara3d'" />
-              </head>
-              <body>
-                <p>Going to GitLab...</p>
-              </body>
-            </html>
-            EOF
-
-            npx --yes wrangler@4.125.0 pages deploy \
-                build-production-redirect \
-                --project-name=avara3d \
-                --branch=main \
-                --commit-dirty=true
-
-            echo "Production redirect deployed successfully."
-    environment:
-        name: production
-        url: https://avara3d.net/
-    rules:
-        -   if: '$CI_COMMIT_BRANCH == "testing" || $CI_COMMIT_BRANCH == "stable"'
-            when: manual
-            allow_failure: true
-        -   when: never
-
 .website-downloads-publish:
     stage: deploy
     tags:
@@ -1150,6 +1104,13 @@ website-downloads-publish-stable-localstaging:
 
 website-downloads-publish-testing-localstaging:
     extends: .website-downloads-publish
+    needs: &preview-release-needs
+        -   job: linux-release-manual
+            artifacts: true
+        -   job: macos-release-manual
+            artifacts: true
+        -   job: windows-release-manual
+            artifacts: true
     variables:
         A3D_DOWNLOAD_CHANNEL: testing
         A3D_DOWNLOAD_DESTINATION: localstaging
@@ -1181,6 +1142,7 @@ website-downloads-publish-stable-staging:
 
 website-downloads-publish-testing-staging:
     extends: .website-downloads-publish-cloudflare
+    needs: *preview-release-needs
     variables:
         A3D_DOWNLOAD_CHANNEL: testing
         A3D_R2_PREFIX: staging
@@ -1211,6 +1173,7 @@ website-downloads-publish-stable-production:
 
 website-downloads-publish-testing-production:
     extends: .website-downloads-publish-cloudflare
+    needs: *preview-release-needs
     variables:
         A3D_DOWNLOAD_CHANNEL: testing
         A3D_R2_PREFIX: production
