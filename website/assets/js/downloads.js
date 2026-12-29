@@ -38,14 +38,18 @@
         }
 
         const manifestUrl = new URL(
-            `${channel}/manifest.json`,
+            `${channel}/downloads.json`,
             downloadsBase
         );
 
         try {
-            const response = await fetch(manifestUrl, {
-                cache: "no-store"
-            });
+            const options = { cache: "no-store" };
+            let response = await fetch(manifestUrl, options);
+
+            // Stable and preview downloads are published separately from the website.
+            if (response.status === 404) {
+                response = await fetch(new URL("manifest.json", manifestUrl), options);
+            }
 
             if (!response.ok) {
                 throw new Error(

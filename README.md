@@ -14,6 +14,23 @@ Avara3D combines real-time rendering, rigid-body physics, and fixed-step simulat
 - Native Linux, macOS, and Windows targets plus WebAssembly browser builds
 - Runtime statistics, CPU/GPU timing, memory usage, and debug visualization
 
+## SDK packages
+
+Each archive extracts to a directory named after the archive without its extension.
+Open `manifest.toml` in that directory to identify the SDK version, build, target
+architectures, compiler, minimum C++ standard and source revision. macOS packages
+list the deployment target when configured. Windows builds using the MSVC ABI
+also identify the C++ runtime library.
+
+Local CMake installs include the same manifest under
+`packaged/avara3d/<platform>/<configuration>/` in the build directory. Local builds
+use build number zero and the UTC install time. CI builds use the pipeline number
+and creation time. Source fields are empty when the corresponding Git information
+is unavailable.
+
+The download site publishes a separate `downloads.json` catalog and `SHA256SUMS`
+alongside each channel's archives.
+
 ## Building
 
 ### Ubuntu
