@@ -48,9 +48,13 @@ public:
     /**
      * @brief Creates a rendering window and its rendering resources.
      *
-     * For a windowed context, @p size specifies the initial window size. Full-screen
+     * For a windowed context, @p size specifies the initial logical size. Full-screen
      * windows use the primary monitor's current video mode. High-DPI and antialiasing
      * requests are applied when supported by the platform.
+     *
+     * With high DPI enabled, window dimensions and pointer positions use logical
+     * units. The framebuffer size is always in pixels. Desktop window positions
+     * use the platform's screen coordinates.
      *
      * On web, @p size sets the initial dimensions in CSS pixels. With automatic
      * resizing enabled, the window follows the container and keeps its last
@@ -176,6 +180,8 @@ public:
 private:
     // [Private Static Member Functions]
 
+    static void    GLFWContentScaleCallback(GLFWwindow* glfwWindow, float xScale, float yScale);
+    static void    GLFWCursorEnterCallback(GLFWwindow* glfwWindow, int entered);
     static void    GLFWCursorPositionCallback(GLFWwindow* glfwWindow, double xPos, double yPos);
     static void    GLFWMouseButtonCallback(GLFWwindow* glfwWindow, int button, int action, int mods);
     static void    GLFWScrollWheelCallback(GLFWwindow* glfwWindow, double xOffset, double yOffset);
@@ -186,6 +192,7 @@ private:
 
     // [Private Member Functions]
 
+    void                        refreshCursorPosition();
     void                        registerGLFWCallbacks();
     void                        unregisterGLFWCallbacks();
 
@@ -206,6 +213,7 @@ private:
     bool                                           _open;
     bool                                           _hidden;
     bool                                           _highDPIEnabled;
+    math::vec2                                     _windowScale; // GLFW window units per logical unit
     bool                                           _canvasAutoResizeEnabled;
     DesktopInputContext*                           _inputContext;
 };
