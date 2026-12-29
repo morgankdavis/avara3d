@@ -385,19 +385,21 @@
 
                 <p class="rendering-summary"><a class="arch-api-link" href="api/classa3d_1_1VisualWorld.html"><code>VisualWorld</code></a> coordinates rendering for the active scene.
                     Each frame, SceneGatherer collects visible mesh elements, transforms, materials, lights, and
-                    environment settings. PassAssembler assigns items to passes. PassSorter orders items within each pass
-                    to reduce state changes while preserving render order and sorting transparent items back to front.
-                    The OpenGL backend resolves pipelines, geometry, and materials into a draw packet.
-                    <a class="arch-api-link" href="api/classa3d_1_1Renderer.html"><code>Renderer</code></a> then uploads
-                    the environment and submits draws through the active
+                    environment settings. PassAssembler assembles the gathered items into a series of render passes.
+                    PassSorter orders items within each pass to reduce backend state changes and sorts transparent
+                    items back to front. OGLResolver uploads vertex data and textures, frees expired resources, and
+                    assigns resolved OpenGL resource handles to pass items. OGLRenderer then executes each pass by
+                    submitting draw calls through the active
                     <a class="arch-api-link" href="api/classa3d_1_1RenderContext.html"><code>RenderContext</code></a>.</p>
             </div>
             <div class="render-pipeline"
                  role="img"
-                 aria-label="Gather scene data, assemble passes, sort items, resolve GPU resources, then draw using OpenGL or WebGL.">
+                 aria-label="Scene provides the scene graph. SceneGatherer produces a SceneGlob.
+                             PassAssembler creates a PassAssembly, which PassSorter sorts.
+                             OGLResolver produces an OGLDrawPacket. OGLRenderer issues draw calls.">
 
                 <div>
-                    <small>Scene state</small>
+                    <small>Scene</small>
                     <strong>Scene graph</strong>
                 </div>
 
@@ -419,7 +421,7 @@
 
                 <div>
                     <small>PassSorter</small>
-                    <strong>Sorted items</strong>
+                    <strong>Sorted assembly</strong>
                 </div>
 
                 <span>→</span>
@@ -432,15 +434,8 @@
                 <span>→</span>
 
                 <div>
-                    <small>Execution</small>
-                    <strong><a class="arch-api-link" href="api/classa3d_1_1Renderer.html">Renderer</a></strong>
-                </div>
-
-                <span>→</span>
-
-                <div>
-                    <small>Graphics API</small>
-                    <strong>OpenGL / WebGL</strong>
+                    <small>OGLRenderer</small>
+                    <strong>Draw calls</strong>
                 </div>
 
             </div>

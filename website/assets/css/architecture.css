@@ -581,7 +581,7 @@
 
 .render-pipeline {
     display: grid;
-    grid-template-columns:1fr auto 1fr auto 1fr auto 1fr auto 1fr auto 1fr auto 1fr;
+    grid-template-columns: repeat(5, 1fr auto) 1fr;
     align-items: stretch;
     gap: 8px;
     margin-top: 45px;
@@ -679,8 +679,7 @@
 
 /* Backend + execution */
 
-.render-pipeline > div:nth-of-type(6),
-.render-pipeline > div:nth-of-type(7) {
+.render-pipeline > div:nth-of-type(6) {
     background: linear-gradient(
             180deg,
             rgba(255, 93, 134, .05),
@@ -689,8 +688,7 @@
     rgba(8, 8, 11, .82);
 }
 
-.render-pipeline > div:nth-of-type(6)::before,
-.render-pipeline > div:nth-of-type(7)::before {
+.render-pipeline > div:nth-of-type(6)::before {
     background: var(--pink);
 }
 
@@ -1028,7 +1026,7 @@
 
 @media (max-width: 1100px) {
     .render-pipeline {
-        grid-template-columns:repeat(7, 1fr);
+        grid-template-columns: repeat(6, 1fr);
     }
 
     .render-pipeline > span {
@@ -1067,7 +1065,7 @@
     }
 
     .render-pipeline {
-        grid-template-columns:repeat(4, 1fr);
+        grid-template-columns: repeat(3, 1fr);
     }
 }
 
