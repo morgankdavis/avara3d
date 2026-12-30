@@ -177,6 +177,7 @@ std::unique_ptr<Scene> App::init() {
         // configure the camera controller
 
         _cameraNode = scene->rootNode()->childNamed("camera");
+        _cameraNode->camera()->contrast(0.6f);
         ConfigureCameraController(_cameraController, *_cameraNode);
         scene->visualWorld()->pointOfView(_cameraNode);
 

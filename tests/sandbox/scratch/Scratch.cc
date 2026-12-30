@@ -435,7 +435,7 @@ void Scratch::frameDidBegin(Runner& runner, Scene&, VisualWorld& world, const Vi
     bool stats = world.statsPanelVisible();
     const int active = enabled(Debug::ShowMeshBounds) + enabled(Debug::ShowMeshWireframes) + stats;
     if (panel.section("display", to_string(active) + " active",
-                      {.collapsible = true, .expanded = false, .showSummaryWhenExpanded = true})) {
+                      {.collapsible = true, .initiallyExpanded = false, .showSummaryWhenExpanded = true})) {
         const auto debugToggle = [&](string_view label, Debug flag) {
             bool checked = enabled(flag);
             if (panel.toggle(label, checked)) {

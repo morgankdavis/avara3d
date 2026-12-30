@@ -296,7 +296,7 @@ bool App::drawPanel() {
 
     // -- selection --
 
-    panel.section("selection", {.bold = true}, {.top = 12.0f, .bottom = 6.0f});
+    panel.section("selection", {.bold = true}, {.top = 8.0f, .bottom = 6.0f});
     panel.indent();
 
     if (!_selection) {
@@ -381,11 +381,11 @@ bool App::drawPanel() {
 
     if (input.keyDown(DesktopInputContext::Key::T)) {
 
-        if (panel.section("tweaks", {.collapsible = true, .expanded = false}, {.top = 6.0f, .bottom = 6.0f})) {
+        // if (panel.section("tweaks", {.collapsible = true, .initiallyExpanded = true}, {.top = 6.0f, .bottom = 6.0f})) {
 
             // -- atmosphere --
 
-            panel.section("atmosphere", {}, {.top = 0.0f, .bottom = 4.0f});
+            panel.section("atmosphere", {.bold = true}, {.top = 4.0f, .bottom = 4.0f});
             panel.indent();
 
             bool atmosphereEnabled = visualWorld.atmosphere().has_value();
@@ -440,7 +440,7 @@ bool App::drawPanel() {
 
             // -- ground --
 
-            panel.section("ground");
+            panel.section("ground", {.bold = true}, {.top = 8.0f, .bottom = 4.0f});
             panel.indent();
 
             bool groundEnabled = visualWorld.ground().has_value();
@@ -492,7 +492,7 @@ bool App::drawPanel() {
 
             // -- lighting --
 
-            panel.section("lighting");
+            panel.section("lighting", {.bold = true}, {.top = 8.0f, .bottom = 4.0f});
             panel.indent();
 
             const bool defaultLighting = visualWorld.defaultLightingEnabled();
@@ -534,7 +534,7 @@ bool App::drawPanel() {
             }
 
             panel.unindent();
-        }
+        // }
     }
 
     return panel.hovered();
