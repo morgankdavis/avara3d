@@ -111,8 +111,8 @@ std::unique_ptr<Scene> App::init() {
                 camera
                 environment
                     environment.phys
+                        armillary_sphere.phys
                         evora.phys
-                        lion.phys
                     evora
                     lights
                         ...
@@ -121,6 +121,7 @@ std::unique_ptr<Scene> App::init() {
                     dynamics.phys
                         augustus.phys
                         diana.phys
+                        teapot.phys
                     augustus
                     diana
                     janus
@@ -760,8 +761,7 @@ namespace {
 
         if (auto node = root.childNamed("athlete")) {
 
-            auto physNode = root.childNamed("athlete.phys", true);
-            auto shape = PhysicsShape::ConvexHullShape(physNode->mesh());
+            auto shape = PhysicsShape::ConvexHullShape(node->mesh());
             auto body = PhysicsBody::StaticBody(shape);
 
             body->friction(STONE_FRICTION);

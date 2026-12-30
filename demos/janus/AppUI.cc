@@ -30,8 +30,8 @@ namespace {
 
     // [Private Constants]
 
-    constexpr unsigned FULL_PANEL_MIN_WIDTH {560};
-    constexpr float    PANEL_WIDTH_AT_80_PERCENT {948.0f};
+    constexpr float FULL_PANEL_MIN_WIDTH {560.0f};
+    constexpr float PANEL_WIDTH_AT_80_PERCENT {948.0f};
 
     // [Private Non-Member Functions]
 
@@ -157,9 +157,9 @@ bool App::drawPanel() {
 
     // keep the full panel's scroll position separate from the compact tabs
     const char* id = compact ? "actions" : "controls";
-    ui::Panel panel(id, {.width = PANEL_WIDTH,
-                         .padding = {.top = 12.0f, .bottom = 12.0f, .right = 12.0f},
-                         .scale = visualWorld.statsPanelConfig().scale});
+    ui::Panel   panel(id, {.width = PANEL_WIDTH,
+                           .padding = {.top = 12.0f, .bottom = 12.0f, .right = 12.0f},
+                           .scale = visualWorld.statsPanelConfig().scale});
 
     // -- action --
 
@@ -381,160 +381,156 @@ bool App::drawPanel() {
 
     if (input.keyDown(DesktopInputContext::Key::T)) {
 
-        // if (panel.section("tweaks", {.collapsible = true, .initiallyExpanded = true}, {.top = 6.0f, .bottom = 6.0f})) {
+        // -- atmosphere --
 
-            // -- atmosphere --
+        panel.section("atmosphere", {.bold = true}, {.top = 4.0f, .bottom = 4.0f});
+        panel.indent();
 
-            panel.section("atmosphere", {.bold = true}, {.top = 4.0f, .bottom = 4.0f});
-            panel.indent();
+        bool atmosphereEnabled = visualWorld.atmosphere().has_value();
+        if (panel.toggle("enable atmosphere", atmosphereEnabled)) {
+            visualWorld.atmosphere(atmosphereEnabled ? std::optional {_atmosphere} : std::nullopt);
+        }
 
-            bool atmosphereEnabled = visualWorld.atmosphere().has_value();
-            if (panel.toggle("enable atmosphere", atmosphereEnabled)) {
-                visualWorld.atmosphere(atmosphereEnabled ? std::optional {_atmosphere} : std::nullopt);
+        if (atmosphereEnabled) {
+
+            auto& atmosphere = _atmosphere;
+            bool  changed = false;
+
+            if (atmosphere.haze) {
+
+                float alpha = atmosphere.haze->color.a();
+
+                if (panel.slider("haze alpha", alpha, 0.0f, 1.0f, "%.2f")) {
+                    const auto rgb = atmosphere.haze->color.rgb();
+                    atmosphere.haze->color = Color {rgb.x, rgb.y, rgb.z, alpha};
+                    changed = true;
+                }
+
+                changed |= panel.slider("haze density", atmosphere.haze->density, 0.0f, 1.5f, "%.2f");
             }
 
-            if (atmosphereEnabled) {
+            changed |= panel.slider("scale height", atmosphere.scaleHeight, 0.1f, 5.0f, "%.2f");
 
-                auto& atmosphere = _atmosphere;
-                bool  changed = false;
+            if (atmosphere.limbGlow) {
 
-                if (atmosphere.haze) {
+                float alpha = atmosphere.limbGlow->color.a();
 
-                    float alpha = atmosphere.haze->color.a();
-
-                    if (panel.slider("haze alpha", alpha, 0.0f, 1.0f, "%.2f")) {
-                        const auto rgb = atmosphere.haze->color.rgb();
-                        atmosphere.haze->color = Color {rgb.x, rgb.y, rgb.z, alpha};
-                        changed = true;
-                    }
-
-                    changed |= panel.slider("haze density", atmosphere.haze->density, 0.0f, 1.5f, "%.2f");
+                if (panel.slider("limb alpha", alpha, 0.0f, 1.0f, "%.2f")) {
+                    const auto rgb = atmosphere.limbGlow->color.rgb();
+                    atmosphere.limbGlow->color = Color {rgb.x, rgb.y, rgb.z, alpha};
+                    changed = true;
                 }
 
-                changed |= panel.slider("scale height", atmosphere.scaleHeight, 0.1f, 5.0f, "%.2f");
-
-                if (atmosphere.limbGlow) {
-
-                    float alpha = atmosphere.limbGlow->color.a();
-
-                    if (panel.slider("limb alpha", alpha, 0.0f, 1.0f, "%.2f")) {
-                        const auto rgb = atmosphere.limbGlow->color.rgb();
-                        atmosphere.limbGlow->color = Color {rgb.x, rgb.y, rgb.z, alpha};
-                        changed = true;
-                    }
-
-                    changed |=
-                        panel.slider("limb intensity", atmosphere.limbGlow->intensity, 0.0f, 2.0f, "%.2f");
-                }
-
-                if (changed) {
-                    visualWorld.atmosphere(atmosphere);
-                }
+                changed |= panel.slider("limb intensity", atmosphere.limbGlow->intensity, 0.0f, 2.0f, "%.2f");
             }
 
-            if (panel.button("Reset Atmosphere")) {
-                resetAtmosphere();
+            if (changed) {
+                visualWorld.atmosphere(atmosphere);
             }
+        }
 
-            panel.unindent();
+        if (panel.button("Reset Atmosphere")) {
+            resetAtmosphere();
+        }
 
-            // -- ground --
+        panel.unindent();
 
-            panel.section("ground", {.bold = true}, {.top = 8.0f, .bottom = 4.0f});
-            panel.indent();
+        // -- ground --
 
-            bool groundEnabled = visualWorld.ground().has_value();
-            if (panel.toggle("enable ground", groundEnabled)) {
-                visualWorld.ground(groundEnabled ? std::optional {_ground} : std::nullopt);
-            }
+        panel.section("ground", {.bold = true}, {.top = 8.0f, .bottom = 4.0f});
+        panel.indent();
 
-            if (groundEnabled) {
+        bool groundEnabled = visualWorld.ground().has_value();
+        if (panel.toggle("enable ground", groundEnabled)) {
+            visualWorld.ground(groundEnabled ? std::optional {_ground} : std::nullopt);
+        }
 
-                auto& ground = _ground;
-                bool  changed = false;
+        if (groundEnabled) {
 
-                if (ground.horizonHaze) {
+            auto& ground = _ground;
+            bool  changed = false;
 
-                    float alpha = ground.horizonHaze->color.a();
+            if (ground.horizonHaze) {
 
-                    if (panel.slider("horizon alpha", alpha, 0.0f, 1.0f, "%.2f")) {
-                        const auto rgb = ground.horizonHaze->color.rgb();
-                        ground.horizonHaze->color = Color {rgb.x, rgb.y, rgb.z, alpha};
-                        changed = true;
-                    }
+                float alpha = ground.horizonHaze->color.a();
 
-                    float angularWidth = degrees(ground.horizonHaze->angularWidth);
-
-                    if (panel.slider("horizon width", angularWidth, 0.1f, 15.0f, "%.1f deg")) {
-                        ground.horizonHaze->angularWidth = radians(angularWidth);
-                        changed = true;
-                    }
+                if (panel.slider("horizon alpha", alpha, 0.0f, 1.0f, "%.2f")) {
+                    const auto rgb = ground.horizonHaze->color.rgb();
+                    ground.horizonHaze->color = Color {rgb.x, rgb.y, rgb.z, alpha};
+                    changed = true;
                 }
 
-                if (ground.radialFade) {
-                    auto& fade = *ground.radialFade;
-                    changed |=
-                        panel.slider("fade start", fade.startDistance, 0.0f, fade.endDistance - 0.1f, "%.1f");
-                    changed |=
-                        panel.slider("fade end", fade.endDistance, fade.startDistance + 0.1f, 250.0f, "%.1f");
-                }
+                float angularWidth = degrees(ground.horizonHaze->angularWidth);
 
-                if (changed) {
-                    visualWorld.ground(ground);
+                if (panel.slider("horizon width", angularWidth, 0.1f, 15.0f, "%.1f deg")) {
+                    ground.horizonHaze->angularWidth = radians(angularWidth);
+                    changed = true;
                 }
             }
 
-            if (panel.button("Reset Ground")) {
-                resetGround();
+            if (ground.radialFade) {
+                auto& fade = *ground.radialFade;
+                changed |=
+                    panel.slider("fade start", fade.startDistance, 0.0f, fade.endDistance - 0.1f, "%.1f");
+                changed |=
+                    panel.slider("fade end", fade.endDistance, fade.startDistance + 0.1f, 250.0f, "%.1f");
             }
 
-            panel.unindent();
+            if (changed) {
+                visualWorld.ground(ground);
+            }
+        }
 
-            // -- lighting --
+        if (panel.button("Reset Ground")) {
+            resetGround();
+        }
 
-            panel.section("lighting", {.bold = true}, {.top = 8.0f, .bottom = 4.0f});
-            panel.indent();
+        panel.unindent();
 
-            const bool defaultLighting = visualWorld.defaultLightingEnabled();
+        // -- lighting --
 
-            auto dynamicLightNodes = DynamicLightNodes(scene);
-            bool dynamicLightsEnabled = std::ranges::any_of(dynamicLightNodes, [](const auto& node) {
-                return !node->hidden();
-            });
+        panel.section("lighting", {.bold = true}, {.top = 8.0f, .bottom = 4.0f});
+        panel.indent();
 
-            if (panel.toggle("enable dynamic lights", dynamicLightsEnabled)) {
-                for (const auto& node : dynamicLightNodes) {
-                    node->hidden(!dynamicLightsEnabled);
+        const bool defaultLighting = visualWorld.defaultLightingEnabled();
+
+        auto dynamicLightNodes = DynamicLightNodes(scene);
+        bool dynamicLightsEnabled = std::ranges::any_of(dynamicLightNodes, [](const auto& node) {
+            return !node->hidden();
+        });
+
+        if (panel.toggle("enable dynamic lights", dynamicLightsEnabled)) {
+            for (const auto& node : dynamicLightNodes) {
+                node->hidden(!dynamicLightsEnabled);
+            }
+        }
+
+        auto& controls = *_lightingControls;
+
+        if (!defaultLighting && controls.ambient) {
+            float ambient = controls.ambient->color().r();
+            if (panel.slider("ambient", ambient, 0.0f, 0.3f, "%.3f")) {
+                controls.ambient->color(Color {ambient});
+            }
+        }
+
+        if (!defaultLighting && dynamicLightsEnabled) {
+            if (panel.slider("warmth", controls.warmth, 0, 100, "%d%%")) {
+                controls.applyWarmth();
+            }
+
+            for (auto& [label, group] : controls.groups) {
+                if (panel.slider(label, group.scale, 0.0f, 3.0f, "%.2fx")) {
+                    group.applyScale();
                 }
             }
+        }
 
-            auto& controls = *_lightingControls;
+        if (panel.button("Reset Lights")) {
+            resetLighting();
+        }
 
-            if (!defaultLighting && controls.ambient) {
-                float ambient = controls.ambient->color().r();
-                if (panel.slider("ambient", ambient, 0.0f, 0.3f, "%.3f")) {
-                    controls.ambient->color(Color {ambient});
-                }
-            }
-
-            if (!defaultLighting && dynamicLightsEnabled) {
-                if (panel.slider("warmth", controls.warmth, 0, 100, "%d%%")) {
-                    controls.applyWarmth();
-                }
-
-                for (auto& [label, group] : controls.groups) {
-                    if (panel.slider(label, group.scale, 0.0f, 3.0f, "%.2fx")) {
-                        group.applyScale();
-                    }
-                }
-            }
-
-            if (panel.button("Reset Lights")) {
-                resetLighting();
-            }
-
-            panel.unindent();
-        // }
+        panel.unindent();
     }
 
     return panel.hovered();
