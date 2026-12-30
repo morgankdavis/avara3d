@@ -686,12 +686,12 @@ namespace {
                                               .specularIntensity = 0.05f,
                                               .specularExponent = 2.0f};
 
-        auto radialFade = Ground::RadialFade {.color = {0.001f, 0.001f, 0.001f, 1.0f},
+        auto radialFade = Ground::RadialFade {.color = {0.001f, 0.00125f, 0.00150f, 1.0f},
                                               .center = {0.0f, 0.0f},
                                               .startDistance = 5.0f,
                                               .endDistance = 100.0f};
 
-        auto horizonHaze = Ground::HorizonHaze {.color = {0.025f, 0.025f, 0.0255f, 0.03f},
+        auto horizonHaze = Ground::HorizonHaze {.color = {0.0200f, 0.0225f, 0.0250f, 0.03f},
                                                 .angularWidth = math::radians(5.0f)};
 
         return Ground {.fill = Ground::Procedural {.content = grid},
@@ -717,9 +717,9 @@ namespace {
         });
 
         world->surface(SphereSurface {.center = {0.0f, -5000.0f, 0.0f}, .radius = 5000.0f});
-
         world->ground(ground);
         world->atmosphere(atmosphere);
+        world->fog(Fog{.color = {0.02f, 0.0225f, 0.025f, 0.005f}});
 
         return world;
     }
@@ -744,9 +744,9 @@ namespace {
             hoverIgnores.push_back(node);
         }
 
-        if (auto node = root.childNamed("lion")) {
+        if (auto node = root.childNamed("armillary_sphere")) {
 
-            auto physNode = root.childNamed("lion.phys", true);
+            auto physNode = root.childNamed("armillary_sphere.phys", true);
             auto shape = PhysicsShape::ConcavePolyhedronShape(physNode->mesh());
             auto body = PhysicsBody::StaticBody(shape);
 

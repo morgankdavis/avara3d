@@ -1084,10 +1084,14 @@ void Panel::drawRadio(const RadioItem& item, bool selected) const {
     }
 
     ImDrawList* drawList = ImGui::GetWindowDrawList();
+    ImU32 fill = ImGui::GetColorU32(CONTROL_BACKGROUND_COLOR);
     if (item.active || item.hovered) {
-        const auto color = item.active ? ImGuiCol_ButtonActive : ImGuiCol_ButtonHovered;
-        drawList->AddRectFilled(bounds.Min, bounds.Max, ImGui::GetColorU32(color),
-                                ImGui::GetStyle().FrameRounding);
+        const auto color = ImGui::GetColorU32(item.active ? ImGuiCol_ButtonActive : ImGuiCol_ButtonHovered);
+        if (_tabs) {
+            fill = color;
+        } else {
+            drawList->AddRectFilled(bounds.Min, bounds.Max, color, ImGui::GetStyle().FrameRounding);
+        }
     }
 
     const float  diameter = item.diameter;
@@ -1098,7 +1102,7 @@ void Panel::drawRadio(const RadioItem& item, bool selected) const {
     const ImVec2 text {SnapPixel(left + diameter + gap), SnapPixel(center.y - item.labelSize.y * 0.5f)};
 
     drawList->PushClipRect(bounds.Min, bounds.Max, true);
-    drawList->AddCircleFilled(center, diameter * 0.5f, ImGui::GetColorU32(CONTROL_BACKGROUND_COLOR));
+    drawList->AddCircleFilled(center, diameter * 0.5f, fill);
     drawList->AddCircle(center, diameter * 0.5f, ImGui::GetColorU32(TOGGLE_BORDER_COLOR), 0, scaled(1.0f));
     if (selected) {
         drawList->AddCircleFilled(center, diameter * 0.24f, ImGui::GetColorU32(CHECK_MARK_COLOR));

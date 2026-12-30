@@ -261,6 +261,7 @@ namespace {
             out.fog.endDistance = fog->endDistance;
             out.fog.transitionExponent = fog->transitionExponent;
             out.fog.enabled = 1u;
+            out.fogAffectsGround = fog->affectsGround ? 1u : 0u;
         }
 
         if (const auto& atmosphere = environment.atmosphere) {

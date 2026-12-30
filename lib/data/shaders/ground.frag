@@ -157,7 +157,10 @@ void main() {
         color = mix(color, horizonHazeColor.rgb, haze);
     }
 
-    color = ApplyFog(vec4(color, 1.0), length(surfacePositionEye)).rgb;
+    if (Environment.fogAffectsGround != 0u) {
+        color = ApplyFog(vec4(color, 1.0), length(surfacePositionEye)).rgb;
+    }
+
     color = ApplyAtmosphereHaze(color, worldPosition);
     color = ApplyContrast(color);
 

@@ -148,7 +148,8 @@ public:
         // [Internal Member Variables]
 
         std::uint32_t    defaultLightingEnabled;
-        std::uint32_t    _pad0_[3];
+        std::uint32_t    fogAffectsGround;
+        std::uint32_t    _pad0_[2];
         std::uint32_t    numAmbientLights;
         std::uint32_t    _pad1_[3];
         AmbientLight     ambientLights[MAX_AMBIENT_LIGHTS];
@@ -170,6 +171,7 @@ public:
 
     static_assert(std::is_trivially_copyable_v<Block>);
     static_assert(std::is_standard_layout_v<Block>);
+    static_assert(offsetof(Block, fogAffectsGround) == 4);
     static_assert(offsetof(Block, fog) == 12112);
     static_assert(offsetof(Block, viewPosition_world) == 12144);
     static_assert(offsetof(Block, contrast) == 12156);

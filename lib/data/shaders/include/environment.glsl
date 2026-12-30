@@ -99,7 +99,7 @@ struct Atmosphere {
 
 layout(std140) uniform EnvironmentBlock {
     uint defaultLightingEnabled;
-    uint _pad0_0;
+    uint fogAffectsGround;
     uint _pad0_1;
     uint _pad0_2;
 
