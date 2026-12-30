@@ -28,6 +28,9 @@
 
 #if defined(_GLFW_COCOA)
 
+#include <OpenGL/CGLRenderers.h>
+#include <stdlib.h>
+#include <string.h>
 #include <unistd.h>
 #include <math.h>
 
@@ -204,7 +207,18 @@ GLFWbool _glfwCreateContextNSGL(_GLFWwindow* window,
     NSOpenGLPixelFormatAttribute attribs[40];
     int index = 0;
 
-    ADD_ATTRIB(NSOpenGLPFAAccelerated);
+    // mkd: keep GLFW's accelerated default. for testing,
+    // "auto" lets macOS choose and "software" requests Apple's CPU renderer.
+    const char* renderer = getenv("A3D_MACOS_GL");
+    if (renderer && strcmp(renderer, "software") == 0)
+    {
+        SET_ATTRIB(NSOpenGLPFARendererID, kCGLRendererGenericFloatID);
+    }
+    else if (!renderer || strcmp(renderer, "auto") != 0)
+    {
+        ADD_ATTRIB(NSOpenGLPFAAccelerated);
+    }
+
     ADD_ATTRIB(NSOpenGLPFAClosestPolicy);
 
     if (ctxconfig->nsgl.offline)

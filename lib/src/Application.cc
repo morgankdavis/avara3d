@@ -210,7 +210,7 @@ void Application::initLog(log::Level level) {
 
     log::MainLog().level(level);
 
-    string executableName = *util::fs::ExecutableName();
+    const string executableName = util::fs::ExecutableName().value_or("avara3d");
 
     auto sinks = vector<unique_ptr<log::LogSink>>();
 

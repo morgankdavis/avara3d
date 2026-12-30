@@ -17,8 +17,9 @@
 
 #include "a3d/mesh/Line.h"
 #include "a3d/physics/PhysicsWorld.h"
+#include "a3d/physics/backend/bullet/BulletDebugDrawer.h"
 #include "a3d/physics/proxy/PhysicsWorldProxy.h"
-#include "a3d/scene/Scene.h"
+#include "a3d/visual/VisualWorld.h"
 
 class btCollisionDispatcher;
 class btCollisionObject;
@@ -35,7 +36,6 @@ struct btDbvtBroadphase;
 
 namespace a3d {
 
-class BulletDebugDrawer;
 class PhysicsShape;
 class RenderContext;
 
@@ -71,7 +71,7 @@ public:
 
     PhysicsWorld::Inventory       inventory() const override;
 
-    void appendDebugLines(std::vector<Line>& out, Scene::DebugOptions debugOptions) override;
+    void appendDebugLines(std::vector<Line>& out, VisualWorld::DebugOptions debugOptions) override;
 
     // [Internal Member Functions]
 
@@ -123,7 +123,7 @@ private:
     std::unique_ptr<btConstraintSolverPoolMt>        _btSolverPool;
     std::unique_ptr<btSequentialImpulseConstraintSolverMt> _btSolverMt;
 
-    std::unique_ptr<BulletDebugDrawer>                     _btDebugDrawer;
+    BulletDebugDrawer                                      _btDebugDrawer;
     std::vector<Line>                                      _debugLines;
 
     InventoryState                                         _inventoryState;
@@ -134,7 +134,7 @@ private:
 
     mutable std::mutex                                     _btMutex;
 
-    // MUST be last so destroyed first
+    // must be last so destroyed first
     std::unique_ptr<btDiscreteDynamicsWorld>               _btWorld;
 
     std::chrono::steady_clock::time_point                  _nextDebugLineUpdate;

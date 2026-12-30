@@ -1,82 +1,61 @@
 #header
 
 #include "atmosphere.glsl"
+#include "contrast.glsl"
 #include "environment.glsl"
 #include "fog.glsl"
 #include "lighting.glsl"
 #include "material.glsl"
 
-const float GAMMA = 2.2;
-
-const float ALPHA_REJECTION_THRESHOLD = 0.5;
+// matches Material::AlphaMode.
+const uint ALPHA_MODE_MASK = 1u;
+const uint ALPHA_MODE_BLEND = 2u;
 
 in vec3 frag_vertPos_world;
 in vec3 frag_vertPos_eye;
 in vec3 frag_vertNorm_eye;
 in vec2 frag_texCoord[2];
 
-uniform vec4   tint;
+uniform vec4  tint;
+uniform uint  alphaMode;
+uniform float alphaCutoff;
 
 out vec4 fragColor;
 
-vec3    LinearToSRGB(vec3 linear);
-vec4    ApplyGammaCorrection(vec4 fragColor);
+float SurfaceAlpha(float alpha) {
+    if (alphaMode == ALPHA_MODE_MASK && alpha < alphaCutoff) {
+        discard;
+    }
+    return alphaMode == ALPHA_MODE_BLEND ? alpha : 1.0;
+}
 
 void main() {
 
-    fragColor = vec4(0.0);
-
-    // using default lighting?
-    if (Environment.defaultLightingEnabled > 0u) {
-
+    // ApplyDefaultLighting selects emission first, then diffuse, then ambient.
+    if (Environment.defaultLightingEnabled > 0u || emissionContentsType != MATERIAL_PROPERTY_CONTENTS_TYPE_NONE) {
         fragColor = ApplyDefaultLighting(frag_texCoord);
+        fragColor.a = SurfaceAlpha(fragColor.a);
     }
     else {
+        vec4 Ka = GetBaseColor(MATERIAL_PROPERTY_TYPE_AMBIENT, ambientContentsType, frag_texCoord);
+        vec4 Kd = GetBaseColor(MATERIAL_PROPERTY_TYPE_DIFFUSE, diffuseContentsType, frag_texCoord);
+        vec4 Ks = GetBaseColor(MATERIAL_PROPERTY_TYPE_SPECULAR, specularContentsType, frag_texCoord);
 
-        // can skip lighting calcs?
-        if (emissionContentsType != MATERIAL_PROPERTY_CONTENTS_TYPE_NONE) {
+        bool hasDiffuse = diffuseContentsType != MATERIAL_PROPERTY_CONTENTS_TYPE_NONE;
+        fragColor.a = SurfaceAlpha(hasDiffuse ? Kd.a : Ka.a);
 
-            fragColor = GetBaseColor(MATERIAL_PROPERTY_TYPE_EMISSION, emissionContentsType, frag_texCoord);
+        if (locksAmbientWithDiffuse && hasDiffuse) {
+            Ka = Kd;
         }
 
-        // do lighting calcs...
-        else {
-
-            // get base colors
-
-            vec4 Ka = GetBaseColor(MATERIAL_PROPERTY_TYPE_AMBIENT, ambientContentsType, frag_texCoord);
-            vec4 Kd = GetBaseColor(MATERIAL_PROPERTY_TYPE_DIFFUSE, diffuseContentsType, frag_texCoord);
-            vec4 Ks = GetBaseColor(MATERIAL_PROPERTY_TYPE_SPECULAR, specularContentsType, frag_texCoord);
-
-            // lock ambient with diffuse?
-
-            if (locksAmbientWithDiffuse && diffuseContentsType != MATERIAL_PROPERTY_CONTENTS_TYPE_NONE) {
-                Ka = Kd;
-            }
-
-            // alpha rejection
-
-            if (Kd.a < ALPHA_REJECTION_THRESHOLD) {
-                discard;
-            }
-
-            // dynamic lighting
-
-            vec3 surfaceNormalEye = normalize(frag_vertNorm_eye);
-
-            fragColor.rgb = CalcAmbientLighting(Ka.rgb);
-
-            fragColor.rgb += CalcDirectionalLighting(Kd.rgb, Ks.rgb, frag_vertPos_eye, surfaceNormalEye,
-                specularExponent);
-
-            fragColor.rgb += CalcPointLighting(Kd.rgb, Ks.rgb, frag_vertPos_eye, surfaceNormalEye,
-                specularExponent);
-
-            fragColor.rgb += CalcSpotLighting(Kd.rgb, Ks.rgb, frag_vertPos_eye, surfaceNormalEye,
-                specularExponent);
-
-            fragColor = vec4(fragColor.rgb, Kd.a);
-        }
+        vec3 surfaceNormalEye = normalize(frag_vertNorm_eye);
+        fragColor.rgb = CalcAmbientLighting(Ka.rgb);
+        fragColor.rgb += CalcDirectionalLighting(Kd.rgb, Ks.rgb, frag_vertPos_eye, surfaceNormalEye,
+            specularExponent);
+        fragColor.rgb += CalcPointLighting(Kd.rgb, Ks.rgb, frag_vertPos_eye, surfaceNormalEye,
+            specularExponent);
+        fragColor.rgb += CalcSpotLighting(Kd.rgb, Ks.rgb, frag_vertPos_eye, surfaceNormalEye,
+            specularExponent);
     }
 
     // per-draw tint
@@ -91,21 +70,7 @@ void main() {
 
     fragColor.rgb = ApplyAtmosphereHaze(fragColor.rgb, frag_vertPos_world);
 
-    // gamma
+    // contrast
 
-    fragColor = ApplyGammaCorrection(fragColor);
-}
-
-vec3 LinearToSRGB(vec3 linear) {
-    bvec3 cutoff = lessThanEqual(linear, vec3(0.0031308));
-    vec3 lower = linear * 12.92;
-    vec3 upper = 1.055 * pow(linear, vec3(1.0 / 2.4)) - 0.055;
-    return mix(upper, lower, vec3(cutoff));
-}
-
-vec4 ApplyGammaCorrection(vec4 fragColor) {
-
-    // ! UNIMPLEMENTED !
-    //return vec4(LinearToSRGB(fragColor.rgb), fragColor.a);
-    return fragColor;
+    fragColor.rgb = ApplyContrast(fragColor.rgb);
 }

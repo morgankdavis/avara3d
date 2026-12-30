@@ -26,13 +26,13 @@ namespace a3d {
 
 // [Pubic Static Members]
 
-shared_ptr<Mesh> Tube::Mesh(float                      innerRadius,
-                            float                      outerRadius,
-                            float                      height,
-                            unsigned                   slices,
-                            unsigned                   segments,
-                            unsigned                   rings,
-                            optional<Material>         material) {
+shared_ptr<Mesh> Tube::Mesh(float              innerRadius,
+                            float              outerRadius,
+                            float              height,
+                            unsigned           slices,
+                            unsigned           segments,
+                            unsigned           rings,
+                            optional<Material> material) {
 
     return make_shared<a3d::Mesh>("Tube",
                                   make_unique<Tube>(innerRadius, outerRadius, height, slices, segments, rings),
@@ -84,7 +84,7 @@ Tube::Tube(float    innerRadius,
         appendTriangle((uint32_t) t.vertices[0], (uint32_t) t.vertices[1], (uint32_t) t.vertices[2]);
     }
 
-    endBuild(true);
+    endBuild();
 }
 
 // [Public Member Functions]

@@ -31,6 +31,7 @@
 #include "a3d/physics/shape/primitive/FinitePlanePhysicsShape.h"
 #include "a3d/physics/shape/primitive/SpherePhysicsShape.h"
 #include "a3d/scene/Node.h"
+#include "a3d/scene/Scene.h"
 #include "a3d/util/Enum.h"
 
 using namespace a3d::math;
@@ -635,7 +636,7 @@ void PhysicsBody::checkAutocreateShape(const shared_ptr<Node>& node) {
 
         if (auto mesh = node->mesh()) {
 
-                // make a shape based on the mesh
+            // make a shape based on the mesh
             checkAutocreateShape(mesh);
         }
         else {

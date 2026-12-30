@@ -31,7 +31,12 @@ namespace {
 
     // [Private Constants]
 
+    // const std::string DEFAULT_UI_FONT {"SourceCodePro-Semibold.otf"};
+    // const std::string BOLD_UI_FONT {"SourceCodePro-Black.otf"};
+
     const std::string DEFAULT_UI_FONT {"SourceCodePro-Semibold.otf"};
+    const std::string BOLD_UI_FONT {"SourceCodePro-Black.otf"};
+    constexpr bool    BOLD_SECTION_TITLES {true};
 
 } // namespace
 
@@ -100,8 +105,16 @@ void ImguiContext::startup(const RenderContext& context) {
         throw runtime_error("Unable to load the default A3D UI font.");
     }
 
-    _defaultFont = addFont(std::move(defaultFont));
-    ImGui::GetIO().FontDefault = _defaultFont;
+    _defaultFont = addFont(std::move(*defaultFont));
+    io.FontDefault = _defaultFont;
+
+    if constexpr (BOLD_SECTION_TITLES) {
+        auto boldFont = util::fs::FontAt(BOLD_UI_FONT);
+        if (boldFont && boldFont->buffer() && boldFont->buffer()->size()) {
+            // each A3D atlas keeps its own optional bold face for Panel
+            io.Fonts->UserData = addFont(std::move(*boldFont));
+        }
+    }
 
     updateDisplayMetrics(context);
 }
@@ -115,6 +128,7 @@ void ImguiContext::shutdown() {
     makeCurrent();
 
     if (_frameActive) {
+        _stats.endFrame();
         ImGui::EndFrame();
         _frameActive = false;
     }
@@ -133,7 +147,7 @@ void ImguiContext::shutdown() {
     _started = false;
 }
 
-ImFont* ImguiContext::addFont(unique_ptr<Font> font) {
+ImFont* ImguiContext::addFont(Font font) {
 
     if (!_started) {
         throw logic_error("Cannot add an ImGui font before startup().");
@@ -143,11 +157,11 @@ ImFont* ImguiContext::addFont(unique_ptr<Font> font) {
         throw logic_error("Cannot add an ImGui font during an active frame.");
     }
 
-    if (!font || !font->buffer() || font->buffer()->size() == 0) {
-        throw invalid_argument("Cannot add a null or empty ImGui font.");
+    if (!font.buffer() || font.buffer()->size() == 0) {
+        throw invalid_argument("Cannot add an ImGui font without font data.");
     }
 
-    const size_t fontDataSize = font->buffer()->size();
+    const size_t fontDataSize = font.buffer()->size();
 
     if (fontDataSize > static_cast<size_t>(numeric_limits<int>::max())) {
         throw overflow_error("ImGui font data exceeds the supported size.");
@@ -155,12 +169,12 @@ ImFont* ImguiContext::addFont(unique_ptr<Font> font) {
 
     makeCurrent();
 
-    // retain the Font before giving ImGui its buffer pointer. moving the
-    // unique_ptr does not move the Font or its Buffer allocation.
+    // ImGui borrows the bytes until shutdown. Moving a Font during vector
+    // growth transfers its Buffer without relocating the bytes.
 
     _fontSources.push_back(std::move(font));
 
-    Font& storedFont = *_fontSources.back();
+    const Font& storedFont = _fontSources.back();
 
     ImFontConfig fontConfig {};
     fontConfig.FontDataOwnedByAtlas = false;
@@ -198,7 +212,9 @@ ImFont* ImguiContext::defaultFont() const {
     return _defaultFont;
 }
 
-void ImguiContext::beginFrame(const RenderContext& context) {
+void ImguiContext::beginFrame(const RenderContext&     context,
+                              const FrameStatsHistory& history,
+                              bool                     gpuTimingAvailable) {
 
     if (!_started) {
         throw logic_error("Cannot begin an ImGui frame before startup().");
@@ -214,6 +230,7 @@ void ImguiContext::beginFrame(const RenderContext& context) {
 
     ImGui_ImplOpenGL3_NewFrame();
     ImGui::NewFrame();
+    _stats.beginFrame(context.visualWorld(), history, gpuTimingAvailable);
 
     _frameActive = true;
 }
@@ -230,14 +247,7 @@ void ImguiContext::endFrame() {
 
     makeCurrent();
 
-    // the StatsOverlay currently uses a full-viewport imgui window. keep its
-    // existing input-pass-through behavior when no actual widget is hovered or
-    // active.
-
-    if (!(ImGui::IsAnyItemHovered() || ImGui::IsAnyItemActive())) {
-        ImGui::GetIO().WantCaptureMouse = false;
-    }
-
+    _stats.endFrame();
     ImGui::Render();
     ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
 

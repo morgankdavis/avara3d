@@ -8,14 +8,16 @@
 
 #include "a3d/render/context/Window.h"
 
+#include <cfloat>
 #include <iostream>
 #include <stdexcept>
 
 #include "a3d/render/backend/opengl/gl.h" // <- MUST be before GLFW
+#include <GLFW/glfw3.h>
 #ifdef A3D_WEB
+    #include <GLFW/emscripten_glfw3.h>
     #include <emscripten/html5.h>
 #endif
-#include <GLFW/glfw3.h>
 #include <imgui/backends/imgui_impl_glfw.h>
 
 #include "a3d/log/Log.h"
@@ -40,22 +42,25 @@ namespace {
 
 #if defined(A3D_WEB)
     constexpr const char* WEB_CANVAS_SELECTOR = "#canvas";
+    constexpr const char* WEB_CANVAS_CONTAINER_SELECTOR = "#a3d-canvas-container";
 #endif
 
     // [Private Non-Member Prototypes]
 
     bool InitGLFW();
-#ifdef A3D_WEB
-    void InstallWebContextMenuHandler();
-    void InstallWebGLContextLostHandler();
-#endif
-    void GLFWWindowSizeCallback(GLFWwindow* glfwWindow, int width, int height);
     void GLFWWindowCloseCallback(GLFWwindow* glfwWindow);
     void GLFWFramebufferSizeCallback(GLFWwindow* glfwWindow, int width, int height);
-    void GLFWContentScaleCallback(GLFWwindow* glfwWindow, float xScale, float yScale);
     void GLFWErrorCallback(int error, const char* description);
     bool GetGLFWWindowMonitor(GLFWmonitor** monitor, GLFWwindow* window);
     bool GetGLFWMouseMonitor(GLFWmonitor** monitor, GLFWwindow* window);
+    bool UsesPixelCoordinates();
+    vec2 WindowScale(float xScale, float yScale);
+    int  RoundExtent(float extent);
+#ifdef A3D_WEB
+    bool EnableWebCanvasAutoResize(GLFWwindow* glfwWindow);
+    void InstallWebContextMenuHandler();
+    void InstallWebGLContextLostHandler();
+#endif
 
 } // namespace
 
@@ -73,9 +78,11 @@ Window::Window(const uvec2& size, bool fullScreen, bool enableHighDPI, Antialias
     _vSyncEnabled {false},
     _cursorCaptured {false},
     _cursorHidden {false},
-    _highDPIEnabled {enableHighDPI},
     _open {false},
     _hidden {false},
+    _highDPIEnabled {enableHighDPI},
+    _windowScale {1.0f, 1.0f},
+    _canvasAutoResizeEnabled {false},
     _inputContext {} {
 
     log::d();
@@ -103,16 +110,22 @@ Window::Window(const uvec2& size, bool fullScreen, bool enableHighDPI, Antialias
         glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
         glfwWindowHint(GLFW_OPENGL_FORWARD_COMPAT, GLFW_TRUE); // needed for macOS
         glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
+        glfwWindowHint(GLFW_SRGB_CAPABLE, GLFW_TRUE);
 #else
     #error No A3D OpenGL backend selected.
 #endif
 
+#ifdef A3D_GL_WEB
+        glfwWindowHint(GLFW_SCALE_FRAMEBUFFER, enableHighDPI ? GLFW_TRUE : GLFW_FALSE);
+        // the sRGB scene target handles MSAA. the canvas only receives the resolved image and UI.
+        glfwWindowHint(GLFW_SAMPLES, 0);
+#else
         glfwWindowHint(GLFW_SAMPLES, static_cast<int>(antialiasing));
+#endif
 
 #if defined(A3D_GL_DESKTOP)
-        // GLFW_SCALE_TO_MONITOR controls logical window scaling on Windows/X11.
-        // GLFW_SCALE_FRAMEBUFFER controls framebuffer pixel density on Wayland/macOS.
-        glfwWindowHint(GLFW_SCALE_TO_MONITOR, enableHighDPI ? GLFW_TRUE : GLFW_FALSE);
+        // GLFW scales windowed creation on Windows/X11. full-screen modes are already in pixels.
+        glfwWindowHint(GLFW_SCALE_TO_MONITOR, enableHighDPI && !fullScreen ? GLFW_TRUE : GLFW_FALSE);
         glfwWindowHint(GLFW_SCALE_FRAMEBUFFER, enableHighDPI ? GLFW_TRUE : GLFW_FALSE);
         glfwWindowHint(GLFW_VISIBLE, GLFW_FALSE);
     #if defined(A3D_LINUX)
@@ -152,12 +165,33 @@ Window::Window(const uvec2& size, bool fullScreen, bool enableHighDPI, Antialias
 
             glfwSetWindowUserPointer(_glfwWindow.get(), static_cast<void*>(this));
 
+            if (enableHighDPI && UsesPixelCoordinates()) {
+                float xScale, yScale;
+                glfwGetWindowContentScale(_glfwWindow.get(), &xScale, &yScale);
+                _windowScale = WindowScale(xScale, yScale);
+
+                // GLFW truncates fractional dimensions during creation.
+                if (!fullScreen && this->size() != size) {
+                    this->size(size);
+                }
+            }
+
             glfwMakeContextCurrent(_glfwWindow.get());
             Window::vSyncEnabled(false);
 
 #ifdef A3D_GL_DESKTOP
 
             if (OGLRenderer::InitGL((GLADloadproc) glfwGetProcAddress)) {
+                // GLFW_SRGB_CAPABLE is a hint. Check the actual back buffer once per window.
+                GLint encoding = GL_LINEAR;
+                glGetFramebufferAttachmentParameteriv(GL_FRAMEBUFFER, GL_BACK_LEFT,
+                                                      GL_FRAMEBUFFER_ATTACHMENT_COLOR_ENCODING, &encoding);
+                if (encoding == GL_SRGB) {
+                    log::i()("GLFW framebuffer encoding: sRGB");
+                }
+                else {
+                    log::w()("GLFW framebuffer is not sRGB capable. Scene colors may appear too dark.");
+                }
 
 #elif defined(A3D_GL_WEB)
 
@@ -190,6 +224,7 @@ Window::Window(const uvec2& size, bool fullScreen, bool enableHighDPI, Antialias
         }
 
 #ifdef A3D_WEB
+        _canvasAutoResizeEnabled = EnableWebCanvasAutoResize(_glfwWindow.get());
         InstallWebContextMenuHandler();
         InstallWebGLContextLostHandler();
 #endif
@@ -212,7 +247,7 @@ Window::~Window() {
 
         close();
 
-            // TODO: must modify to support multiple windows
+        // TODO: must modify to support multiple windows
         unregisterGLFWCallbacks();
         ImGui_ImplGlfw_Shutdown();
         _renderer.reset();
@@ -235,14 +270,16 @@ void Window::open() {
     if (_visualWorld && _visualWorld->scene()) {
         glfwMakeContextCurrent(_glfwWindow.get());
 
-        glfwSetWindowSizeCallback(_glfwWindow.get(), GLFWWindowSizeCallback);
 #if defined(A3D_GL_DESKTOP)
         glfwSetWindowCloseCallback(_glfwWindow.get(), GLFWWindowCloseCallback);
 #endif
         glfwSetFramebufferSizeCallback(_glfwWindow.get(), GLFWFramebufferSizeCallback);
-        glfwSetWindowContentScaleCallback(_glfwWindow.get(), GLFWContentScaleCallback);
 
         glfwShowWindow(_glfwWindow.get());
+
+        if (_highDPIEnabled && UsesPixelCoordinates()) {
+            GLFWCursorEnterCallback(_glfwWindow.get(), glfwGetWindowAttrib(_glfwWindow.get(), GLFW_HOVERED));
+        }
 
         cursorCaptured(cursorCaptured()); // needs to be set after windows is made current
 
@@ -260,10 +297,8 @@ void Window::close() {
     // 	log::w()("Window::close() has no effect on web.");
     // 	return;
     // #else
-    glfwSetWindowSizeCallback(_glfwWindow.get(), nullptr);
     glfwSetWindowCloseCallback(_glfwWindow.get(), nullptr);
     glfwSetFramebufferSizeCallback(_glfwWindow.get(), nullptr);
-    glfwSetWindowContentScaleCallback(_glfwWindow.get(), nullptr);
 
     cursorCaptured(false);
 
@@ -296,11 +331,17 @@ void Window::title(const string& title) {
 uvec2 Window::size() const {
     ivec2 size;
     glfwGetWindowSize(_glfwWindow.get(), &size.x, &size.y);
-    return uvec2(size.x, size.y);
+    return uvec2(RoundExtent(size.x / _windowScale.x), RoundExtent(size.y / _windowScale.y));
 }
 
 void Window::size(const uvec2& size) {
-    glfwSetWindowSize(_glfwWindow.get(), (int) size.x, (int) size.y);
+    if (_canvasAutoResizeEnabled) {
+        return;
+    }
+
+    // Unlike glfwCreateWindow, glfwSetWindowSize always expects GLFW window coordinates.
+    glfwSetWindowSize(_glfwWindow.get(), RoundExtent(size.x * _windowScale.x),
+                      RoundExtent(size.y * _windowScale.y));
 }
 
 uvec2 Window::position() const {
@@ -325,10 +366,12 @@ void Window::center() {
         ivec2 screenPos;
         glfwGetMonitorWorkarea(monitor, &screenPos.x, &screenPos.y, &screenSize.x, &screenSize.y);
 
-        auto winSize = this->size();
+        // Monitor work areas and window positions share GLFW's native screen coordinates.
+        ivec2 winSize;
+        glfwGetWindowSize(_glfwWindow.get(), &winSize.x, &winSize.y);
 
-        this->position(uvec2(screenPos.x + ((screenSize.x / 2.0) - (winSize.x / 2.0)),
-                             screenPos.y + ((screenSize.y / 2.0) - (winSize.y / 2.0))));
+        glfwSetWindowPos(_glfwWindow.get(), screenPos.x + (screenSize.x - winSize.x) / 2,
+                         screenPos.y + (screenSize.y - winSize.y) / 2);
     }
     else {
         log::e()("Can't get window monitor.");
@@ -377,6 +420,15 @@ void Window::cursorCaptured(bool captured) {
 
     if (captured) {
         glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_DISABLED);
+#if defined(A3D_GL_DESKTOP)
+        // Raw motion adds device counts to a virtual position. Convert its origin only.
+        if (captureChanged && (_windowScale.x != 1.0f || _windowScale.y != 1.0f)
+            && glfwGetInputMode(window, GLFW_RAW_MOUSE_MOTION)) {
+            double x, y;
+            glfwGetCursorPos(window, &x, &y);
+            glfwSetCursorPos(window, x / _windowScale.x, y / _windowScale.y);
+        }
+#endif
 
         // GLFW_CURSOR_DISABLED is supposed to hide and lock the cursor,
         // but on at least Wayland + KWin it can remain visible
@@ -394,6 +446,9 @@ void Window::cursorCaptured(bool captured) {
 
     if (captureChanged && _inputContext) {
         _inputContext->rebaseMouseMotion();
+    }
+    if (captureChanged && !captured && _highDPIEnabled && UsesPixelCoordinates()) {
+        refreshCursorPosition();
     }
 }
 
@@ -465,11 +520,6 @@ void Window::swapBuffers() {
 }
 
 uvec2 Window::viewportLogicalSize() const {
-    // glfwGetWindowSize (what size() uses) return the logical size on Linux and macOS.
-    // on Windows and X11 it returns the pixel size (screen coords <-> pixels 1:1)
-    // Windows and X11, glfwGetWindowContentScale() will report something other than 1,
-    // but it's intended as more of a UI-scaling thing, apparently.
-    // see note in RenderContext::viewportScale()
     return size();
 }
 
@@ -505,7 +555,22 @@ GLFWwindow* Window::glfwWindow() const {
 
 // [Private Member Functions]
 
+void Window::refreshCursorPosition() {
+    double x, y;
+    glfwGetCursorPos(_glfwWindow.get(), &x, &y);
+    GLFWCursorPositionCallback(_glfwWindow.get(), x, y);
+}
+
 void Window::registerGLFWCallbacks() {
+
+    if (_highDPIEnabled && UsesPixelCoordinates()) {
+        glfwSetWindowContentScaleCallback(_glfwWindow.get(), GLFWContentScaleCallback);
+        glfwSetCursorEnterCallback(_glfwWindow.get(), GLFWCursorEnterCallback);
+
+        // keep this window as ImGui's mouse source even during drags outside it.
+        // otherwise the GLFW backend polls native cursor positions in NewFrame().
+        ImGui_ImplGlfw_CursorEnterCallback(_glfwWindow.get(), GLFW_TRUE);
+    }
 
     glfwSetMouseButtonCallback(_glfwWindow.get(), Window::GLFWMouseButtonCallback);
     glfwSetCursorPosCallback(_glfwWindow.get(), Window::GLFWCursorPositionCallback);
@@ -516,6 +581,8 @@ void Window::registerGLFWCallbacks() {
 
 void Window::unregisterGLFWCallbacks() {
 
+    glfwSetWindowContentScaleCallback(_glfwWindow.get(), nullptr);
+    glfwSetCursorEnterCallback(_glfwWindow.get(), nullptr);
     glfwSetMouseButtonCallback(_glfwWindow.get(), nullptr);
     glfwSetCursorPosCallback(_glfwWindow.get(), nullptr);
     glfwSetScrollCallback(_glfwWindow.get(), nullptr);
@@ -531,30 +598,63 @@ void Window::Destroy(GLFWwindow* window) {
 
 // [Private Static member Functions]
 
+void Window::GLFWContentScaleCallback(GLFWwindow* glfwWindow, float xScale, float yScale) {
+    auto       window = WindowFromGLFWwindow(glfwWindow);
+    const auto scale = WindowScale(xScale, yScale);
+    if (window->_windowScale == scale) {
+        return;
+    }
+
+    window->_windowScale = scale;
+
+    if (window->_inputContext) {
+        window->_inputContext->rebaseMouseMotion();
+    }
+    if (!window->cursorCaptured()) {
+        GLFWCursorEnterCallback(glfwWindow, glfwGetWindowAttrib(glfwWindow, GLFW_HOVERED));
+    }
+}
+
+void Window::GLFWCursorEnterCallback(GLFWwindow* glfwWindow, int entered) {
+    auto window = WindowFromGLFWwindow(glfwWindow);
+    if (window->cursorCaptured()) {
+        return;
+    }
+    if (entered) {
+        window->refreshCursorPosition();
+    }
+    else {
+        ImGui::GetIO().AddMousePosEvent(-FLT_MAX, -FLT_MAX);
+    }
+}
+
 void Window::GLFWCursorPositionCallback(GLFWwindow* glfwWindow, double xPos, double yPos) {
 
+    auto window = WindowFromGLFWwindow(glfwWindow);
+
 #if defined(A3D_WEB)
-    // web may css-scale the canvas without resizing the GLFW window.
-    // convert browser cursor coordinates back to GLFW logical coordinates.
-    int logicalWidth;
-    int logicalHeight;
-    glfwGetWindowSize(glfwWindow, &logicalWidth, &logicalHeight);
-
-    double cssWidth;
-    double cssHeight;
-
-    if (emscripten_get_element_css_size(WEB_CANVAS_SELECTOR, &cssWidth, &cssHeight) == EMSCRIPTEN_RESULT_SUCCESS
-        && cssWidth > 0.0 && cssHeight > 0.0) {
-        xPos *= static_cast<double>(logicalWidth) / cssWidth;
-        yPos *= static_cast<double>(logicalHeight) / cssHeight;
+    // with automatic resizing, GLFW cursor positions are already in logical window coordinates.
+    // a fixed-size canvas can still be scaled independently by CSS.
+    if (!window->_canvasAutoResizeEnabled) {
+        double cssWidth;
+        double cssHeight;
+        if (emscripten_get_element_css_size(WEB_CANVAS_SELECTOR, &cssWidth, &cssHeight)
+                == EMSCRIPTEN_RESULT_SUCCESS
+            && cssWidth > 0.0 && cssHeight > 0.0) {
+            const auto logicalSize = window->size();
+            xPos *= logicalSize.x / cssWidth;
+            yPos *= logicalSize.y / cssHeight;
+        }
+    }
+#elif defined(A3D_GL_DESKTOP)
+    if (!window->cursorCaptured() || !glfwGetInputMode(glfwWindow, GLFW_RAW_MOUSE_MOTION)) {
+        xPos /= window->_windowScale.x;
+        yPos /= window->_windowScale.y;
     }
 #endif
 
-    auto window = WindowFromGLFWwindow(glfwWindow);
-    auto inputContext = window->_inputContext;
-
-    if (inputContext) {
-        static_cast<GLFWInputContext*>(inputContext)->glfwCursorPositionEvent(xPos, yPos);
+    if (auto inputContext = static_cast<GLFWInputContext*>(window->_inputContext)) {
+        inputContext->glfwCursorPositionEvent(xPos, yPos);
     }
 
     if (!window->cursorCaptured()) {
@@ -707,67 +807,6 @@ namespace {
         return true;
     }
 
-#ifdef A3D_WEB
-    void InstallWebContextMenuHandler() {
-        // Suppress the browser context menu over the rendering canvas.
-        //
-        // Pyodide 314.0.7 uses Emscripten 5.0.3 which does not provide
-        // emscripten_set_contextmenu_callback(). retain the typed implementation
-        // below for a future toolchain that provides it. meanwhile, EM_ASM_INT
-        // installs the equivalent DOM handler from the Python side module.
-        //
-        // auto result =
-        //     emscripten_set_contextmenu_callback(WEB_CANVAS_SELECTOR, nullptr, false,
-        //                                         [](int, const EmscriptenMouseEvent*, void*) -> EM_BOOL {
-        //                                             return EM_TRUE;
-        //                                         });
-        //
-        // if (result != EMSCRIPTEN_RESULT_SUCCESS) {
-        //     log::e()("Error setting Emscripten context menu callback: {}", result);
-        // }
-
-        const auto installed = EM_ASM_INT(
-            {
-                const canvas = document.querySelector(UTF8ToString($0));
-
-                if (!canvas) {
-                    return 0;
-                }
-
-                canvas.oncontextmenu = event => {
-                    event.preventDefault();
-                    return false;
-                };
-
-                return 1;
-            },
-            WEB_CANVAS_SELECTOR);
-
-        if (!installed) {
-            log::e()("Error setting Emscripten context-menu handler.");
-        }
-    }
-
-    void InstallWebGLContextLostHandler() {
-        const auto result = emscripten_set_webglcontextlost_callback(WEB_CANVAS_SELECTOR, nullptr, false,
-                                                                     [](int, const void*, void*) -> EM_BOOL {
-                                                                         log::e()("WebGL context lost.");
-                                                                         return EM_FALSE;
-                                                                     });
-
-        if (result != EMSCRIPTEN_RESULT_SUCCESS) {
-            log::e()("Error registering WebGL context-lost callback: {}", result);
-        }
-    }
-
-#endif
-
-    void GLFWWindowSizeCallback(GLFWwindow* glfwWindow, int width, int height) {
-
-        auto window = (Window*) glfwGetWindowUserPointer(glfwWindow);
-        window->size(uvec2(width, height));
-    }
-
     void GLFWWindowCloseCallback(GLFWwindow* glfwWindow) {
         log::i()("glfwWindow: {:p}", static_cast<void*>(glfwWindow));
 
@@ -780,10 +819,6 @@ namespace {
         //
         // auto window = (GLFWWindow*) glfwGetWindowUserPointer(glfwWindow);
         // window->renderer()->viewportScaleChanged(*window);
-    }
-
-    void GLFWContentScaleCallback(GLFWwindow* glfwWindow, float xScale, float yScale) {
-        log::d()("glfwWindow: {:p}, xScale: {}, yScale: {}", static_cast<void*>(glfwWindow), xScale, yScale);
     }
 
     void GLFWErrorCallback(int error, const char* description) {
@@ -929,6 +964,83 @@ namespace {
         // false: monitor is unmodified
         return success;
     }
+
+    bool UsesPixelCoordinates() {
+#if defined(A3D_GL_DESKTOP)
+        const int platform = glfwGetPlatform();
+        return platform == GLFW_PLATFORM_WIN32 || platform == GLFW_PLATFORM_X11;
+#else
+        return false;
+#endif
+    }
+
+    vec2 WindowScale(float xScale, float yScale) {
+        return {math::is_finite(xScale) && xScale > 0.0f ? xScale : 1.0f,
+                math::is_finite(yScale) && yScale > 0.0f ? yScale : 1.0f};
+    }
+
+    int RoundExtent(float extent) {
+        // preserve zero for minimized windows and keep non-empty dimensions non-zero.
+        return extent > 0.0f ? math::max(1, static_cast<int>(math::round(extent))) : 0;
+    }
+
+#ifdef A3D_WEB
+    bool EnableWebCanvasAutoResize(GLFWwindow* glfwWindow) {
+        // GLFW reports a missing selector as an error. only check for presence here,
+        // since an initially hidden container can have zero width and height.
+        double width;
+        double height;
+        if (emscripten_get_element_css_size(WEB_CANVAS_CONTAINER_SELECTOR, &width, &height)
+            != EMSCRIPTEN_RESULT_SUCCESS) {
+            return false;
+        }
+
+        const auto result = emscripten::glfw3::MakeCanvasResizable(glfwWindow, WEB_CANVAS_CONTAINER_SELECTOR);
+        if (result != EMSCRIPTEN_RESULT_SUCCESS) {
+            log::w()("Could not enable automatic canvas resizing: {}", result);
+            return false;
+        }
+
+        return true;
+    }
+
+    void InstallWebContextMenuHandler() {
+        // suppress the browser context menu over the rendering canvas.
+
+        const auto installed = EM_ASM_INT(
+            {
+                const canvas = document.querySelector(UTF8ToString($0));
+
+                if (!canvas) {
+                    return 0;
+                }
+
+                canvas.oncontextmenu = event => {
+                    event.preventDefault();
+                    return false;
+                };
+
+                return 1;
+            },
+            WEB_CANVAS_SELECTOR);
+
+        if (!installed) {
+            log::e()("Error setting Emscripten context-menu handler.");
+        }
+    }
+
+    void InstallWebGLContextLostHandler() {
+        const auto result = emscripten_set_webglcontextlost_callback(WEB_CANVAS_SELECTOR, nullptr, false,
+                                                                     [](int, const void*, void*) -> EM_BOOL {
+                                                                         log::e()("WebGL context lost.");
+                                                                         return EM_FALSE;
+                                                                     });
+
+        if (result != EMSCRIPTEN_RESULT_SUCCESS) {
+            log::e()("Error registering WebGL context-lost callback: {}", result);
+        }
+    }
+#endif
 
 } // namespace
 } // namespace a3d

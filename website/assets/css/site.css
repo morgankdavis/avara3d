@@ -338,6 +338,7 @@ kbd {
     position: relative;
     min-width: 0;
     aspect-ratio: 5 / 3;
+    place-self: stretch;
     overflow: hidden;
     border-right: none;
     border-radius: calc(var(--radius) - 1px) 0 0 calc(var(--radius) - 1px);
@@ -907,14 +908,14 @@ kbd,
     font-size: 0.72rem;
 }
 
-.download-panel-heading .download-commit-link {
+[data-download-summary] a {
     color: inherit;
     text-decoration: none;
     transition: color 120ms ease;
 }
 
-.download-panel-heading .download-commit-link:hover,
-.download-panel-heading .download-commit-link:focus-visible {
+[data-download-summary] a:hover,
+[data-download-summary] a:focus-visible {
     color: var(--violet);
     outline: none;
 }
@@ -1036,7 +1037,7 @@ kbd,
     margin-inline: auto;
 }
 
-@media (max-width: 980px) {
+@media (max-width: 959px) {
     .demo-frame {
         grid-template-columns: 1fr;
     }
@@ -1379,7 +1380,7 @@ kbd,
     transform: translateY(-1px);
 }
 
-@media (max-width: 980px) {
+@media (max-width: 959px) {
     .demo-controls {
         display: grid;
         grid-template-columns: 1fr 1.25fr;

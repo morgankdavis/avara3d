@@ -90,6 +90,7 @@ unique_ptr<Scene> RigidBody::init() {
         _window->cursorCaptured(CAPTURE_CURSOR);
 
         auto visualWorld = make_unique<VisualWorld>(*_window);
+        visualWorld->statsPanelVisible(true);
         visualWorld->fog(Fog {.color = Color::DarkGray(),
                               .startDistance = 50.0f,
                               .endDistance = 400.0f,
@@ -131,18 +132,17 @@ unique_ptr<Scene> RigidBody::init() {
 
         auto scene =
             make_unique<Scene>(std::move(visualWorld), std::move(physicsWorld), Window::InputContext());
-        scene->debugOptions(Scene::DebugOptions::ShowStatsOverlay);
 
         // ambient light
 
-        auto ambientColor = Color(.25f);
+        auto ambientColor = Color(.05f);
         auto ambientLight = make_shared<AmbientLight>(ambientColor);
         auto ambientLightNode = Node::LightNode(ambientLight);
         scene->rootNode()->addChild(ambientLightNode);
 
         // directional light
 
-        auto sunColor = Color::LightGray();
+        auto sunColor = Color(.8f);
         auto sunLight = make_shared<DirectionalLight>(sunColor);
         auto sunNode = Node::LightNode(sunLight);
         sunNode->eulerAngles({radians(0.0f), radians(45.0), radians(0.0)});
@@ -209,7 +209,7 @@ unique_ptr<Scene> RigidBody::init() {
         scene->rootNode()->addChild(duckNode);
         _duckNode = duckNode;
 
-        _duckRotator = make_unique<ext::WanderRotator>();
+        _duckRotator = {};
 
         // preload duck fruit
 
@@ -246,7 +246,7 @@ unique_ptr<Scene> RigidBody::init() {
         boxesLight->outerAngle(radians(25.0));
         boxesLight->attenuation(Attenuation {.quadratic = 0.035f});
         boxesLight->featheringMode(SpotLight::FeatheringMode::Soft);
-        auto boxesLightNode = Node::LightNode(boxesLight);
+        auto boxesLightNode = Node::LightNode(std::move(boxesLight));
         boxesLightNode->position({-6.4, 1.2, -2.5});
         boxesLightNode->orientation({0.0999, 0.1969, -0.0202, 0.9751});
         scene->rootNode()->addChild(boxesLightNode);
@@ -318,7 +318,7 @@ void RigidBody::inputDidUpdate(Runner&                         runner,
 
     using Key = DesktopInputContext::Key;
     using MouseButton = DesktopInputContext::MouseButton;
-    using DebugOptions = Scene::DebugOptions;
+    using DebugOptions = VisualWorld::DebugOptions;
 
     const auto mouseScrollWheelDelta = input.mouseScrollWheelDelta();
 
@@ -388,20 +388,13 @@ void RigidBody::inputDidUpdate(Runner&                         runner,
                 flashLight->outerAngle(radians(7.5f));
                 flashLight->featheringMode(SpotLight::FeatheringMode::Sharp);
                 flashLight->attenuation(Attenuation {.quadratic = 0.001f});
-                cameraNode->light(flashLight);
+                cameraNode->light(std::move(flashLight));
             }
         }
     }
 
-    const auto toggleDebugOption = [&scene](DebugOptions option) {
-        const auto options = scene.debugOptions();
-
-        if (util::bitmask::contains(options, option)) {
-            scene.debugOptions(util::bitmask::remove(options, option));
-        }
-        else {
-            scene.debugOptions(util::bitmask::add(options, option));
-        }
+    const auto toggleDebugOption = [visualWorld](DebugOptions option) {
+        visualWorld->debugOptions(visualWorld->debugOptions() ^ option);
     };
 
     if (input.keyPressed(Key::F)) {
@@ -413,7 +406,7 @@ void RigidBody::inputDidUpdate(Runner&                         runner,
     }
 
     if (input.keyPressed(Key::I)) {
-        toggleDebugOption(DebugOptions::ShowStatsOverlay);
+        visualWorld->statsPanelVisible(!visualWorld->statsPanelVisible());
     }
 
     if (input.keyPressed(Key::P)) {
@@ -456,7 +449,7 @@ void RigidBody::sceneWillStep(Runner& runner, Scene& scene, const Scene::StepInf
 
     auto quack = _duckNode.lock();
 
-    _duckRotator->update(*quack, info.deltaTime);
+    _duckRotator.update(*quack, info.deltaTime);
 
     if (!_window->cursorCaptured() && input.mouseButtonPressed(MouseButton::Two)) {
 
@@ -725,7 +718,7 @@ namespace {
         physicsBody->ccdSweptSphereRadius(radius * 0.8f);
         physicsBody->ccdEnabled(true);
 
-        static auto light = Light::Point();
+        static auto light = make_shared<PointLight>();
         light->attenuation(Attenuation {.quadratic = 0.04f});
         node->light(light);
 
@@ -885,8 +878,8 @@ namespace {
 
                     //auto node = Node::MeshNode(mesh);
 
-                    auto mesh = Box::Mesh(boxSize.x, boxSize.y, boxSize.z);
-                    auto color = Color::Random();
+                    auto     mesh = Box::Mesh(boxSize.x, boxSize.y, boxSize.z);
+                    auto     color = Color::Random();
                     Material material {color, color, color};
                     // auto material = Material::EmissionMaterial(color);
                     mesh->addMaterial(material);
@@ -915,7 +908,7 @@ namespace {
 
                     auto light = Light::Point(color);
                     light->attenuation(Attenuation {.quadratic = 0.25f});
-                    node->light(light);
+                    node->light(std::move(light));
 
                     added.push_back(node);
                     parent.addChild(node);

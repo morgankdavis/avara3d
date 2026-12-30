@@ -16,6 +16,7 @@
 #include <unordered_map>
 #include <vector>
 
+#include "a3d/Math.h"
 #include "a3d/render/PipelineDesc.h"
 #include "a3d/render/backend/opengl/GLTypes.h"
 #include "a3d/visual/material/Material.h"
@@ -24,16 +25,15 @@
 
 namespace a3d {
 
+class GLSLProgram;
+class Mesh;
 class MeshElement;
 class OGLMemoryTracker;
+class OGLResourceCache;
 class TextureBinding;
+struct GPUResourceStats;
 
 // [Internal Types]
-
-struct OGLPipeline {
-    PipelineDesc desc    = {};
-    gl::uint_t   program = 0;
-};
 
 struct OGLMeshElement {
     gl::uint_t   vao             = 0;
@@ -43,6 +43,11 @@ struct OGLMeshElement {
     uint32_t     indexCount      = 0;
     uint32_t     vertexCount     = 0;
     VertexLayout vertexLayoutKey = VertexLayout::None;
+};
+
+struct OGLMesh {
+    // matches Mesh::elements() in order and stays fixed after upload
+    std::vector<OGLMeshElement> elements;
 };
 
 struct OGLTexture {
@@ -59,9 +64,42 @@ struct OGLTextureBinding {
     gl::uint_t sampler = 0;
 };
 
+// Resolved once per source material for the current submission.
 struct OGLMaterial {
-    std::array<OGLTextureBinding, Material::PROPERTY_COUNT> bindings {};
-    float                                                   specularExponent = 64.0f;
+    enum class Contents : unsigned {
+        None    = 0,
+        Color   = 1,
+        Texture = 2
+    };
+
+    struct Property {
+        Contents          contents = Contents::None;
+        math::vec4        color {0.0f}; // also the diffuse or specular texture factor
+        OGLTextureBinding binding {};
+        unsigned          uvChannel    = 0;
+        bool              hasUVMapping = false;
+        math::mat3        uvTransform {1.0f};
+    };
+
+    OGLMaterial(const Material& material, OGLResourceCache& cache);
+
+    std::array<Property, Material::PROPERTY_COUNT> properties;
+    float                                          specularExponent;
+    bool                                           locksAmbientWithDiffuse;
+    Material::AlphaMode                            alphaMode;
+    float                                          alphaCutoff;
+};
+
+struct OGLPipeline {
+    OGLPipeline(const PipelineDesc& desc, GLSLProgram& program, bool polygonModeSupported);
+
+    bool         supportsMapping(const OGLMaterial::Property& property) const;
+
+    PipelineDesc desc;
+    GLSLProgram& program;
+    gl::enum_t   polygonMode;
+    bool         hasUV0;
+    bool         hasUV1;
 };
 
 struct SamplerHash {
@@ -85,17 +123,23 @@ public:
 
     // [Internal Member Functions]
 
-    PipelineId            ensurePipeline(const PipelineDesc& desc, gl::uint_t program);
-    const OGLPipeline&    pipeline(PipelineId pipelineId) const;
-    const OGLMeshElement& ensureMeshElement(MeshElement& element);
-    OGLMaterial           resolveMaterial(const Material& material);
+    void                  collect(GPUResourceStats& stats) const;
+    void                  releaseExpiredResources();
+    const OGLPipeline&    ensurePipeline(const PipelineDesc& desc,
+                                         GLSLProgram&        program,
+                                         bool                polygonModeSupported);
+    const OGLMesh&        ensureMesh(const std::shared_ptr<Mesh>& mesh);
     OGLTextureBinding     resolveTextureBinding(const TextureBinding& binding);
     OGLTexture            ensureTexture(const Texture& texture, bool mipmapsRequired = false);
-    void                  releaseExpiredTextures();
     const OGLSampler&     ensureSampler(const Sampler& sampler);
 
 private:
     // [Private Types]
+
+    struct CachedMesh {
+        std::weak_ptr<Mesh> owner;
+        OGLMesh             resource;
+    };
 
     struct CachedTexture {
         std::weak_ptr<const void> image;
@@ -104,16 +148,21 @@ private:
 
     // [Private Member Functions]
 
-    void                                                           releaseTexture(OGLTexture& resource);
+    void releaseExpiredMeshes();
+    void releaseExpiredTextures();
+    void uploadMeshElement(const MeshElement& element, OGLMeshElement& resource);
+    void releaseMesh(OGLMesh& resource);
+    void destroyMeshElements(OGLMesh& resource);
+    void releaseTexture(OGLTexture& resource);
 
     // [Private Member Variables]
 
-    OGLMemoryTracker&                                              _memoryTracker;
-    std::unordered_map<PipelineDesc, PipelineId, PipelineDescHash> _pipelineMap;
-    std::vector<OGLPipeline>                                       _pipelineList;
-    std::unordered_map<MeshElement*, OGLMeshElement>               _meshElementMap;
-    std::unordered_map<const void*, CachedTexture>                 _textureMap;
-    std::unordered_map<Sampler, OGLSampler, SamplerHash>           _samplerMap;
+    OGLMemoryTracker&                                               _memoryTracker;
+    std::unordered_map<PipelineDesc, OGLPipeline, PipelineDescHash> _pipelineMap;
+    std::unordered_map<const Mesh*, CachedMesh>                     _meshMap;
+    std::unordered_map<const void*, CachedTexture>                  _textureMap;
+    std::unordered_map<Sampler, OGLSampler, SamplerHash>            _samplerMap;
+    std::uint32_t                                                  _elementCount;
 };
 
 } // namespace a3d

@@ -9,6 +9,7 @@
 #include "a3d/util/Snapshot.h"
 
 #include <filesystem>
+#include <format>
 
 #include "a3d/Image.h"
 #include "a3d/render/context/RenderContext.h"
@@ -20,16 +21,22 @@ namespace a3d::util::snapshot {
 
 void SaveSnapshot(RenderContext& context) {
 
-    auto execDir = fs::ExecutableDirectory();
-    if (execDir) {
-        auto filename = std::format("Snapshot_{}.png", string::Timestamp());
-        log::i()("Saving snapshot to '{}'", (*execDir / std::filesystem::path(filename)).string());
-        auto image = context.snapshot();
-        auto fullPath = *execDir / filename;
-        image->writePNG(fullPath);
+    const auto execDir = fs::ExecutableDirectory();
+    if (!execDir) {
+        log::e()("Failed to save snapshot. Couldn't locate executable directory.");
+        return;
     }
-    else {
-        log::e()("Failed to save snapshot.  Couldn't locate executable directory.");
+
+    const auto image = context.snapshot();
+    if (!image) {
+        log::e()("Failed to save snapshot. No renderer is available.");
+        return;
+    }
+
+    const auto path = *execDir / std::format("Snapshot_{}.png", string::Timestamp());
+    log::i()("Saving snapshot to '{}'", path.string());
+    if (!image->writePNG(path)) {
+        log::e()("Failed to write snapshot to '{}'.", path.string());
     }
 }
 

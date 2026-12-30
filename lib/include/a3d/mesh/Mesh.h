@@ -9,7 +9,7 @@
 #ifndef AVARA3D_MESH_MESH_H
 #define AVARA3D_MESH_MESH_H
 
-#include <climits>
+#include <cstdint>
 #include <filesystem>
 #include <memory>
 #include <optional>
@@ -29,7 +29,6 @@ class MeshElement;
 class Node;
 class Renderer;
 class RenderContext;
-class RenderItem;
 
 /**
  * @brief Owns renderable geometry elements and their materials.
@@ -134,29 +133,21 @@ public:
      *
      * @param index insertion position in the range [0,materials().size()].
      */
-    void insertMaterial(Material material, int index);
+    void                                             insertMaterial(Material material, int index);
 
     /**
      * @brief Removes the material at @p index.
      *
      * @param index valid zero-based material index.
      */
-    void removeMaterial(int index);
+    void                                             removeMaterial(int index);
 
     /**
      * @brief Replaces the material at @p index with @p replacement.
      *
      * @param index valid zero-based material index.
      */
-    void replaceMaterial(int index, Material replacement);
-
-    // [Internal Types]
-
-    enum class DirtyMask : uint32_t {
-        None = 0,
-        // AABB?
-        All = UINT_MAX
-    };
+    void                                             replaceMaterial(int index, Material replacement);
 
     // [Internal Member Functions]
 
@@ -164,11 +155,6 @@ public:
     AABB        worldAABB(const math::mat4& worldMat, bool vertfit) const;
     math::vec3  localExtent() const;
     math::vec3  worldExtent(const math::mat4& worldTransform) const;
-
-    void        burnTransform(const math::mat4& transform, bool normals);
-
-    DirtyMask   dirtyMask() const;
-    void        dirtyMask(DirtyMask mask);
 
 protected:
     // [Protected Member Functions]
@@ -189,16 +175,12 @@ private:
 
     std::optional<std::string> _name;
     AABB                       _localAABB;
-    DirtyMask                  _dirtyMask;
 };
 
 namespace util::bitmask {
 
     template<>
     struct enable_ops<Mesh::ImportOptions> : std::true_type {};
-
-    template<>
-    struct enable_ops<Mesh::DirtyMask> : std::true_type {};
 
 } // namespace util::bitmask
 } // namespace a3d

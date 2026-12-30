@@ -10,41 +10,30 @@
 #define AVARA3D_RENDER_RENDERER_H
 
 #include <cstdint>
-#include <memory>
 #include <optional>
 
-#include "a3d/render/PipelineDesc.h"
+#include "a3d/Image.h"
+#include "a3d/Math.h"
+#include "a3d/render/RendererCapabilities.h"
+#include "a3d/render/RendererInfo.h"
 #include "a3d/scene/Scene.h"
 
 namespace a3d {
 
-struct BackgroundPass;
 struct FrameStats;
-struct GroundPass;
-struct LinesPass;
+struct RenderingStats;
 struct RenderMemoryStats;
+struct PassAssembly;
 
 class FrameStatsHistory;
-class Image;
-class Line;
-class Node;
-class Material;
-class Mesh;
-class MeshElement;
-class Point;
 class Profiler;
-class DrawPacket;
+class RenderContext;
 class Scene;
 
 class Renderer {
 
 public:
     // [Internal Types]
-
-    struct Capabilities {
-        bool wireframeRendering {false};
-        bool gpuTiming {false};
-    };
 
     struct ClearCommand {
 
@@ -65,15 +54,19 @@ public:
         // clear operations may respect the current scissor and write masks.
         // override them when necessary to ensure the requested buffers are cleared.
         bool                   forceWriteMasks = true;
+
+        // clear-only frames bypass the resource sweep in resolve
+        bool                   releaseExpiredResources = false;
     };
 
     struct FrameParams {
         const RenderContext& context;
+        Profiler&            profiler;
+        RenderingStats&      stats;
         math::mat4           view     = math::mat4(1.0f);
         math::mat4           proj     = math::mat4(1.0f);
-        Scene::DebugOptions  debug    = Scene::DebugOptions::None;
-        FrameStats*          stats    = nullptr;
-        Profiler*            profiler = nullptr;
+        float                contrast = 0.0f;
+        std::optional<std::uint64_t> frameIndex {};
     };
 
     // [Internal Lifecycle Functions]
@@ -90,61 +83,27 @@ public:
 
     // [Internal Member Functions]
 
-    virtual bool                   initialize(const RenderContext& context) = 0;
-    virtual bool                   isInitialized() const                    = 0;
+    virtual bool                initialize(const RenderContext& context) = 0;
+    virtual bool                isInitialized() const                    = 0;
 
-    virtual const Capabilities&    capabilities() const = 0;
+    virtual const RendererInfo&         info() const = 0;
+    virtual const RendererCapabilities& capabilities() const = 0;
 
-    virtual void                   beginFrame(const Scene&               scene,
-                                              const RenderContext&       context,
-                                              const Scene::DebugOptions& debugOptions,
-                                              FrameStats&                stats,
-                                              Profiler&                  profiler)   = 0;
-    virtual void                   endFrame(const Scene&               scene,
-                                            const RenderContext&       context,
-                                            const Scene::DebugOptions& debugOptions,
-                                            FrameStats&                stats,
-                                            Profiler&                  profiler,
-                                            const FrameStatsHistory&   statsHistory) = 0;
+    virtual void                beginFrame(const Scene&             scene,
+                                           const RenderContext&     context,
+                                           FrameStats&              stats,
+                                           Profiler&                profiler,
+                                           const FrameStatsHistory& statsHistory) = 0;
+    virtual void                endFrame(const Scene&         scene,
+                                         const RenderContext& context,
+                                         FrameStats&          stats,
+                                         Profiler&            profiler) = 0;
 
-    virtual void                   preTraversal(const Scene&               scene,
-                                                const RenderContext&       context,
-                                                const Scene::DebugOptions& debugOptions,
-                                                FrameStats&                stats)  = 0;
-    virtual void                   postTraversal(const Scene&               scene,
-                                                 const RenderContext&       context,
-                                                 const math::mat4&          view,
-                                                 const std::vector<Node*>&  lightNodes,
-                                                 const Scene::DebugOptions& debugOptions,
-                                                 FrameStats&                stats) = 0;
+    virtual void                clear(const ClearCommand& cmd, const RenderContext& context) = 0;
 
-    virtual void                   clear(const ClearCommand& cmd, const RenderContext& context) = 0;
+    virtual void                render(const PassAssembly& assembly, const FrameParams& frame) = 0;
 
-    virtual void                   renderPacket(DrawPacket& packet, const FrameParams& frame) = 0;
-
-    virtual std::unique_ptr<Image> snapshot(const RenderContext& context) const = 0;
-
-protected:
-    // [Protected Member Functions]
-
-    virtual void resolvePacket(DrawPacket& packet, const FrameParams& frame)    = 0;
-    virtual void drawPacket(const DrawPacket& packet, const FrameParams& frame) = 0;
-
-    virtual void drawBackground(const BackgroundPass& backgroundPass,
-                                const math::mat4&     view,
-                                const math::mat4&     proj)                                               = 0;
-    virtual void drawGround(const GroundPass& groundPass, const math::mat4& view, const math::mat4& proj) = 0;
-
-    virtual void bindPipeline(PipelineId pipelineId)                                               = 0;
-    virtual void bindMaterial(const Material& material)                                            = 0;
-    virtual void bindMeshElement(const MeshElement& element)                                       = 0;
-    virtual void applyMVP(const math::mat4& model, const math::mat4& view, const math::mat4& proj) = 0;
-    virtual void drawElements()                                                                    = 0;
-
-    virtual void drawLines(const LinesPass&     pass,
-                           const RenderContext& context,
-                           const math::mat4&    view,
-                           const math::mat4&    proj) = 0;
+    virtual Image               snapshot(const RenderContext& context) const = 0;
 };
 
 } // namespace a3d

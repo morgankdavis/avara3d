@@ -48,7 +48,6 @@ Scene::Scene():
     _visualWorld {},
     _physicsWorld {},
     _inputContext {},
-    _debugOptions {DebugOptions::None},
     _willStepCallback {},
     _didStepCallback {} {
 
@@ -233,24 +232,6 @@ vec3 Scene::extent(bool vertfit) const {
     return aabb.max - aabb.min;
 }
 
-Scene::DebugOptions Scene::debugOptions() const {
-    return _debugOptions;
-}
-
-void Scene::debugOptions(DebugOptions options) {
-
-#ifdef A3D_GL_ES
-    if (DEBUG_OPTIONS_CONTAINS(options, DEBUG_OPTIONS::SHOW_WIREFRAMES)) {
-        throw Exception("DEBUG_OPTIONS::SHOW_WIREFRAMES not supported on this platform.");
-    }
-    if (DEBUG_OPTIONS_CONTAINS(options, DEBUG_OPTIONS::SHOW_BOUNDING_BOXES)) {
-        throw Exception("DEBUG_OPTIONS::SHOW_BOUNDING_BOXES not supported on this platform.");
-    }
-#endif
-
-    _debugOptions = options;
-}
-
 Scene::WillStepCallback Scene::willStepCallback() const {
     return _willStepCallback;
 }
@@ -269,13 +250,11 @@ void Scene::didStepCallback(DidStepCallback callback) {
 
 // [Internal Member Functions]
 
-void Scene::pollEvents(Profiler& profiler) {
+void Scene::pollEvents() {
 
     if (_visualWorld) {
         if (auto renderContext = _visualWorld->renderContext()) {
-            prof::profile(profiler, Profiler::Tag::EngineCpu, [&] {
-                renderContext->pollEvents();
-            });
+            renderContext->pollEvents();
         }
     }
 }
@@ -286,12 +265,10 @@ void Scene::updateInput(const InputContext::UpdateInfo& info, Profiler& profiler
         return;
     }
 
-    prof::profile(profiler, Profiler::Tag::EngineCpu, [&] {
-        _inputContext->update(info);
-    });
+    _inputContext->update(info);
 
     if (auto callback = _inputContext->didUpdateCallback()) {
-        prof::profile(profiler, Profiler::Tag::Application, [&] {
+        prof::profile(profiler, Profiler::Tag::InputDidUpdate, [&] {
             callback(*_inputContext, info);
         });
     }
@@ -300,7 +277,7 @@ void Scene::updateInput(const InputContext::UpdateInfo& info, Profiler& profiler
 void Scene::stepSimulation(const StepInfo& info, Profiler& profiler) {
 
     if (auto callback = willStepCallback()) {
-        prof::profile(profiler, Profiler::Tag::Application, [&] {
+        prof::profile(profiler, Profiler::Tag::SceneWillStep, [&] {
             callback(*this, info);
         });
     }
@@ -310,7 +287,7 @@ void Scene::stepSimulation(const StepInfo& info, Profiler& profiler) {
     }
 
     if (auto callback = didStepCallback()) {
-        prof::profile(profiler, Profiler::Tag::Application, [&] {
+        prof::profile(profiler, Profiler::Tag::SceneDidStep, [&] {
             callback(*this, info);
         });
     }

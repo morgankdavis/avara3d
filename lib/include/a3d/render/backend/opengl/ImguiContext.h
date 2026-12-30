@@ -9,15 +9,16 @@
 #ifndef AVARA3D_RENDER_BACKEND_OPENGL_IMGUICONTEXT_H
 #define AVARA3D_RENDER_BACKEND_OPENGL_IMGUICONTEXT_H
 
-#include <memory>
 #include <vector>
+
+#include "a3d/Font.h"
+#include "a3d/ui/StatsPanelData.h"
 
 struct ImFont;
 struct ImGuiContext;
 
 namespace a3d {
 
-class Font;
 class RenderContext;
 
 class ImguiContext {
@@ -40,10 +41,10 @@ public:
     void    startup(const RenderContext& context);
     void    shutdown();
 
-    ImFont* addFont(std::unique_ptr<Font> font);
+    ImFont* addFont(Font font);
     ImFont* defaultFont() const;
 
-    void    beginFrame(const RenderContext& context);
+    void    beginFrame(const RenderContext& context, const FrameStatsHistory& history, bool gpuTimingAvailable);
     void    endFrame();
 
     bool    isStarted() const;
@@ -51,18 +52,19 @@ public:
 private:
     // [Private Member Functions]
 
-    void                               makeCurrent() const;
-    void                               updateDisplayMetrics(const RenderContext& context);
-    void                               rebuildDeviceObjects();
+    void              makeCurrent() const;
+    void              updateDisplayMetrics(const RenderContext& context);
+    void              rebuildDeviceObjects();
 
     // [Private Member Variables]
 
-    ImGuiContext*                      _context;
-    std::vector<std::unique_ptr<Font>> _fontSources;
-    ImFont*                            _defaultFont;
-    bool                               _fontAtlasDirty;
-    bool                               _frameActive;
-    bool                               _started;
+    ImGuiContext*      _context;
+    std::vector<Font>  _fontSources;
+    ImFont*            _defaultFont;
+    bool               _fontAtlasDirty;
+    bool               _frameActive;
+    bool               _started;
+    ui::StatsPanelData _stats;
 };
 
 } // namespace a3d

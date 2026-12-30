@@ -12,6 +12,7 @@
 #include <cmath>
 #include <format>
 #include <stdexcept>
+#include <utility>
 #include <variant>
 
 #include "a3d/Assert.h"
@@ -25,12 +26,14 @@
 #include "a3d/mesh/PrimitiveTopology.h"
 #include "a3d/mesh/VertexAccess.h"
 #include "a3d/physics/PhysicsWorld.h"
+#include "a3d/profile/FrameStats.h"
 #include "a3d/profile/Profile.h"
-#include "a3d/render/DrawPacket.h"
-#include "a3d/render/DrawPacketizer.h"
-#include "a3d/render/GatherOutput.h"
-#include "a3d/render/RenderGatherer.h"
+#include "a3d/render/PassAssembler.h"
+#include "a3d/render/PassAssembly.h"
+#include "a3d/render/PassSorter.h"
 #include "a3d/render/Renderer.h"
+#include "a3d/render/SceneGatherer.h"
+#include "a3d/render/SceneGlob.h"
 #include "a3d/render/context/RenderContext.h"
 #include "a3d/scene/Node.h"
 #include "a3d/scene/Scene.h"
@@ -96,6 +99,10 @@ VisualWorld::VisualWorld(RenderContext& context):
     _ground {},
     _surface {},
     _defaultLightingEnabled {false},
+    _debugOptions {DebugOptions::None},
+    _statsPanelVisible {false},
+    _statsPanelConfig {},
+    _statsPanelExpanded {},
     _pointOfView {},
     _renderContext {&context},
     _scene {},
@@ -114,17 +121,22 @@ VisualWorld::~VisualWorld() {
 
 // [Public Member Functions]
 
-VisualWorld::Capabilities VisualWorld::capabilities() const {
+optional<RendererInfo> VisualWorld::rendererInfo() const {
 
-    Capabilities capabilities {};
-
-    if (_renderContext) {
-        if (auto renderer = _renderContext->renderer()) {
-            capabilities.wireframeRendering = renderer->capabilities().wireframeRendering;
-        }
+    const auto* renderer = _renderContext ? _renderContext->renderer() : nullptr;
+    if (!renderer || !renderer->isInitialized()) {
+        return nullopt;
     }
+    return renderer->info();
+}
 
-    return capabilities;
+RendererCapabilities VisualWorld::capabilities() const {
+
+    const auto* renderer = _renderContext ? _renderContext->renderer() : nullptr;
+    if (!renderer || !renderer->isInitialized()) {
+        return {};
+    }
+    return renderer->capabilities();
 }
 
 const std::optional<VisualWorld::Background>& VisualWorld::background() const {
@@ -482,7 +494,7 @@ vector<HitTestResult> VisualWorld::hitTest(const vec2& point, const HitTestOptio
             }
         }
 
-        for (const auto& child : entry.node->children()) {
+        for (const auto& child : entry.node->childrenView()) {
             stack.push_back({child, modelTransform});
         }
     }
@@ -524,6 +536,55 @@ void VisualWorld::defaultLightingEnabled(bool enabled) {
     _defaultLightingEnabled = enabled;
 }
 
+VisualWorld::DebugOptions VisualWorld::debugOptions() const {
+    return _debugOptions;
+}
+
+void VisualWorld::debugOptions(DebugOptions options) {
+    _debugOptions = options;
+}
+
+bool VisualWorld::statsPanelVisible() const {
+    return _statsPanelVisible;
+}
+
+void VisualWorld::statsPanelVisible(bool visible) {
+    _statsPanelVisible = visible;
+}
+
+const StatsPanel::Config& VisualWorld::statsPanelConfig() const {
+    return _statsPanelConfig;
+}
+
+void VisualWorld::statsPanelConfig(const StatsPanel::Config& config) {
+
+    if (!math::is_finite(config.scale) || config.scale <= 0.0f) {
+        throw invalid_argument("StatsPanel scale must be finite and greater than zero.");
+    }
+
+    const auto&                previous = _statsPanelConfig.sections;
+    auto                       expanded = _statsPanelExpanded;
+    array<bool, SECTION_COUNT> seen {};
+
+    for (const auto& section : config.sections) {
+        const auto index = static_cast<size_t>(section.kind);
+        if (index >= SECTION_COUNT || seen[index]) {
+            throw invalid_argument("StatsPanel sections must have valid, unique kinds.");
+        }
+        seen[index] = true;
+
+        const auto old = find_if(previous.begin(), previous.end(), [&](const auto& item) {
+            return item.kind == section.kind;
+        });
+        if (old == previous.end() || old->expanded != section.expanded) {
+            expanded[index] = section.expanded;
+        }
+    }
+
+    _statsPanelConfig = StatsPanel::Config(config);
+    _statsPanelExpanded = expanded;
+}
+
 VisualWorld::DidBeginFrameCallback VisualWorld::didBeginFrameCallback() const {
     return _didBeginFrameCallback;
 }
@@ -551,101 +612,103 @@ void VisualWorld::attachedToScene(Scene& scene) {
 void VisualWorld::detachedFromScene(Scene& scene) {
     log::t()("scene: {:p}", static_cast<void*>(&scene));
 
+    _meshOwners.clear();
     _scene = nullptr;
 }
 
 bool VisualWorld::draw(const Scene&             scene,
                        const PhysicsWorld*      physicsWorld,
                        const RenderInfo&        info,
-                       Scene::DebugOptions      debugOptions,
                        FrameStats&              stats,
                        Profiler&                profiler,
                        const FrameStatsHistory& statsHistory) {
 
-    if (!_renderContext) {
-        throw logic_error(std::format("No RenderContext attached to VisualWorld {:p}",
-                                      static_cast<void*>(this)));
-    }
+    prof::profile(profiler, Profiler::Tag::Render, [&] {
+        if (!_renderContext) {
+            throw logic_error(std::format("No RenderContext attached to VisualWorld {:p}",
+                                          static_cast<void*>(this)));
+        }
 
-    auto renderer = _renderContext->renderer();
-    if (!renderer) {
-        throw logic_error(std::format("No Renderer attached to RenderContext {:p}",
-                                      static_cast<void*>(_renderContext)));
-    }
+        auto renderer = _renderContext->renderer();
+        if (!renderer) {
+            throw logic_error(std::format("No Renderer attached to RenderContext {:p}",
+                                          static_cast<void*>(_renderContext)));
+        }
 
-    util::flow::once([&] {
-        firstDraw();
-    });
+        util::flow::once([&] {
+            firstDraw();
+        });
 
-    prof::profile(profiler, Profiler::Tag::EngineCpu, [&] {
+        // Use one set of flags for mesh and physics visualization throughout this frame.
+        auto debugOptions = _debugOptions;
+        if (!renderer->capabilities().wireframeRendering) {
+            debugOptions &= ~DebugOptions::ShowMeshWireframes;
+        }
+
         _renderContext->beginFrame(scene);
-    });
+        renderer->beginFrame(scene, *_renderContext, stats, profiler, statsHistory);
 
-    prof::profile(profiler, Profiler::Tag::RenderSubmit, [&] {
-        renderer->beginFrame(scene, *_renderContext, debugOptions, stats, profiler);
-    });
+        if (auto didBeginFrame = didBeginFrameCallback()) {
+            prof::profile(profiler, Profiler::Tag::FrameDidBegin, [&] {
+                didBeginFrame(*this, info);
+            });
+        }
 
-    if (auto didBeginFrame = didBeginFrameCallback()) {
-        prof::profile(profiler, Profiler::Tag::Application, [&] {
-            didBeginFrame(*this, info);
-        });
-    }
+        auto pov = pointOfView().lock();
+        auto camera = pov ? pov->camera() : nullptr;
+        bool povValid = true;
 
-    auto pov = pointOfView().lock();
-    auto camera = pov ? pov->camera() : nullptr;
-    bool povValid = true;
+        if (!pov) {
+            log::e()("No point of view!");
+            povValid = false;
+        }
+        else if (pov->scene() != &scene) {
+            log::e()("Point of view not in our scene!");
+            povValid = false;
+        }
+        else if (!camera) {
+            log::e()("Point of view has no camera!");
+            povValid = false;
+        }
 
-    if (!pov) {
-        log::e()("No point of view!");
-        povValid = false;
-    }
-    else if (pov->scene() != &scene) {
-        log::e()("Point of view not in our scene!");
-        povValid = false;
-    }
-    else if (!camera) {
-        log::e()("Point of view has no camera!");
-        povValid = false;
-    }
+        if (povValid) {
 
-    if (povValid) {
+            Renderer::FrameParams params {*_renderContext, profiler, stats.rendering};
+            params.frameIndex = stats.frameIndex;
 
-        auto [view, proj] = prof::profile(profiler, Profiler::Tag::RenderPrep, [&] {
-            return std::pair {inverse(pov->worldTransform()),
-                              pov->camera()->projection(_renderContext->framebufferSize())};
-        });
+            // release the gathered item list before resolving the assembly
+            const auto prepareAssembly = [&] {
+                auto sceneGlob = prof::profile(profiler, Profiler::Tag::RenderGather, [&] {
+                    params.view = inverse(pov->worldTransform());
+                    params.proj = camera->projection(_renderContext->framebufferSize());
+                    return SceneGatherer::Gather(scene, params.view, physicsWorld, debugOptions, stats.scene,
+                                                 std::move(_meshOwners));
+                });
 
-        prof::profile(profiler, Profiler::Tag::RenderPrep, [&] {
-            renderer->preTraversal(scene, *_renderContext, debugOptions, stats);
-        });
+                auto assembly = prof::profile(profiler, Profiler::Tag::RenderAssemble, [&] {
+                    return PassAssembler::Assemble(sceneGlob);
+                });
 
-        auto gatherItems = prof::profile(profiler, Profiler::Tag::RenderPrep, [&] {
-            return RenderGatherer::Gather(scene, view, physicsWorld, debugOptions, stats);
-        });
+                prof::profile(profiler, Profiler::Tag::RenderSort, [&] {
+                    PassSorter::SortItems(assembly);
+                });
+                return assembly;
+            };
 
-        prof::profile(profiler, Profiler::Tag::RenderSubmit, [&] {
-            renderer->postTraversal(scene, *_renderContext, view, gatherItems.lightNodes, debugOptions, stats);
-        });
+            auto assembly = prepareAssembly();
+            params.contrast = camera->contrast();
+            renderer->render(assembly, params);
+            _meshOwners = std::move(assembly.meshes);
+        }
+        else {
+            _meshOwners.clear();
+            stats.scene.collect(scene);
+            prof::profile(profiler, Profiler::Tag::RenderSubmit, [&] {
+                renderer->clear({.releaseExpiredResources = true}, *_renderContext);
+            });
+        }
 
-        auto packet = prof::profile(profiler, Profiler::Tag::RenderPrep, [&] {
-            return DrawPacketizer::Packetize(gatherItems);
-        });
-
-        Renderer::FrameParams params = {*_renderContext, view, proj, debugOptions, &stats, &profiler};
-
-        renderer->renderPacket(packet, params);
-    }
-    else {
-        prof::profile(profiler, Profiler::Tag::RenderSubmit, [&] {
-            renderer->clear(Renderer::ClearCommand {}, *_renderContext);
-        });
-    }
-
-    prof::profile(profiler, Profiler::Tag::RenderSubmit, [&] {
-        renderer->endFrame(scene, *_renderContext, debugOptions, stats, profiler, statsHistory);
-    });
-
-    prof::profile(profiler, Profiler::Tag::EngineCpu, [&] {
+        renderer->endFrame(scene, *_renderContext, stats, profiler);
         _renderContext->endFrame(scene);
     });
 
@@ -658,6 +721,10 @@ bool VisualWorld::draw(const Scene&             scene,
 
 const Material::Property& VisualWorld::backgroundContents() const {
     return _backgroundContents;
+}
+
+bool& VisualWorld::statsPanelSectionExpanded(StatsPanel::Section::Kind kind) {
+    return _statsPanelExpanded.at(static_cast<size_t>(kind));
 }
 
 // [Private Member Functions]

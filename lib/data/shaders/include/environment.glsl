@@ -99,7 +99,7 @@ struct Atmosphere {
 
 layout(std140) uniform EnvironmentBlock {
     uint defaultLightingEnabled;
-    uint _pad0_0;
+    uint fogAffectsGround;
     uint _pad0_1;
     uint _pad0_2;
 
@@ -130,7 +130,7 @@ layout(std140) uniform EnvironmentBlock {
     Fog fog;
 
     vec3  viewPosition_world;
-    float _pad5_0;
+    float contrast;
 
     Surface    surface;
     Atmosphere atmosphere;

@@ -8,6 +8,8 @@
 
 #include "Bindings.h"
 
+#include <pybind11/stl.h>
+
 #include "a3d/mesh/Mesh.h"
 #include "a3d/mesh/primitive/Box.h"
 #include "a3d/visual/material/Material.h"

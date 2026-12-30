@@ -2784,8 +2784,8 @@ f32 uniform_01(std::mt19937* gen) {
     auto& g = pick_random_gen(gen);
     return std::generate_canonical<f32, 24>(g);
     // or (what's the difference again...?)
-//		std::uniform_real_distribution<f32> dis(f32(0), f32(1));
-//		return dis(pick_random_gen(gen));
+    //		std::uniform_real_distribution<f32> dis(f32(0), f32(1));
+    //		return dis(pick_random_gen(gen));
 }
 
 f32 uniform_n11() {

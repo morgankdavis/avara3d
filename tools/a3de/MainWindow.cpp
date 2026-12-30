@@ -78,11 +78,11 @@ void MainWindow::initA3D() {
         initLog(APP_LOG_LEVEL);
 
         auto visualWorld = make_unique<VisualWorld>(*_viewport);
+        visualWorld->statsPanelVisible(true);
         visualWorld->background(Color(u8vec3 {109, 136, 164}));
         visualWorld->defaultLightingEnabled(true);
 
         _scene = make_unique<Scene>(std::move(visualWorld), nullptr, qt::QtViewport::InputContext());
-        _scene->debugOptions(Scene::DebugOptions::ShowStatsOverlay);
 
         _viewport->cursorCaptured(CAPTURE_CURSOR);
 

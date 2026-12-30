@@ -8,6 +8,7 @@
 
 #include <cstdint>
 #include <string>
+#include <type_traits>
 #include <unordered_map>
 
 #include "a3d/profile/FrameStats.h"
@@ -23,7 +24,7 @@ public:
     enum class ObjectNamespace : std::uint8_t {
         Buffer,
         Texture,
-        Renderbuffer, // unused
+        Renderbuffer,
         Synthetic,
     };
 
@@ -48,7 +49,17 @@ public:
         friend bool     operator==(const AllocationKey&, const AllocationKey&) = default;
     };
 
+    // [Internal Lifecycle Functions]
+
+    OGLMemoryTracker() noexcept(std::is_nothrow_default_constructible_v<decltype(_allocations)>);
+
     // [Internal Member Functions]
+
+    void              beginFrame();
+    void              recordCreation();
+    void              recordRelease();
+    void              recordUpload(std::uint64_t bytes);
+    void              collect(GPUResourceStats& stats) const;
 
     void              setAllocation(AllocationKey key,
                                     Source        source,
@@ -77,12 +88,15 @@ private:
 
     // [Private Member Functions]
 
-    std::uint64_t                                               currentTotalBytes() const;
+    std::uint64_t& usageBytes(const Entry& entry);
 
     // [Private Member Variables]
 
     std::unordered_map<AllocationKey, Entry, AllocationKeyHash> _allocations;
-    std::uint64_t                                               _peakTotalBytes {0};
+    RenderMemoryStats                                           _stats;
+    std::uint32_t                                               _created;
+    std::uint32_t                                               _released;
+    std::uint64_t                                               _uploadedBytes;
 };
 
 } // namespace a3d

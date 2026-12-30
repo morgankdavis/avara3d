@@ -1,0 +1,101 @@
+# Generated per configuration and run by cmake --install.
+function(a3d_write_package_manifest)
+	# Prefer the target selected by the toolchain over the host processor.
+	set(architectures "@CMAKE_SYSTEM_PROCESSOR@")
+	if ("@PLATFORM_STRING@" STREQUAL "web")
+		math(EXPR bits "@CMAKE_SIZEOF_VOID_P@ * 8")
+		set(architectures "wasm${bits}")
+	elseif ("@PLATFORM_STRING@" STREQUAL "macos" AND NOT "@CMAKE_OSX_ARCHITECTURES@" STREQUAL "")
+		set(architectures "@CMAKE_OSX_ARCHITECTURES@")
+	elseif (NOT "@CMAKE_VS_PLATFORM_NAME@" STREQUAL "")
+		set(architectures "@CMAKE_VS_PLATFORM_NAME@")
+	elseif (NOT "@MSVC_CXX_ARCHITECTURE_ID@" STREQUAL "")
+		set(architectures "@MSVC_CXX_ARCHITECTURE_ID@")
+	endif ()
+
+	string(TOLOWER "${architectures}" architectures)
+	if (architectures MATCHES "^(x64|amd64|x86_64|x86|i[3-6]86|win32)$")
+		if ("@CMAKE_SIZEOF_VOID_P@" EQUAL 4)
+			set(architectures "x86")
+		else ()
+			set(architectures "x86_64")
+		endif ()
+	elseif (architectures STREQUAL "aarch64")
+		set(architectures "arm64")
+	elseif (architectures MATCHES "^armv[0-9]+")
+		set(architectures "arm")
+	endif ()
+	list(JOIN architectures "\", \"" architectures)
+
+	set(deployment_target "")
+	if ("@PLATFORM_STRING@" STREQUAL "macos" AND NOT "@CMAKE_OSX_DEPLOYMENT_TARGET@" STREQUAL "")
+		set(deployment_target "\ndeployment_target = \"@CMAKE_OSX_DEPLOYMENT_TARGET@\"")
+	endif ()
+
+	set(runtime_library "")
+	if ("@PLATFORM_STRING@" STREQUAL "windows" AND "@MSVC@")
+		set(runtime "@A3D_MANIFEST_RUNTIME@")
+		set(msvc_MultiThreaded MT)
+		set(msvc_MultiThreadedDebug MTd)
+		set(msvc_MultiThreadedDLL MD)
+		set(msvc_MultiThreadedDebugDLL MDd)
+		if (DEFINED msvc_${runtime})
+			set(runtime_library "\nruntime_library = \"${msvc_${runtime}}\"")
+		endif ()
+	endif ()
+
+	set(timestamp "@A3D_BUILD_TIME@")
+	set(branch "")
+	set(commit "")
+	if ("@A3D_BUILD_ORIGIN@" STREQUAL "CI")
+		set(branch "$ENV{CI_COMMIT_BRANCH}")
+		set(commit "$ENV{CI_COMMIT_SHA}")
+	else ()
+		find_program(git_program git)
+		if (git_program AND EXISTS "@PROJECT_SOURCE_DIR@/.git")
+			execute_process(COMMAND "${git_program}" symbolic-ref --quiet --short HEAD
+					WORKING_DIRECTORY "@PROJECT_SOURCE_DIR@"
+					OUTPUT_VARIABLE branch OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+			execute_process(COMMAND "${git_program}" rev-parse --verify HEAD
+					WORKING_DIRECTORY "@PROJECT_SOURCE_DIR@"
+					OUTPUT_VARIABLE commit OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+		endif ()
+	endif ()
+
+	# The zero timestamp in local BuildInfo is not a valid TOML date.
+	if (NOT timestamp OR timestamp STREQUAL "0000-00-00T00:00:00Z")
+		string(TIMESTAMP timestamp "%Y-%m-%dT%H:%M:%SZ" UTC)
+	endif ()
+
+	# Git refs may contain quotes. Keep them out of the generated CMake code.
+	string(REPLACE "\"" "\\\"" branch "${branch}")
+	# Write directly to the package so consecutive installs can update the revision
+	# even when both files would have the same modification time.
+	file(CONFIGURE OUTPUT "$ENV{DESTDIR}@INSTALL_ROOT_DIR@/manifest.toml" CONTENT [=[
+[package]
+name = "Avara3D"
+version = "@PROJECT_VERSION@"
+homepage = "@PROJECT_HOMEPAGE_URL@"
+
+[build]
+number = @A3D_BUILD_NUMBER@
+type = "$<LOWER_CASE:$<CONFIG>>"
+timestamp = ${timestamp}
+
+[target]
+platform = "@PLATFORM_STRING@"
+architectures = ["${architectures}"]${deployment_target}
+
+[compiler]
+name = "@CMAKE_CXX_COMPILER_ID@"
+version = "@CMAKE_CXX_COMPILER_VERSION@"
+cpp_standard = @A3D_CPP_STANDARD@${runtime_library}
+
+[source]
+branch = "${branch}"
+commit = "${commit}"
+]=])
+endfunction()
+
+a3d_write_package_manifest()
+list(APPEND CMAKE_INSTALL_MANIFEST_FILES "@INSTALL_ROOT_DIR@/manifest.toml")

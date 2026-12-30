@@ -9,44 +9,28 @@
 #ifndef AVARA3D_RENDER_BACKEND_OPENGL_OGLRENDERER_H
 #define AVARA3D_RENDER_BACKEND_OPENGL_OGLRENDERER_H
 
+#include <memory>
+#include <optional>
+
+#include "a3d/profile/FrameStats.h"
 #include "a3d/render/Renderer.h"
 #include "a3d/render/backend/opengl/GLTypes.h"
 #include "a3d/render/backend/opengl/ImguiContext.h"
-#include "a3d/render/backend/opengl/OGLDebugLines.h"
+#include "a3d/render/backend/opengl/OGLDrawPacket.h"
 #include "a3d/render/backend/opengl/OGLDrawTimer.h"
+#include "a3d/render/backend/opengl/OGLEnvironmentBuffer.h"
+#include "a3d/render/backend/opengl/OGLLines.h"
 #include "a3d/render/backend/opengl/OGLMemoryTracker.h"
 #include "a3d/render/backend/opengl/OGLResourceCache.h"
-#include "a3d/render/backend/opengl/StatsOverlay.h"
+#include "a3d/render/backend/opengl/OGLStatsPanel.h"
 
 namespace a3d {
 
-struct LinesPass;
-
-class Color;
-class GLSLProgram;
-class Mesh;
-class MeshElement;
-class Line;
+class OGLResolver;
 
 class OGLRenderer : public Renderer {
 
 public:
-    // [Internal Types]
-
-    struct GLStateCache {
-        PipelineId      pipelineId = INVALID_PIPELINE_ID;
-        gl::uint_t      program    = 0; // currently bound GL program
-        const Material* material   = nullptr; // last bound material
-        uint32_t        indexCount = 0;
-    };
-
-    struct BoundElement {
-        gl::uint_t  vao         = 0;
-        gl::sizei_t indexCount  = 0;
-        gl::enum_t  indexType   = gl::value::unsigned_int;
-        gl::sizei_t vertexCount = 0;
-    };
-
     // [Internal Static Members]
 
     using GLGetProcAddress = void* (*)(const char* name);
@@ -69,90 +53,63 @@ public:
     bool                          initialize(const RenderContext& context) override;
     bool                          isInitialized() const override;
 
-    const Renderer::Capabilities& capabilities() const override;
+    const RendererInfo&         info() const override;
+    const RendererCapabilities& capabilities() const override;
 
-    void                          beginFrame(const Scene&               scene,
-                                             const RenderContext&       context,
-                                             const Scene::DebugOptions& debugOptions,
-                                             FrameStats&                stats,
-                                             Profiler&                  profiler) override;
-    void                          endFrame(const Scene&               scene,
-                                           const RenderContext&       context,
-                                           const Scene::DebugOptions& debugOptions,
-                                           FrameStats&                stats,
-                                           Profiler&                  profiler,
-                                           const FrameStatsHistory&   statsHistory) override;
-
-    void                          preTraversal(const Scene&               scene,
-                                               const RenderContext&       context,
-                                               const Scene::DebugOptions& debugOptions,
-                                               FrameStats&                stats) override;
-    void                          postTraversal(const Scene&               scene,
-                                                const RenderContext&       context,
-                                                const math::mat4&          view,
-                                                const std::vector<Node*>&  lightNodes,
-                                                const Scene::DebugOptions& debugOptions,
-                                                FrameStats&                stats) override;
+    void                          beginFrame(const Scene&             scene,
+                                             const RenderContext&     context,
+                                             FrameStats&              stats,
+                                             Profiler&                profiler,
+                                             const FrameStatsHistory& statsHistory) override;
+    void                          endFrame(const Scene&         scene,
+                                           const RenderContext& context,
+                                           FrameStats&          stats,
+                                           Profiler&            profiler) override;
 
     void                          clear(const ClearCommand& cmd, const RenderContext& context) override;
 
-    void                          renderPacket(DrawPacket& packet, const FrameParams& frame) override;
+    void                          render(const PassAssembly& assembly, const FrameParams& frame) override;
 
-    std::unique_ptr<Image>        snapshot(const RenderContext& context) const override;
-
-protected:
-    // [Renderer Protected Member Functions]
-
-    void drawBackground(const BackgroundPass& backgroundPass,
-                        const math::mat4&     view,
-                        const math::mat4&     proj) override;
-    void drawGround(const GroundPass& groundPass, const math::mat4& view, const math::mat4& proj) override;
-    void bindPipeline(PipelineId pipelineId) override;
-    void bindMaterial(const Material& material) override;
-    void bindMeshElement(const MeshElement& element) override;
-    void applyMVP(const math::mat4& model, const math::mat4& view, const math::mat4& proj) override;
-    void drawElements() override;
-    void drawLines(const LinesPass&     pass,
-                   const RenderContext& context,
-                   const math::mat4&    view,
-                   const math::mat4&    proj) override;
-    void resolvePacket(DrawPacket& packet, const FrameParams& frame) override;
-    void drawPacket(const DrawPacket& packet, const FrameParams& frame) override;
+    Image                         snapshot(const RenderContext& context) const override;
 
 private:
     // [Private Types]
 
-    struct Capabilities {
-        bool polygonMode {false};
-        bool drawTimer {false};
-    };
+#ifdef A3D_GL_WEB
+    struct WebSceneTarget;
+#endif
 
     // [Private Member Functions]
 
-    GLSLProgram& programForShaderKind(ShaderKind kind) const;
-    void         drawDebugLines(const math::mat4& model, const math::mat4& view, const math::mat4& proj);
-    void         syncImguiMemoryStats();
+    void draw(const OGLDrawPacket& packet, const FrameParams& frame);
+    void drawBackground(const OGLDrawPacket::BackgroundPass& pass, const FrameParams& frame);
+    void drawGround(const OGLDrawPacket::GroundPass& pass, const FrameParams& frame);
+    void drawLines(const OGLDrawPacket::LinesPass& pass, const FrameParams& frame);
+    void bindPipeline(const OGLPipeline& pipeline, RenderingStats& stats);
+    void bindMaterial(const OGLMaterial& material, RenderingStats& stats);
+    bool drawElements(const OGLMeshElement& element, RenderingStats& stats);
+    void syncImguiMemoryStats();
 
     // [Private Member Variables]
 
-    bool         _isInitialized;
-    OGLRenderer::Capabilities    _glCapabilities;
-    Renderer::Capabilities       _capabilities;
-    unsigned                     _glEnvironmentUBO;
-    std::unique_ptr<GLSLProgram> _skyboxProgram;
-    std::unique_ptr<GLSLProgram> _groundProgram;
-    std::unique_ptr<GLSLProgram> _defaultProgram;
-    std::unique_ptr<GLSLProgram> _wireframeProgram;
-    std::unique_ptr<GLSLProgram> _linesProgram;
+    bool                         _isInitialized;
+    RendererInfo                 _info;
+    RendererCapabilities         _capabilities;
+    DisplayStats                 _display;
     OGLMemoryTracker             _memoryTracker;
+#ifdef A3D_GL_WEB
+    std::unique_ptr<WebSceneTarget> _webSceneTarget;
+#else
+    std::optional<gl::uint_t>    _sampleFramebuffer;
+#endif
     OGLResourceCache             _resourceCache;
-    GLStateCache                 _state;
-    BoundElement                 _boundElement;
-    std::unique_ptr<Mesh>        _skyboxMesh; // should be value?
+    const OGLPipeline*           _boundPipeline;
     gl::uint_t                   _fullscreenTriangleVao;
-    OGLDebugLines                _debugLines;
+    OGLLines                     _lines;
+    OGLEnvironmentBuffer         _environmentBuffer;
+    std::unique_ptr<OGLResolver> _resolver;
     ImguiContext                 _imguiContext;
-    StatsOverlay                 _statsOverlay;
+    OGLStatsPanel                _statsPanel;
     OGLDrawTimer                 _drawTimer;
 };
 

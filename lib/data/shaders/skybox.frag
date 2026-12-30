@@ -1,9 +1,8 @@
 #header
 
 #include "atmosphere.glsl"
+#include "contrast.glsl"
 #include "environment.glsl"
-
-#define GAMMA 2.2
 
 in vec3 frag_texCoord;
 
@@ -29,7 +28,5 @@ void main() {
     }
 
     fragColor.rgb = ApplyAtmosphereToSky(fragColor.rgb, worldDirection);
-
-    // gamma correction
-    //fragColor.rgb = pow(fragColor.rgb, vec3(1.0/GAMMA));
+    fragColor.rgb = ApplyContrast(fragColor.rgb);
 }

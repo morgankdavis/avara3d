@@ -31,7 +31,9 @@ class Scene;
  *
  * On desktop, Window represents a native application window. On web builds,
  * it represents an HTML canvas backed by WebGL. A3D uses the page's "#canvas"
- * element for browser-specific rendering and input integration.
+ * element for browser-specific rendering and input integration. To enable
+ * automatic resizing, wrap the canvas in an element with id="a3d-canvas-container"
+ * whose size is determined by the page independently of the canvas.
  */
 class Window : public RenderContext {
 
@@ -46,9 +48,21 @@ public:
     /**
      * @brief Creates a rendering window and its rendering resources.
      *
-     * For a windowed context, @p size specifies the initial window size. Full-screen
+     * For a windowed context, @p size specifies the initial logical size. Full-screen
      * windows use the primary monitor's current video mode. High-DPI and antialiasing
      * requests are applied when supported by the platform.
+     *
+     * With high DPI enabled, window dimensions and pointer positions use logical
+     * units. The framebuffer size is always in pixels. Desktop window positions
+     * use the platform's screen coordinates.
+     *
+     * On web, @p size sets the initial dimensions in CSS pixels. With automatic
+     * resizing enabled, the window follows the container and keeps its last
+     * valid size while either container dimension is zero.
+     *
+     * When @p enableHighDPI is true on web, the framebuffer follows the browser's
+     * device pixel ratio. Otherwise it uses one pixel per logical pixel. Cursor
+     * positions and UI layout use logical coordinates in both cases.
      *
      * @throws std::runtime_error if the window/context initialization fails.
      */
@@ -86,10 +100,10 @@ public:
     /** @brief Sets the window title. */
     void        title(const std::string& title);
 
-    /** @brief Returns the window size in platform window coordinates. */
+    /** @brief Returns the logical window size (CSS pixels on web). */
     math::uvec2 size() const;
 
-    /** @brief Sets the window size in platform window coordinates. */
+    /** @brief Sets the logical window size. Ignored while the web container controls sizing. */
     void        size(const math::uvec2& size);
 
     /** @brief Returns the window position in screen coordinates. */
@@ -166,6 +180,8 @@ public:
 private:
     // [Private Static Member Functions]
 
+    static void    GLFWContentScaleCallback(GLFWwindow* glfwWindow, float xScale, float yScale);
+    static void    GLFWCursorEnterCallback(GLFWwindow* glfwWindow, int entered);
     static void    GLFWCursorPositionCallback(GLFWwindow* glfwWindow, double xPos, double yPos);
     static void    GLFWMouseButtonCallback(GLFWwindow* glfwWindow, int button, int action, int mods);
     static void    GLFWScrollWheelCallback(GLFWwindow* glfwWindow, double xOffset, double yOffset);
@@ -176,6 +192,7 @@ private:
 
     // [Private Member Functions]
 
+    void                        refreshCursorPosition();
     void                        registerGLFWCallbacks();
     void                        unregisterGLFWCallbacks();
 
@@ -196,6 +213,8 @@ private:
     bool                                           _open;
     bool                                           _hidden;
     bool                                           _highDPIEnabled;
+    math::vec2                                     _windowScale; // GLFW window units per logical unit
+    bool                                           _canvasAutoResizeEnabled;
     DesktopInputContext*                           _inputContext;
 };
 

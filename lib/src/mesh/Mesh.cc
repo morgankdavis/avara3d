@@ -53,9 +53,7 @@ Mesh::Mesh(unique_ptr<MeshElement> element, optional<Material> material):
     genLocalAABB();
 }
 
-Mesh::Mesh(const string&                    name,
-           vector<unique_ptr<MeshElement>>& elements,
-           vector<Material>                 materials):
+Mesh::Mesh(const string& name, vector<unique_ptr<MeshElement>>& elements, vector<Material> materials):
     Mesh {elements, std::move(materials)} {
 
     _name = name;
@@ -200,22 +198,6 @@ vec3 Mesh::worldExtent(const mat4& worldTransform) const {
     return aabb.max - aabb.min;
 }
 
-void Mesh::burnTransform(const mat4& transform, bool normals) {
-    for (auto& element : elements()) {
-        element->burnTransform(transform, normals);
-    }
-
-    genLocalAABB();
-}
-
-Mesh::DirtyMask Mesh::dirtyMask() const {
-    return _dirtyMask;
-}
-
-void Mesh::dirtyMask(DirtyMask mask) {
-    _dirtyMask = mask;
-}
-
 // [Protected Member Functions]
 
 void Mesh::genLocalAABB() {
@@ -236,9 +218,8 @@ void Mesh::genLocalAABB() {
 // [Private Lifecycle Functions]
 
 Mesh::Mesh():
-    _name {},
     _elements {},
     _materials {},
-    _dirtyMask {DirtyMask::All} {}
+    _name {} {}
 
 } // namespace a3d

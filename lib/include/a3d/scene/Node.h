@@ -13,6 +13,7 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -26,7 +27,6 @@ class Light;
 class Mesh;
 class Renderer;
 class RenderContext;
-class RenderItem;
 class Scene;
 class PhysicsWorld;
 class PhysicsBody;
@@ -277,7 +277,7 @@ public:
     void removeFromParent();
 
     /**
-     * @brief Returns this node's children.
+     * @brief Returns an independent list of shared pointers to this node's children.
      *
      * @param recursive when true, returns all descendants; otherwise returns direct children only.
      * @return Child nodes in hierarchy traversal order.
@@ -299,10 +299,28 @@ public:
     /** @brief Sets whether this node is hidden from rendering. */
     void                               hidden(bool hidden);
 
-    /** @brief Returns the node render-order value. */
+    /** @brief Returns the node render order within each render pass. Defaults to zero. */
     int                                renderOrder() const;
 
-    /** @brief Sets the node render-order value. */
+    /**
+     * @brief Sets the draw order of this node's mesh elements within each render pass.
+     *
+     * Mesh elements are drawn in three successive passes, determined by
+     * Material::alphaMode():
+     *
+     * 1. Opaque (Material::AlphaMode::Opaque)
+     * 2. Masked (Material::AlphaMode::Mask)
+     * 3. Transparent (Material::AlphaMode::Blend)
+     *
+     * Within each pass, lower render order values draw first. Elements with
+     * equal render order values are sorted by render state for opaque and
+     * masked passes, and back to front for the transparent pass.
+     *
+     * Render order takes precedence over automatic sorting within a pass.
+     * It cannot change the execution order of the passes or bypass depth testing.
+     *
+     * @param order The render order. Defaults to zero.
+     */
     void                               renderOrder(int order);
 
     /** @brief Returns the enabled node debug visualization options. */
@@ -327,39 +345,41 @@ public:
 
     // [Internal Member Functions]
 
-    void          attachedToParent(Node& parent);
-    void          detachedFromParent(Node& parent);
+    std::span<const std::shared_ptr<Node>> childrenView() const noexcept;
 
-    void          attachedToScene(Scene& scene);
-    void          detachedFromScene(Scene& scene);
+    void                                   attachedToParent(Node& parent);
+    void                                   detachedFromParent(Node& parent);
 
-    void          ancestorAttachedToParent(Node& ancestor, Node& parent);
-    void          ancestorDetachedFromParent(Node& ancestor, Node& parent);
+    void                                   attachedToScene(Scene& scene);
+    void                                   detachedFromScene(Scene& scene);
 
-    void          ancestorAttachedToScene(Node& ancestor, Scene& scene);
-    void          ancestorDetachedFromScene(Node& ancestor, Scene& scene);
+    void                                   ancestorAttachedToParent(Node& ancestor, Node& parent);
+    void                                   ancestorDetachedFromParent(Node& ancestor, Node& parent);
 
-    void          visualWorldAttachedToScene(VisualWorld& world, Scene& scene);
-    void          visualWorldDetachedFromScene(VisualWorld& world, Scene& scene);
+    void                                   ancestorAttachedToScene(Node& ancestor, Scene& scene);
+    void                                   ancestorDetachedFromScene(Node& ancestor, Scene& scene);
 
-    void          physicsWorldAttachedToScene(PhysicsWorld& world, Scene& scene);
-    void          physicsWorldDetachedFromScene(PhysicsWorld& world, Scene& scene);
+    void                                   visualWorldAttachedToScene(VisualWorld& world, Scene& scene);
+    void                                   visualWorldDetachedFromScene(VisualWorld& world, Scene& scene);
 
-    VisualWorld*  visualWorld() const;
-    PhysicsWorld* physicsWorld() const;
+    void                                   physicsWorldAttachedToScene(PhysicsWorld& world, Scene& scene);
+    void                                   physicsWorldDetachedFromScene(PhysicsWorld& world, Scene& scene);
 
-    void          checkNotifyPhysicsBodyOfReachablePhysicsWorld() const;
-    void          checkNotifyPhysicsBodyOfUnreachablePhysicsWorld() const;
+    VisualWorld*                           visualWorld() const;
+    PhysicsWorld*                          physicsWorld() const;
 
-    bool          containsChild(const std::shared_ptr<Node>& node);
+    void                                   checkNotifyPhysicsBodyOfReachablePhysicsWorld() const;
+    void                                   checkNotifyPhysicsBodyOfUnreachablePhysicsWorld() const;
 
-    AABB          aabb(bool vertfit = false) const; // recursive world AABB
-    math::vec3    extent(bool vertfit = false) const; // recursive world extent
+    bool                                   containsChild(const std::shared_ptr<Node>& node);
 
-    void          applyPhysicsTransform(const math::mat4& transform);
+    AABB                                   aabb(bool vertfit = false) const; // recursive world AABB
+    math::vec3                             extent(bool vertfit = false) const; // recursive world extent
 
-    void          _debugPrint();
-    void          _debugPrintRec(Node& node, unsigned level);
+    void                                   applyPhysicsTransform(const math::mat4& transform);
+
+    void                                   _debugPrint();
+    void                                   _debugPrintRec(Node& node, unsigned level);
 
 private:
     // [Private Member Functions]

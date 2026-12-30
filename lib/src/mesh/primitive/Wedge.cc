@@ -25,13 +25,13 @@ namespace a3d {
 
 // [Pubic Static Members]
 
-shared_ptr<Mesh> Wedge::Mesh(float                      length,
-                             float                      width,
-                             float                      height,
-                             unsigned                   lengthSegments,
-                             unsigned                   widthSegments,
-                             unsigned                   heightSegments,
-                             optional<Material>         material) {
+shared_ptr<Mesh> Wedge::Mesh(float              length,
+                             float              width,
+                             float              height,
+                             unsigned           lengthSegments,
+                             unsigned           widthSegments,
+                             unsigned           heightSegments,
+                             optional<Material> material) {
 
     return make_shared<a3d::Mesh>("Wedge",
                                   make_unique<Wedge>(length, width, height, lengthSegments, widthSegments,
@@ -226,10 +226,10 @@ Wedge::Wedge(float    length,
     //
     addTriCap(z1, vec3(0.0f, 0.0f, 1.0f));
 
-    endBuild(true);
+    endBuild();
 }
 
-// workd, but not capped.
+// worked, but not capped.
 //Wedge::Wedge(float length,
 //		 float width,
 //		 float height,
@@ -290,7 +290,7 @@ Wedge::Wedge(float    length,
 //		appendTriangle(tri[0], tri[1], tri[2]);
 //	}
 //
-//	endBuild(true);
+//	endBuild();
 //}
 
 // [Public Member Functions]

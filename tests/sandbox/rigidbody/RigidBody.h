@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "a3d/Application.h"
+#include "a3d/extension/WanderRotator.h"
 #include "a3d/extension/camera/FlyCameraController.h"
 #include "a3d/util/PeriodicTrigger.h"
 
@@ -26,12 +27,6 @@ class Scene;
 class Window;
 
 } // namespace a3d
-
-namespace a3d::ext {
-
-struct WanderRotator;
-
-} // namespace a3d::ext
 
 namespace sandbox::rigidbody {
 
@@ -64,20 +59,20 @@ protected:
 private:
     // [Private Member Variables]
 
-    std::unique_ptr<a3d::Window>             _window;
-    a3d::ext::FlyCameraController            _cameraController;
-    std::weak_ptr<a3d::Node>                 _duckNode;
-    std::vector<DuckFruitDef>                _duckFruit;
-    std::unique_ptr<a3d::ext::WanderRotator> _duckRotator;
-    a3d::util::PeriodicTrigger               _duckFruitTrigger;
-    a3d::util::PeriodicTrigger               _slurmTrigger;
-    uint64_t                                 _contactBegins;
-    uint64_t                                 _contactContinues;
-    uint64_t                                 _contactEnds;
-    std::weak_ptr<a3d::Node>                 _contactTestA;
-    std::weak_ptr<a3d::Node>                 _contactTestB;
-    std::weak_ptr<a3d::Node>                 _contactTestC;
-    std::weak_ptr<a3d::Node>                 _contactTestD;
+    std::unique_ptr<a3d::Window>  _window;
+    a3d::ext::FlyCameraController _cameraController;
+    std::weak_ptr<a3d::Node>      _duckNode;
+    std::vector<DuckFruitDef>     _duckFruit;
+    a3d::ext::WanderRotator       _duckRotator;
+    a3d::util::PeriodicTrigger    _duckFruitTrigger;
+    a3d::util::PeriodicTrigger    _slurmTrigger;
+    uint64_t                      _contactBegins;
+    uint64_t                      _contactContinues;
+    uint64_t                      _contactEnds;
+    std::weak_ptr<a3d::Node>      _contactTestA;
+    std::weak_ptr<a3d::Node>      _contactTestB;
+    std::weak_ptr<a3d::Node>      _contactTestC;
+    std::weak_ptr<a3d::Node>      _contactTestD;
 };
 
 } // namespace sandbox::rigidbody

@@ -3,6 +3,11 @@
 
 add_subdirectory(external)
 
+if (EMSCRIPTEN)
+	# WebGL 2 supports 32-bit indices but the ImGui ES backend cannot offset the base vertex
+	target_compile_definitions(imgui PUBLIC "ImDrawIdx=unsigned int")
+endif ()
+
 ### add a3d ###
 
 file(GLOB_RECURSE HEADERS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/include/*.h")
@@ -14,7 +19,8 @@ add_library(avara3d STATIC
 
 add_library(a3d::avara3d ALIAS avara3d)
 
-target_compile_features(avara3d PUBLIC cxx_std_20)
+set(A3D_CPP_STANDARD 20)
+target_compile_features(avara3d PUBLIC cxx_std_${A3D_CPP_STANDARD})
 
 ### create BuildInfo.cmake.h ###
 
@@ -38,6 +44,25 @@ endif ()
 configure_file(
 		"${PROJECT_SOURCE_DIR}/cmake/BuildInfo.cmake.in"
 		"${PROJECT_BINARY_DIR}/BuildInfo.cmake.h")
+
+### package manifest ###
+
+# Resolve the runtime and configuration per build, then read the source revision at install time.
+get_target_property(A3D_MANIFEST_RUNTIME avara3d MSVC_RUNTIME_LIBRARY)
+if (A3D_MANIFEST_RUNTIME STREQUAL "A3D_MANIFEST_RUNTIME-NOTFOUND")
+	set(A3D_MANIFEST_RUNTIME "MultiThreaded$<$<CONFIG:Debug>:Debug>DLL")
+endif ()
+
+set(A3D_MANIFEST_DIR "${CMAKE_CURRENT_BINARY_DIR}/$<CONFIG>")
+configure_file(
+		"${PROJECT_SOURCE_DIR}/cmake/PackageManifest.cmake.in"
+		"${CMAKE_CURRENT_BINARY_DIR}/PackageManifest.cmake" @ONLY)
+file(GENERATE
+		OUTPUT "${A3D_MANIFEST_DIR}/PackageManifest.cmake"
+		INPUT "${CMAKE_CURRENT_BINARY_DIR}/PackageManifest.cmake"
+		TARGET avara3d)
+
+install(SCRIPT "${A3D_MANIFEST_DIR}/PackageManifest.cmake")
 
 ### setup a3d environment defines ###
 
@@ -76,6 +101,14 @@ if (A3D_DESKTOP)
 	target_link_libraries(avara3d
 			PRIVATE
 			a3d::glfw)
+
+elseif (A3D_WEB)
+
+	# use the same GLFW headers as the port linked by a3d_set_emscripten_link_options()
+	target_compile_options(avara3d PRIVATE "--use-port=contrib.glfw3")
+
+	# ImGui ignores GLFW wheel events when compiled for Emscripten's built-in GLFW
+	target_compile_options(imgui PRIVATE "--use-port=contrib.glfw3")
 
 endif()
 

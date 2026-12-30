@@ -8,10 +8,12 @@
 
 #include "a3d/util/Filesystem.h"
 
+#include <array>
 #include <format>
 #include <fstream>
 #include <initializer_list>
 #include <memory>
+#include <stdexcept>
 #include <string_view>
 #include <system_error>
 
@@ -131,18 +133,29 @@ unique_ptr<Image> ImageAt(const filesystem::path& resourcePath, bool flipVertica
 
 unique_ptr<CubeImage> CubeImageAt(const filesystem::path& baseFilename) {
 
-    const auto faceFilename = [&](string_view face) {
-        return baseFilename.parent_path()
-               / format("{}_{}{}", baseFilename.stem().string(), face, baseFilename.extension().string());
+    const auto searchPaths = ImageSearchPaths();
+    const auto directory = baseFilename.parent_path();
+    const auto stem = baseFilename.stem().string();
+    const auto extension = baseFilename.extension().string();
+
+    const auto loadFace = [&](string_view face, bool flipVertical, bool flipHorizontal) {
+        const auto filename = directory / format("{}_{}{}", stem, face, extension);
+        const auto path = SearchInPaths(filename, searchPaths);
+        if (!path) {
+            throw invalid_argument(format("Missing cubemap face '{}'.", filename.string()));
+        }
+
+        log::t()("Found image at path: {}", path->string());
+        return Image {*path, flipVertical, flipHorizontal};
     };
 
-    return make_unique<CubeImage>(array<unique_ptr<Image>, 6> {
-        ImageAt(faceFilename("x_pos"), false, true),
-        ImageAt(faceFilename("x_neg"), false, true),
-        ImageAt(faceFilename("y_pos"), true, false),
-        ImageAt(faceFilename("y_neg"), true, false),
-        ImageAt(faceFilename("z_pos"), false, true),
-        ImageAt(faceFilename("z_neg"), false, true),
+    return make_unique<CubeImage>(array<Image, 6> {
+        loadFace("x_pos", false, true),
+        loadFace("x_neg", false, true),
+        loadFace("y_pos", true, false),
+        loadFace("y_neg", true, false),
+        loadFace("z_pos", false, true),
+        loadFace("z_neg", false, true),
     });
 }
 
@@ -193,15 +206,15 @@ optional<string> TextAt(const filesystem::path& resourcePath) {
 
 // [Fonts]
 
-unique_ptr<Font> FontAt(const filesystem::path& resourcePath) {
+optional<Font> FontAt(const filesystem::path& resourcePath) {
 
-    auto path = SearchInPaths(resourcePath, FontSearchPaths());
+    const auto path = SearchInPaths(resourcePath, FontSearchPaths());
     if (path) {
         log::t()("Found font at path: {}", path->string());
-        return make_unique<Font>(*path);
+        return optional<Font> {in_place, *path};
     }
 
-    return nullptr;
+    return nullopt;
 }
 
 // [Auxiliary]
@@ -233,12 +246,12 @@ namespace {
             execDir = ExecutableDirectory();
             execName = ExecutableName();
 
-            // ! TEMPORARY ! python hack
-            #ifdef A3D_PYTHON
+    // ! TEMPORARY ! python hack
+    #ifdef A3D_PYTHON
             if (auto workingDirectory = CurrentWorkingDirectory()) {
                 paths.push_back(*workingDirectory / "lib" / "data");
             }
-            #endif
+    #endif
 
             if (execDir && execName) {
 

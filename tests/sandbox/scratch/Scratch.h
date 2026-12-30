@@ -9,7 +9,10 @@
 #ifndef AVARA3D_TEST_SANDBOX_SCRATCH_H
 #define AVARA3D_TEST_SANDBOX_SCRATCH_H
 
+#include <array>
+#include <cstddef>
 #include <memory>
+#include <random>
 
 #include "a3d/Application.h"
 #include "a3d/extension/camera/FlyCameraController.h"
@@ -46,12 +49,39 @@ protected:
 
     void sceneWillStep(a3d::Runner& runner, a3d::Scene& scene, const a3d::Scene::StepInfo& info) override;
 
+    void frameDidBegin(a3d::Runner&                        runner,
+                       a3d::Scene&                         scene,
+                       a3d::VisualWorld&                   visualWorld,
+                       const a3d::VisualWorld::RenderInfo& info) override;
+
 private:
+    // [Private Types]
+
+    using PlotSamples = std::array<float, 240>;
+
+    // [Private Member Functions]
+
+    void samplePlots();
+
     // [Private Member Variables]
 
     std::unique_ptr<a3d::Window>  _window;
     a3d::ext::FlyCameraController _cameraController;
     std::weak_ptr<a3d::Node>      _bananaNode;
+    int                           _degreesPerSecond;
+    bool                          _reverse;
+    bool                          _bananaExpanded;
+    float                         _panelScale;
+    int                           _panelMaxHeight;
+    bool                          _panelInteractive;
+
+    std::minstd_rand _random;
+    std::size_t      _plotStep;
+    PlotSamples      _sine;
+    PlotSamples      _noise;
+    PlotSamples      _spikes;
+    PlotSamples      _steps;
+    PlotSamples      _markers;
 };
 
 } // namespace sandbox::scratch

@@ -8,21 +8,23 @@
 
 #include "a3d/profile/Profiler.h"
 
-#include "a3d/log/Log.h"
+#include "a3d/Assert.h"
 
 using namespace std;
 
 namespace a3d {
 
-// [Public Member Functions]
+// [Internal Lifecycle Functions]
+
+Profiler::Profiler() noexcept(std::is_nothrow_default_constructible_v<decltype(_keyedSamples)>):
+    _taggedSamples {} {}
+
+// [Internal Member Functions]
 
 void Profiler::add(Tag tag, chrono::nanoseconds ns) noexcept {
-    if (_taggedSamples.contains(tag)) {
-        _taggedSamples[tag] = _taggedSamples[tag] + ns;
-    }
-    else {
-        _taggedSamples[tag] = ns;
-    }
+    const auto index = static_cast<size_t>(tag);
+    A3D_ASSERT(index < TAG_COUNT);
+    _taggedSamples[index] += ns;
 }
 
 void Profiler::add(const string& key, chrono::nanoseconds ns) noexcept {
@@ -57,11 +59,10 @@ void Profiler::add(const string& key, chrono::nanoseconds ns) noexcept {
 //     }
 // }
 
-chrono::nanoseconds Profiler::time(Tag tag) {
-    if (_taggedSamples.contains(tag)) {
-        return _taggedSamples[tag];
-    }
-    return chrono::nanoseconds(0);
+chrono::nanoseconds Profiler::time(Tag tag) const {
+    const auto index = static_cast<size_t>(tag);
+    A3D_ASSERT(index < TAG_COUNT);
+    return _taggedSamples[index];
 }
 
 chrono::nanoseconds Profiler::time(const string& key) {
@@ -72,7 +73,7 @@ chrono::nanoseconds Profiler::time(const string& key) {
 }
 
 void Profiler::reset() {
-    _taggedSamples.clear();
+    _taggedSamples.fill(chrono::nanoseconds::zero());
     _keyedSamples.clear();
 }
 

@@ -28,7 +28,7 @@ namespace {
 
     const log::Level                  APP_LOG_LEVEL {log::Level::Debug};
     const uvec2                       WINDOW_SIZE {1280, 768};
-    const bool                        ENABLE_HIGH_DPI {false};
+    const bool                        ENABLE_HIGH_DPI {true};
     const RenderContext::Antialiasing ANTIALIASING {RenderContext::Antialiasing::None};
     const double                      TIME_STEP {1.0 / 120.0};
     const std::uint32_t               MAX_CATCH_UP_STEPS {8};
@@ -39,12 +39,14 @@ namespace {
 
     // [Private Non-Member Prototypes]
 
-    unique_ptr<VisualWorld>   CreateVisualWorld(RenderContext& context);
-    vector<shared_ptr<Node>>  ConfigureEnvironmentNodes(const Node& root);
-    void                      ConfigureDynamicsNodes(const Node& root);
-    shared_ptr<Node>          CreateGroundNode();
-    void                      ConfigureTransientsTracker(ext::TransientsTracker& tracker);
-    shared_ptr<Node>          CreateCamera(ext::TurntableCameraController& controller);
+    Ground                   CreateGround();
+    Atmosphere               CreateAtmosphere();
+    unique_ptr<VisualWorld>  CreateVisualWorld(RenderContext& context, Ground ground, Atmosphere atmosphere);
+    vector<shared_ptr<Node>> ConfigureEnvironmentNodes(const Node& root);
+    void                     ConfigureDynamicsNodes(const Node& root);
+    shared_ptr<Node>         CreateGroundNode();
+    void                     ConfigureTransientsTracker(ext::TransientsTracker& tracker);
+    void ConfigureCameraController(ext::TurntableCameraController& controller, const Node& cameraNode);
     optional<App::PickResult> Pick(const VisualWorld&         visualWorld,
                                    const vec2&                screenPosition,
                                    const vector<const Node*>& ignoredNodes = {},
@@ -60,6 +62,8 @@ namespace {
 App::App(int argc, char* argv[]):
     Application(argc, argv, APP_LOG_LEVEL),
     _window {nullptr},
+    _ground {CreateGround()},
+    _atmosphere {CreateAtmosphere()},
     _dynamicsRoot {nullptr},
     _transientsRoot {nullptr},
     _cameraNode {nullptr},
@@ -76,7 +80,7 @@ App::App(int argc, char* argv[]):
     _pickIgnores {},
     _dynamicsTransforms {},
     _simulationGeneration {0},
-    _pendingReset {false} {}
+    _pendingSimulationReset {false} {}
 
 App::~App() = default;
 
@@ -90,7 +94,7 @@ std::unique_ptr<Scene> App::init() {
 
         // create and configure the visual world
 
-        auto visualWorld = CreateVisualWorld(*_window);
+        auto visualWorld = CreateVisualWorld(*_window, _ground, _atmosphere);
 
         // create the physics world
 
@@ -98,19 +102,17 @@ std::unique_ptr<Scene> App::init() {
 
         // load the base scene
 
-        auto scene = util::fs::SceneAt("janus/janus.gltf", Scene::ImportOptions::ImportMeshes
-                                                               | Scene::ImportOptions::ImportMaterials
-                                                               | Scene::ImportOptions::ImportLights);
+        auto scene = util::fs::SceneAt("janus/janus.gltf");
         scene->visualWorld(std::move(visualWorld));
         scene->physicsWorld(std::move(physicsWorld));
         scene->inputContext(Window::InputContext());
-        scene->debugOptions(Scene::DebugOptions::ShowStatsOverlay);
 
         /*  root
+                camera
                 environment
                     environment.phys
+                        armillary_sphere.phys
                         evora.phys
-                        lion.phys
                     evora
                     lights
                         ...
@@ -119,6 +121,7 @@ std::unique_ptr<Scene> App::init() {
                     dynamics.phys
                         augustus.phys
                         diana.phys
+                        teapot.phys
                     augustus
                     diana
                     janus
@@ -158,9 +161,10 @@ std::unique_ptr<Scene> App::init() {
 
         scene->rootNode()->addChild(CreateGroundNode());
 
-        // setup ambient lighting
+        // set up lighting
 
-        scene->rootNode()->addChild(Node::LightNode(Light::Ambient(Color {0.075f})));
+        scene->rootNode()->addChild(Node::LightNode(Light::Ambient(Color {0.0025f})));
+        initLightingControls(*scene);
 
         // create a transient objects root
 
@@ -171,10 +175,11 @@ std::unique_ptr<Scene> App::init() {
 
         ConfigureTransientsTracker(_transientsTracker);
 
-        // create and configure the camera and camera controller
+        // configure the camera controller
 
-        _cameraNode = CreateCamera(_cameraController);
-        scene->rootNode()->addChild(_cameraNode);
+        _cameraNode = scene->rootNode()->childNamed("camera");
+        _cameraNode->camera()->contrast(0.75f);
+        ConfigureCameraController(_cameraController, *_cameraNode);
         scene->visualWorld()->pointOfView(_cameraNode);
 
         // open the window
@@ -203,10 +208,10 @@ bool App::shouldContinue(const Scene& scene) {
 
 void App::runnerUpdate(Runner& runner, Scene& scene, const Runner::UpdateInfo& info) {
 
-    if (_pendingReset) {
-        _pendingReset = false;
+    if (_pendingSimulationReset) {
+        _pendingSimulationReset = false;
 
-        reset();
+        resetSimulation();
     }
 }
 
@@ -615,7 +620,7 @@ void App::restoreDynamics() const {
     }
 }
 
-void App::reset() {
+void App::resetSimulation() {
 
     select({});
 
@@ -642,11 +647,69 @@ void App::reset() {
     ++_simulationGeneration;
 }
 
+void App::resetAtmosphere() {
+
+    _atmosphere = CreateAtmosphere();
+    auto& world = *scene().visualWorld();
+    if (world.atmosphere()) {
+        world.atmosphere(_atmosphere);
+    }
+}
+
+void App::resetGround() {
+
+    _ground = CreateGround();
+    auto& world = *scene().visualWorld();
+    if (world.ground()) {
+        world.ground(_ground);
+    }
+}
+
 namespace {
 
     // [Private Non-Member Functions]
 
-    unique_ptr<VisualWorld> CreateVisualWorld(RenderContext& context) {
+    Ground CreateGround() {
+
+        auto gridMinor = Ground::Procedural::GridComponent {.color = Color {0.1f},
+                                                            .spacing = 1.0f,
+                                                            .lineWidthPixels = 1.0f,
+                                                            .reliefStrength = -0.125f};
+
+        auto gridMajor = Ground::Procedural::GridComponent {.color = Color {0.15f},
+                                                            .spacing = 10.0f,
+                                                            .lineWidthPixels = 1.0f,
+                                                            .reliefStrength = -0.125f};
+
+        auto grid = Ground::Procedural::Grid {.color = Color {.065f},
+                                              .minor = gridMinor,
+                                              .major = gridMajor,
+                                              .specularIntensity = 0.05f,
+                                              .specularExponent = 2.0f};
+
+        auto radialFade = Ground::RadialFade {.color = {0.001f, 0.00125f, 0.00150f, 1.0f},
+                                              .center = {0.0f, 0.0f},
+                                              .startDistance = 5.0f,
+                                              .endDistance = 100.0f};
+
+        auto horizonHaze = Ground::HorizonHaze {.color = {0.0200f, 0.0225f, 0.0250f, 0.03f},
+                                                .angularWidth = math::radians(5.0f)};
+
+        return Ground {.fill = Ground::Procedural {.content = grid},
+                       .radialFade = radialFade,
+                       .horizonHaze = horizonHaze};
+    }
+
+    Atmosphere CreateAtmosphere() {
+
+        auto atmosphericHaze = Atmosphere::Haze {.color = {0.04f, 0.0425f, 0.045f, 0.05f}, .density = 0.5f};
+
+        auto limbGlow = Atmosphere::LimbGlow {.color = {0.20f, 0.28f, 0.48f, 0.04f}, .intensity = 0.1f};
+
+        return Atmosphere {.scaleHeight = 0.9f, .haze = atmosphericHaze, .limbGlow = limbGlow};
+    }
+
+    unique_ptr<VisualWorld> CreateVisualWorld(RenderContext& context, Ground ground, Atmosphere atmosphere) {
 
         auto world = make_unique<VisualWorld>(context);
 
@@ -655,40 +718,9 @@ namespace {
         });
 
         world->surface(SphereSurface {.center = {0.0f, -5000.0f, 0.0f}, .radius = 5000.0f});
-
-        auto gridMinor = Ground::Procedural::GridComponent {.color = {0.5f, 0.5f, 0.5f, 0.25f},
-                                                            .spacing = 1.0f,
-                                                            .lineWidthPixels = 1.0f,
-                                                            .reliefStrength = -0.125f};
-
-        auto gridMajor = Ground::Procedural::GridComponent {.color = {0.75f, 0.75f, 0.75f, 0.25f},
-                                                            .spacing = 10.0f,
-                                                            .lineWidthPixels = 1.0f,
-                                                            .reliefStrength = -0.125f};
-
-        auto grid = Ground::Procedural::Grid {.color = Color::DarkGray(),
-                                              .minor = gridMinor,
-                                              .major = gridMajor,
-                                              .specularIntensity = 0.05f,
-                                              .specularExponent = 8.0f};
-
-        auto radialFade = Ground::RadialFade {.color = {0.005f, 0.005f, 0.005f, 1.0f},
-                                              .center = {0.0f, 0.0f},
-                                              .startDistance = 10.0f,
-                                              .endDistance = 100.0f};
-
-        auto horizonHaze =
-            Ground::HorizonHaze {.color = {0.15f, 0.15f, 0.15f, 0.25f}, .angularWidth = math::radians(4.0f)};
-
-        world->ground(Ground {.fill = Ground::Procedural {.content = grid},
-                              .radialFade = radialFade,
-                              .horizonHaze = horizonHaze});
-
-        auto atmosphericHaze = Atmosphere::Haze {.color = {0.20f, 0.21f, 0.22f, 0.05f}, .density = 0.5f};
-
-        auto limbGlow = Atmosphere::LimbGlow {.color = {0.30f, 0.38f, 0.48f, 0.25f}, .intensity = 0.25f};
-
-        world->atmosphere(Atmosphere {.scaleHeight = 0.9f, .haze = atmosphericHaze, .limbGlow = limbGlow});
+        world->ground(ground);
+        world->atmosphere(atmosphere);
+        world->fog(Fog{.color = {0.02f, 0.0225f, 0.025f, 0.005f}});
 
         return world;
     }
@@ -713,10 +745,23 @@ namespace {
             hoverIgnores.push_back(node);
         }
 
-        if (auto node = root.childNamed("lion")) {
+        if (auto node = root.childNamed("armillary_sphere")) {
 
-            auto physNode = root.childNamed("lion.phys", true);
+            auto physNode = root.childNamed("armillary_sphere.phys", true);
             auto shape = PhysicsShape::ConcavePolyhedronShape(physNode->mesh());
+            auto body = PhysicsBody::StaticBody(shape);
+
+            body->friction(STONE_FRICTION);
+            body->restitution(STONE_RESTITUTION);
+
+            node->physicsBody(std::move(body));
+
+            hoverIgnores.push_back(node);
+        }
+
+        if (auto node = root.childNamed("athlete")) {
+
+            auto shape = PhysicsShape::ConvexHullShape(node->mesh());
             auto body = PhysicsBody::StaticBody(shape);
 
             body->friction(STONE_FRICTION);
@@ -857,11 +902,7 @@ namespace {
                              .distanceLimit = ext::TransientsTracker::DistanceLimit {.radius = 100.0f}});
     }
 
-    shared_ptr<Node> CreateCamera(ext::TurntableCameraController& controller) {
-
-        auto camera = make_shared<PerspectiveCamera>(0.1f, 1000.0f, radians(45.0f));
-        auto cameraNode = Node::CameraNode(camera);
-        cameraNode->name("Camera");
+    void ConfigureCameraController(ext::TurntableCameraController& controller, const Node& cameraNode) {
 
         auto cameraConfig = controller.config();
         cameraConfig.controls.orbitButton = DesktopInputContext::MouseButton::One;
@@ -871,12 +912,13 @@ namespace {
         cameraConfig.maxDistance = 100.0f;
         controller.config(cameraConfig);
 
-        controller.view({.target = vec3 {-0.17735787f, 4.7262487f, 0.43490386f},
-                         .yaw = radians(-12.607612f),
-                         .pitch = radians(-4.3214903f),
-                         .distance = 17.4275f});
+        const auto position = cameraNode.worldPosition();
+        const auto forward = cameraNode.worldForward();
 
-        return cameraNode;
+        const auto distance =
+            math::length(vec2 {position.x, position.z}) / math::length(vec2 {forward.x, forward.z});
+
+        controller.view(cameraNode, distance);
     }
 
     optional<App::PickResult> Pick(const VisualWorld&         visualWorld,

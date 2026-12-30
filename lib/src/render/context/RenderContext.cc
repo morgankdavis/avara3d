@@ -29,11 +29,11 @@ RenderContext::Antialiasing RenderContext::antialiasing() const {
     return _antialiasing;
 }
 
-unique_ptr<Image> RenderContext::snapshot() const {
+optional<Image> RenderContext::snapshot() const {
     if (_renderer) {
         return _renderer->snapshot(*this);
     }
-    return nullptr;
+    return nullopt;
 }
 
 VisualWorld* RenderContext::visualWorld() const {
@@ -56,11 +56,13 @@ RenderContext::~RenderContext() {
 void RenderContext::pollEvents() {}
 
 vec2 RenderContext::viewportScale() const {
-    // see note in GLFWWindow::viewportLogicalSize().
-    // on Windows and X11, DPI/glfwGetWindowContentScale() is mostly a "UI" scaling hint.
-    uvec2 fbSize = framebufferSize();
-    uvec2 vpLogicalSize = viewportLogicalSize();
-    return vec2(float(fbSize.x) / float(vpLogicalSize.x), float(fbSize.y) / float(vpLogicalSize.y));
+    // use the actual pixel ratio after rounding to whole logical units.
+    const auto pixels = framebufferSize();
+    const auto logical = viewportLogicalSize();
+    if (!logical.x || !logical.y || !pixels.x || !pixels.y) {
+        return vec2 {1.0f, 1.0f};
+    }
+    return vec2 {static_cast<float>(pixels.x) / logical.x, static_cast<float>(pixels.y) / logical.y};
 }
 
 void RenderContext::attachedToVisualWorld(VisualWorld* world) {

@@ -17,7 +17,7 @@
 #include "a3d/physics/PhysicsContact.h"
 #include "a3d/physics/PhysicsWorld.h"
 #include "a3d/scene/HitTestResult.h"
-#include "a3d/scene/Scene.h"
+#include "a3d/visual/VisualWorld.h"
 
 namespace a3d {
 
@@ -82,7 +82,7 @@ public:
 
     virtual PhysicsWorld::Inventory       inventory() const = 0;
 
-    virtual void appendDebugLines(std::vector<Line>& out, Scene::DebugOptions debugOptions) = 0;
+    virtual void appendDebugLines(std::vector<Line>& out, VisualWorld::DebugOptions debugOptions) = 0;
 };
 
 } // namespace a3d

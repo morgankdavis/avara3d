@@ -100,53 +100,34 @@ SHORT_COMMIT="$(
 BRANCH="${CI_COMMIT_BRANCH:-${CHANNEL}}"
 BUILD_TIME="${CI_PIPELINE_CREATED_AT:-$(date -u +'%Y-%m-%dT%H:%M:%SZ')}"
 
-LINUX_FILENAME="avara3d-linux-x86_64-${CHANNEL}-${PIPELINE_IID}.tar.gz"
-MACOS_FILENAME="avara3d-macos-universal-${CHANNEL}-${PIPELINE_IID}.zip"
-WINDOWS_FILENAME="avara3d-windows-x86_64-${CHANNEL}-${PIPELINE_IID}.zip"
+# Use the GitLab artifact names as archive roots. Local builds use the same convention.
+LINUX_ROOT="${A3D_LINUX_RELEASE:-avara3d-linux-x86_64-release-${CHANNEL}-${PIPELINE_IID}}"
+MACOS_ROOT="${A3D_MACOS_RELEASE:-avara3d-macos-universal-release-${CHANNEL}-${PIPELINE_IID}}"
+WINDOWS_ROOT="${A3D_WINDOWS_RELEASE:-avara3d-windows-x86_64-release-${CHANNEL}-${PIPELINE_IID}}"
+
+for root in "${LINUX_ROOT}" "${MACOS_ROOT}" "${WINDOWS_ROOT}"; do
+    if [[ ! "${root}" =~ ^avara3d-[a-zA-Z0-9._-]+$ ]]; then
+        printf 'error: invalid package directory name: %s\n' "${root}" >&2
+        exit 1
+    fi
+done
+
+LINUX_FILENAME="${LINUX_ROOT}.tar.gz"
+MACOS_FILENAME="${MACOS_ROOT}.zip"
+WINDOWS_FILENAME="${WINDOWS_ROOT}.zip"
 
 rm -rf -- "${TEMP_DIR}"
-mkdir -p -- \
-    "${TEMP_DIR}/output" \
-    "${TEMP_DIR}/linux/avara3d" \
-    "${TEMP_DIR}/macos/avara3d" \
-    "${TEMP_DIR}/windows/avara3d"
+mkdir -p -- "${TEMP_DIR}/output"
 
-cp -a -- \
-    "${LINUX_INPUT_DIR}/." \
-    "${TEMP_DIR}/linux/avara3d/"
-
-cp -a -- \
-    "${MACOS_INPUT_DIR}/." \
-    "${TEMP_DIR}/macos/avara3d/"
-
-cp -a -- \
-    "${WINDOWS_INPUT_DIR}/." \
-    "${TEMP_DIR}/windows/avara3d/"
-
-tar \
-    -C "${TEMP_DIR}/linux" \
-    -czf "${TEMP_DIR}/output/${LINUX_FILENAME}" \
-    avara3d
+cp -a -- "${LINUX_INPUT_DIR}/." "${TEMP_DIR}/${LINUX_ROOT}"
+cp -a -- "${MACOS_INPUT_DIR}/." "${TEMP_DIR}/${MACOS_ROOT}"
+cp -a -- "${WINDOWS_INPUT_DIR}/." "${TEMP_DIR}/${WINDOWS_ROOT}"
 
 (
-    cd -- "${TEMP_DIR}/macos"
-
-    zip \
-        -q \
-        -r \
-        -y \
-        "${TEMP_DIR}/output/${MACOS_FILENAME}" \
-        avara3d
-)
-
-(
-    cd -- "${TEMP_DIR}/windows"
-
-    zip \
-        -q \
-        -r \
-        "${TEMP_DIR}/output/${WINDOWS_FILENAME}" \
-        avara3d
+    cd -- "${TEMP_DIR}"
+    tar -czf "output/${LINUX_FILENAME}" "${LINUX_ROOT}"
+    zip -q -r -y "output/${MACOS_FILENAME}" "${MACOS_ROOT}"
+    zip -q -r "output/${WINDOWS_FILENAME}" "${WINDOWS_ROOT}"
 )
 
 export A3D_MANIFEST_OUTPUT_DIR="${TEMP_DIR}/output"
@@ -254,7 +235,7 @@ manifest = {
     "packages": package_specs,
 }
 
-with (output_dir / "manifest.json").open("w", encoding="utf-8") as file:
+with (output_dir / "downloads.json").open("w", encoding="utf-8") as file:
     json.dump(manifest, file, indent=4)
     file.write("\n")
 

@@ -56,33 +56,6 @@ public:
         ImportAll       = UINT16_MAX  ///< Import all supported resource categories.
     };
 
-    // TODO: move to VisualWorld?
-    /** @brief Scene-wide debug visualization options. */
-    enum class DebugOptions : uint32_t {
-        None = 0, ///< No scene debug visualization options enabled.
-
-        ShowStatsOverlay = 1 << 0, ///< Displays the runtime statistics overlay.
-
-        ShowMeshBounds     = 1 << 1, ///< Draws bounding boxes for meshes.
-        ShowMeshFrames     = 1 << 2, ///< Draws each mesh's local coordinate frame.
-        ShowMeshWireframes = 1 << 3, ///< Renders meshes as wireframes.
-
-        ShowCameras      = 1 << 4, ///< Displays camera debug geometry. Not currently implemented.
-        ShowLights       = 1 << 5, ///< Displays light debug geometry. Not currently implemented.
-        ShowLightExtents = 1 << 6, ///< Displays light extents. Not currently implemented.
-
-        ShowPhysicsBounds        = 1 << 7,  ///< Draws axis-aligned bounds for physics collision objects.
-        ShowPhysicsFrames        = 1 << 8,  ///< Draws coordinate frames for physics bodies.
-        ShowPhysicsWireframes    = 1 << 9,  ///< Draws physics collision geometry as wireframes.
-        ShowPhysicsContactPoints = 1 << 10, ///< Draws physics contact points.
-        ShowPhysicsNormals       = 1 << 11, ///< Draws contact normals.
-
-        ShowPhysicsConstraints = 1 << 12, ///< Displays physics constraints. Not currently implemented.
-
-        ShowPhysicsConstraintLimits = 1
-                                      << 13, ///< Displays physics constraint limits. Not currently implemented.
-    };
-
     /** @brief Timing information for one simulation step. */
     struct StepInfo {
 
@@ -212,12 +185,6 @@ public:
      */
     math::vec3                        extent(bool vertfit = false) const;
 
-    /** @brief Returns the enabled Scene debug visualization options. */
-    DebugOptions                      debugOptions() const;
-
-    /** @brief Sets the enabled Scene debug visualization options. */
-    void                              debugOptions(DebugOptions options);
-
     /** @brief Returns the callback invoked before each simulation step. */
     WillStepCallback                  willStepCallback() const;
 
@@ -232,7 +199,7 @@ public:
 
     // [Internal Member Functions]
 
-    void                              pollEvents(Profiler& profiler);
+    void                              pollEvents();
     void                              updateInput(const InputContext::UpdateInfo& info, Profiler& profiler);
     void                              stepSimulation(const StepInfo& info, Profiler& profiler);
 
@@ -244,7 +211,6 @@ private:
     std::unique_ptr<VisualWorld>  _visualWorld;
     std::unique_ptr<PhysicsWorld> _physicsWorld;
     std::unique_ptr<InputContext> _inputContext;
-    DebugOptions                  _debugOptions;
     WillStepCallback              _willStepCallback;
     DidStepCallback               _didStepCallback;
 };
@@ -253,9 +219,6 @@ namespace util::bitmask {
 
     template<>
     struct enable_ops<Scene::ImportOptions> : std::true_type {};
-
-    template<>
-    struct enable_ops<Scene::DebugOptions> : std::true_type {};
 
 } // namespace util::bitmask
 } // namespace a3d

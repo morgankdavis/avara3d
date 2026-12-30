@@ -27,10 +27,6 @@
     --arch-api-link-hover: var(--violet);
 }
 
-.render-pipeline .arch-api-link {
-    --arch-api-link-hover: var(--pink);
-}
-
 .architecture-page .arch-api-link:focus-visible {
     border-radius: 2px;
     outline: 1px solid var(--arch-api-link-hover);

@@ -8,6 +8,7 @@
 
 #include "QtViewport.h"
 
+#include <QColorSpace>
 #include <QEvent>
 #include <QMouseEvent>
 #include <QOpenGLFunctions_3_3_Core>
@@ -61,7 +62,9 @@ Viewport::QtViewport(Antialiasing antialiasingMode, QWidget* parent):
     fmt.setVersion(3, 3);
     fmt.setProfile(QSurfaceFormat::CoreProfile);
     fmt.setSamples(static_cast<underlying_type<Antialiasing>::type>(antialiasingMode));
+    fmt.setColorSpace(QColorSpace::SRgb);  // NEW
     setFormat(fmt);
+    setTextureFormat(GL_SRGB8_ALPHA8);     // NEW
     _antialiasing = antialiasingMode;
 
     setMouseTracking(true);
@@ -70,9 +73,13 @@ Viewport::QtViewport(Antialiasing antialiasingMode, QWidget* parent):
     setFocus();
 }
 
-// Viewport::~QtViewport() {
-//     //ImGui::DestroyContext();
-// }
+Viewport::~QtViewport() {
+    if (isValid()) {
+        makeCurrent();
+        _renderer.reset();
+        doneCurrent();
+    }
+}
 
 // [Public Member Functions]
 

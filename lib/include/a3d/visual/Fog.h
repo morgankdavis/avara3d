@@ -24,6 +24,7 @@ struct Fog {
         1000.0f}; ///< Distance where fog reaches full strength, in scene units; must be greater than startDistance.
     /** @brief Fog transition exponent; must be non-negative. 0 uses color alpha, 1 is linear, and values above/below 1 shift the transition later/earlier. */
     float transitionExponent {1.0f};
+    bool affectsGround {true}; ///< Whether distance fog applies to the ground.
 };
 
 } // namespace a3d

@@ -175,27 +175,42 @@ void PhysicsWorld::step(double deltaTime, Profiler& profiler) {
         return;
     }
 
-    prof::profile(profiler, Profiler::Tag::Application, [&] {
-        for (const auto& event : contactEvents) {
-            switch (event.type) {
-                case PhysicsWorldProxy::ContactEventType::Begin:
-                    if (_didBeginContactCallback) {
-                        _didBeginContactCallback(*this, event.contact);
-                    }
-                    break;
-                case PhysicsWorldProxy::ContactEventType::Continue:
-                    if (_didContinueContactCallback) {
-                        _didContinueContactCallback(*this, event.contact);
-                    }
-                    break;
-                case PhysicsWorldProxy::ContactEventType::End:
-                    if (_didEndContactCallback) {
-                        _didEndContactCallback(*this, event.contact);
-                    }
-                    break;
-            }
+    // time consecutive events of the same type together without reordering them
+    auto first = contactEvents.begin();
+    const auto end = contactEvents.end();
+    while (first != end) {
+        const auto type = first->type;
+        auto last = first + 1;
+        while (last != end && last->type == type) {
+            ++last;
         }
-    });
+
+        const auto dispatch = [&](const auto& callback, Profiler::Tag tag) {
+            if (!callback) {
+                return;
+            }
+
+            prof::profile(profiler, tag, [&] {
+                // a callback can replace or unregister itself during dispatch
+                for (auto event = first; event != last && callback; ++event) {
+                    callback(*this, event->contact);
+                }
+            });
+        };
+
+        switch (type) {
+            case PhysicsWorldProxy::ContactEventType::Begin:
+                dispatch(_didBeginContactCallback, Profiler::Tag::ContactDidBegin);
+                break;
+            case PhysicsWorldProxy::ContactEventType::Continue:
+                dispatch(_didContinueContactCallback, Profiler::Tag::ContactDidContinue);
+                break;
+            case PhysicsWorldProxy::ContactEventType::End:
+                dispatch(_didEndContactCallback, Profiler::Tag::ContactDidEnd);
+                break;
+        }
+        first = last;
+    }
 }
 
 PhysicsWorld::Inventory PhysicsWorld::inventory() const {
@@ -205,9 +220,9 @@ PhysicsWorld::Inventory PhysicsWorld::inventory() const {
     return {};
 }
 
-void PhysicsWorld::appendDebugLines(vector<Line>& out) const {
+void PhysicsWorld::appendDebugLines(vector<Line>& out, VisualWorld::DebugOptions debugOptions) const {
     if (_proxy) {
-        _proxy->appendDebugLines(out, _scene->debugOptions()); // HEH
+        _proxy->appendDebugLines(out, debugOptions);
     }
 }
 

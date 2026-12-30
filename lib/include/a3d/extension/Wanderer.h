@@ -107,7 +107,7 @@ private:
     math::vec3          _p2;
     math::vec3          _p3;
 
-    double              _phase {0.0};
+    double              _phase;
 };
 
 } // namespace a3d::ext

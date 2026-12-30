@@ -13,6 +13,7 @@ if (NOT Catch2_FOUND)
 endif()
 
 add_executable(a3d-tests
+#		ColorTests.cc
 		scene/SceneTests.cc
 		runner/RunnerTests.cc)
 

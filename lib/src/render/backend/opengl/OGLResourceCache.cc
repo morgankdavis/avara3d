@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <functional>
+#include <memory>
 #include <stdexcept>
 #include <utility>
 #include <variant>
@@ -20,7 +21,9 @@
 #include "a3d/CubeImage.h"
 #include "a3d/log/Log.h"
 #include "a3d/mesh/IndexAccess.h"
+#include "a3d/mesh/Mesh.h"
 #include "a3d/mesh/MeshElement.h"
+#include "a3d/mesh/VertexAccess.h"
 #include "a3d/mesh/VertexLayout.h"
 #include "a3d/mesh/VertexLayoutDesc.h"
 #include "a3d/render/backend/opengl/gl.h"
@@ -35,6 +38,103 @@ using namespace std;
 namespace a3d {
 
 // [Internal Member Functions]
+
+OGLMaterial::OGLMaterial(const Material& material, OGLResourceCache& cache):
+    properties {},
+    specularExponent {material.specularExponent()},
+    locksAmbientWithDiffuse {material.locksAmbientWithDiffuse()},
+    alphaMode {material.alphaMode()},
+    alphaCutoff {material.alphaCutoff()} {
+
+    for (const auto& [property, type] : material.properties()) {
+        auto& out = properties[static_cast<size_t>(type)];
+        if (const auto* color = get_if<Color>(property)) {
+            out.contents = Contents::Color;
+            out.color = color->rgba();
+        }
+        else if (const auto* binding = get_if<TextureBinding>(property)) {
+            const auto& mapping = binding->uvMapping();
+            if (!holds_alternative<shared_ptr<const Image>>(binding->texture())
+                || (mapping && mapping->channel > 1)) {
+                out = {Contents::Color, Color::Magenta().rgba()};
+                continue;
+            }
+
+            const auto pair = cache.resolveTextureBinding(*binding);
+            if (!pair.texture || !pair.sampler) {
+                out = {Contents::Color, Color::Magenta().rgba()};
+                continue;
+            }
+
+            out.contents = Contents::Texture;
+            out.binding = pair;
+            if (mapping) {
+                out.hasUVMapping = true;
+                out.uvChannel = mapping->channel;
+                out.uvTransform = mapping->transform;
+            }
+            if (type == Material::PropertyType::Diffuse) {
+                out.color = material.diffuseTextureFactor().rgba();
+            }
+            else if (type == Material::PropertyType::Specular) {
+                out.color = material.specularTextureFactor().rgba();
+            }
+        }
+    }
+}
+
+OGLPipeline::OGLPipeline(const PipelineDesc& desc, GLSLProgram& program, bool polygonModeSupported):
+    desc {desc},
+    program {program},
+    polygonMode {0},
+    hasUV0 {false},
+    hasUV1 {false} {
+
+    const auto& layout = GetVertexLayoutDesc(desc.vertexLayoutKey);
+    const auto  has = [&](VertexSemantic semantic) {
+        return VertexAccess::FindAttrib(layout, semantic) != nullptr;
+    };
+    using ShaderKind = PipelineDesc::ShaderKind;
+    if (desc.shaderKind != ShaderKind::Ground && !has(VertexSemantic::Position)) {
+        throw logic_error("Vertex layout lacks positions.");
+    }
+    if (desc.shaderKind == ShaderKind::Default && !has(VertexSemantic::Normal)) {
+        throw logic_error("Default shader requires vertex normals.");
+    }
+    if (desc.shaderKind == ShaderKind::Lines && !has(VertexSemantic::Color0)) {
+        throw logic_error("Lines require vertex colors.");
+    }
+    hasUV0 = has(VertexSemantic::TexCoord0);
+    hasUV1 = has(VertexSemantic::TexCoord1);
+
+    if (!polygonModeSupported) {
+        return;
+    }
+#ifdef A3D_GL_DESKTOP
+    switch (desc.fillMode) {
+        case Material::FillMode::Fill:
+            polygonMode = GL_FILL;
+            break;
+        case Material::FillMode::Lines:
+            polygonMode = GL_LINE;
+            break;
+        case Material::FillMode::Points:
+            polygonMode = GL_POINT;
+            break;
+    }
+#elif defined(A3D_GL_WEB)
+    // WEBGL_polygon_mode lacks point mode. Restore fill after a previous lines pipeline.
+    polygonMode = desc.fillMode == Material::FillMode::Lines ? GL_LINE_WEBGL : GL_FILL_WEBGL;
+#endif
+}
+
+bool OGLPipeline::supportsMapping(const OGLMaterial::Property& property) const {
+    if (desc.shaderKind == PipelineDesc::ShaderKind::Ground) {
+        // Ground generates UV0 from world-space XZ and accepts an omitted mapping.
+        return property.uvChannel == 0;
+    }
+    return property.hasUVMapping && (property.uvChannel == 0 ? hasUV0 : hasUV1);
+}
 
 std::size_t SamplerHash::operator()(const Sampler& sampler) const noexcept {
 
@@ -58,51 +158,28 @@ namespace {
 
     // [Private Non-Member Prototypes]
 
-    OGLPipeline BuildPipeline(const PipelineDesc& desc, gl::uint_t program);
-    GLenum      GLFilterModeForFilterMode(Sampler::FilterMode mode);
-    GLenum      GLWrapModeForWrapMode(Sampler::WrapMode mode);
-    bool        UsesMipmaps(Sampler::FilterMode mode);
-    void        GLAttribFor(VertexAttribFormat f, GLint& comps, GLenum& type);
-    GLenum      GLTargetForTexture(const Texture& texture);
-    unsigned    BufferTextureContents(const Texture& texture);
-    GLenum      GLIndexTypeForIndexFormat(IndexFormat format);
-    uint64_t    TextureStorageBytes(const Texture& texture, bool includeMipmaps);
+    GLenum   GLFilterModeForFilterMode(Sampler::FilterMode mode);
+    GLenum   GLWrapModeForWrapMode(Sampler::WrapMode mode);
+    bool     UsesMipmaps(Sampler::FilterMode mode);
+    void     GLAttribFor(VertexAttribFormat f, GLint& comps, GLenum& type);
+    GLenum   GLTargetForTexture(const Texture& texture);
+    unsigned BufferTextureContents(const Texture& texture);
+    GLenum   GLIndexTypeForIndexFormat(IndexFormat format);
+    uint64_t TextureStorageBytes(const Texture& texture, bool includeMipmaps);
 
 } // namespace
 
 // [Internal Lifecycle Functions]
 
 OGLResourceCache::OGLResourceCache(OGLMemoryTracker& memoryTracker):
-    _memoryTracker {memoryTracker} {}
+    _memoryTracker {memoryTracker},
+    _elementCount {0} {}
 
 OGLResourceCache::~OGLResourceCache() {
     log::d()("Destroying OGLResourceCache {:p}", static_cast<void*>(this));
 
-    for (const auto& [element, resource] : _meshElementMap) {
-        if (resource.ebo != 0) {
-            _memoryTracker.removeAllocation({
-                OGLMemoryTracker::ObjectNamespace::Buffer,
-                resource.ebo,
-            });
-
-            const GLuint ebo = resource.ebo;
-            glDeleteBuffers(1, &ebo);
-        }
-
-        if (resource.vbo != 0) {
-            _memoryTracker.removeAllocation({
-                OGLMemoryTracker::ObjectNamespace::Buffer,
-                resource.vbo,
-            });
-
-            const GLuint vbo = resource.vbo;
-            glDeleteBuffers(1, &vbo);
-        }
-
-        if (resource.vao != 0) {
-            const GLuint vao = resource.vao;
-            glDeleteVertexArrays(1, &vao);
-        }
+    for (auto& entry : _meshMap) {
+        releaseMesh(entry.second.resource);
     }
 
     for (auto& entry : _textureMap) {
@@ -124,175 +201,65 @@ OGLResourceCache::~OGLResourceCache() {
 
 // [Internal Member Functions]
 
-PipelineId OGLResourceCache::ensurePipeline(const PipelineDesc& desc, gl::uint_t program) {
-
-    if (auto it = _pipelineMap.find(desc); it != _pipelineMap.end()) {
-
-        return it->second;
-    }
-
-    OGLPipeline pipeline = BuildPipeline(desc, program);
-
-    const PipelineId pipelineId = static_cast<PipelineId>(_pipelineList.size());
-
-    _pipelineList.push_back(std::move(pipeline));
-    _pipelineMap.emplace(desc, pipelineId);
-
-    return pipelineId;
+void OGLResourceCache::collect(GPUResourceStats& stats) const {
+    stats.meshes = static_cast<uint32_t>(_meshMap.size());
+    stats.elements = _elementCount;
+    stats.textures = static_cast<uint32_t>(_textureMap.size());
+    stats.samplers = static_cast<uint32_t>(_samplerMap.size());
+    stats.pipelines = static_cast<uint32_t>(_pipelineMap.size());
+    _memoryTracker.collect(stats);
 }
 
-const OGLPipeline& OGLResourceCache::pipeline(PipelineId pipelineId) const {
-    return _pipelineList.at(pipelineId);
+void OGLResourceCache::releaseExpiredResources() {
+    releaseExpiredMeshes();
+    releaseExpiredTextures();
 }
 
-const OGLMeshElement& OGLResourceCache::ensureMeshElement(MeshElement& element) {
-
-    // find/create cache entry
-    auto [it, inserted] = _meshElementMap.try_emplace(&element, OGLMeshElement {});
-    auto& res = it->second;
-
-    const VertexLayout layout = element.vertexLayout();
-
-    const bool vDirty = util::bitmask::contains(element.dirtyMask(), MeshElement::DirtyMask::VertexData);
-    const bool iDirty = util::bitmask::contains(element.dirtyMask(), MeshElement::DirtyMask::IndexData);
-
-    const bool missing = (res.vao == 0);
-    const bool layoutChanged = (!missing && res.vertexLayoutKey != layout);
-
-    if (!vDirty && !iDirty && !missing && !layoutChanged) {
-        return res;
+const OGLPipeline& OGLResourceCache::ensurePipeline(const PipelineDesc& desc,
+                                                    GLSLProgram&        program,
+                                                    bool                polygonModeSupported) {
+    // Packet references to map entries remain valid when later insertions rehash the map.
+    const auto [it, inserted] = _pipelineMap.try_emplace(desc, desc, program, polygonModeSupported);
+    if (inserted) {
+        _memoryTracker.recordCreation();
     }
-
-    // if rebuilding, delete old GL objects
-    if (!missing) {
-        _memoryTracker.removeAllocation({
-            OGLMemoryTracker::ObjectNamespace::Buffer,
-            res.vbo,
-        });
-
-        _memoryTracker.removeAllocation({
-            OGLMemoryTracker::ObjectNamespace::Buffer,
-            res.ebo,
-        });
-
-        glDeleteBuffers(1, (GLuint*) &res.vbo);
-        glDeleteBuffers(1, (GLuint*) &res.ebo);
-        glDeleteVertexArrays(1, (GLuint*) &res.vao);
-        res = {};
-    }
-
-    res.vertexLayoutKey = layout;
-
-    // create GL objects
-    glGenVertexArrays(1, (GLuint*) &res.vao);
-    glGenBuffers(1, (GLuint*) &res.vbo);
-    glGenBuffers(1, (GLuint*) &res.ebo);
-
-    glBindVertexArray((GLuint) res.vao);
-
-    // vertex buffer
-
-    const VertexLayoutDesc& desc = GetVertexLayoutDesc(layout);
-
-    const auto     vb = element.vertexBytes();
-    const uint32_t vcount = element.vertexCount();
-    const uint16_t stride = element.vertexStride();
-
-    A3D_ASSERT(desc.stride == stride);
-    A3D_ASSERT(vb.size() == size_t(vcount) * size_t(stride));
-
-    glBindBuffer(GL_ARRAY_BUFFER, (GLuint) res.vbo);
-    glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr) vb.size(), (const void*) vb.data(), GL_STATIC_DRAW);
-
-    _memoryTracker.setAllocation(
-        {
-            OGLMemoryTracker::ObjectNamespace::Buffer,
-            res.vbo,
-        },
-        OGLMemoryTracker::Source::A3D, OGLMemoryTracker::Category::VertexBuffer, vb.size());
-
-    // setup vertex attributes from the descriptor
-    for (const auto& a : desc.attribs) {
-
-        GLint      comps = 0;
-        GLenum     type = 0;
-        const bool isIntegerAttrib = false;
-
-        GLAttribFor(a.format, comps, type);
-
-        glEnableVertexAttribArray(a.location);
-
-        glVertexAttribPointer(a.location, comps, type, a.normalized ? GL_TRUE : GL_FALSE, stride,
-                              (const void*) (uintptr_t) a.offset);
-    }
-
-    // index buffer
-
-    res.vertexCount = vcount;
-
-    auto ivOpt = IndexAccess::GetIndexStreamView(element);
-    if (!ivOpt) {
-        // non-indexed mesh
-        res.indexCount = 0;
-        res.indexType = GL_UNSIGNED_INT;
-
-        glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, (GLuint) res.ebo);
-        glBufferData(GL_ELEMENT_ARRAY_BUFFER, 0, nullptr, GL_STATIC_DRAW);
-
-        _memoryTracker.setAllocation(
-            {
-                OGLMemoryTracker::ObjectNamespace::Buffer,
-                res.ebo,
-            },
-            OGLMemoryTracker::Source::A3D, OGLMemoryTracker::Category::IndexBuffer, 0);
-    }
-    else {
-        const IndexStreamView iv = *ivOpt;
-
-        A3D_ASSERT(iv.base != nullptr);
-        A3D_ASSERT(iv.count == element.indexCount());
-        A3D_ASSERT(iv.format == element.indexFormat());
-        A3D_ASSERT(IndexStride(iv.format) == 2u || IndexStride(iv.format) == 4u);
-
-        A3D_ASSERT(element.indexBytes().data() == iv.base);
-        A3D_ASSERT(element.indexBytes().size() == size_t(iv.count) * size_t(IndexStride(iv.format)));
-
-        res.indexCount = iv.count;
-        res.indexType = GLIndexTypeForIndexFormat(iv.format);
-
-        glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, (GLuint) res.ebo);
-
-        const size_t indexBufferSize = size_t(iv.count) * size_t(IndexStride(iv.format));
-
-        glBufferData(GL_ELEMENT_ARRAY_BUFFER, (GLsizeiptr) indexBufferSize, (const void*) iv.base,
-                     GL_STATIC_DRAW);
-
-        _memoryTracker.setAllocation(
-            {
-                OGLMemoryTracker::ObjectNamespace::Buffer,
-                res.ebo,
-            },
-            OGLMemoryTracker::Source::A3D, OGLMemoryTracker::Category::IndexBuffer, indexBufferSize);
-    }
-
-    element.dirtyMask(util::bitmask::remove(element.dirtyMask(), MeshElement::DirtyMask::VertexData));
-    element.dirtyMask(util::bitmask::remove(element.dirtyMask(), MeshElement::DirtyMask::IndexData));
-
-    return res;
+    return it->second;
 }
 
-OGLMaterial OGLResourceCache::resolveMaterial(const Material& material) {
+const OGLMesh& OGLResourceCache::ensureMesh(const shared_ptr<Mesh>& mesh) {
+    if (!mesh) {
+        throw invalid_argument("Cannot upload a null mesh.");
+    }
 
-    OGLMaterial resource {};
-    resource.specularExponent = material.specularExponent();
-
-    for (const auto& [property, type] : material.properties()) {
-        if (const auto* binding = get_if<TextureBinding>(property)) {
-            resource.bindings[static_cast<size_t>(type)] = resolveTextureBinding(*binding);
+    auto [it, inserted] = _meshMap.try_emplace(mesh.get());
+    auto& entry = it->second;
+    if (!inserted) {
+        if (!entry.owner.expired()) {
+            return entry.resource;
         }
+        // a new mesh can reuse a previous owner's address
+        releaseMesh(entry.resource);
     }
 
-    return resource;
+    try {
+        const auto& elements = mesh->elements();
+        auto&       resources = entry.resource.elements;
+        resources.reserve(elements.size());
+        for (const auto& element : elements) {
+            uploadMeshElement(*element, resources.emplace_back());
+        }
+        entry.owner = mesh;
+    }
+    catch (...) {
+        // include the partially uploaded element and allow a clean retry
+        destroyMeshElements(entry.resource);
+        _meshMap.erase(it);
+        throw;
+    }
+
+    _elementCount += static_cast<uint32_t>(entry.resource.elements.size());
+    _memoryTracker.recordCreation();
+    return entry.resource;
 }
 
 OGLTextureBinding OGLResourceCache::resolveTextureBinding(const TextureBinding& binding) {
@@ -318,7 +285,7 @@ OGLTexture OGLResourceCache::ensureTexture(const Texture& texture, bool mipmapsR
     auto& entry = _textureMap[key];
     auto& resource = entry.resource;
 
-    // A new image can reuse an old address before the next frame's cleanup.
+    // A new image can reuse an old address before the next cleanup.
     if (resource.id && entry.image.expired()) {
         releaseTexture(resource);
     }
@@ -326,6 +293,7 @@ OGLTexture OGLResourceCache::ensureTexture(const Texture& texture, bool mipmapsR
     if (!resource.id) {
         resource.id = BufferTextureContents(texture);
         if (!resource.id) {
+            _textureMap.erase(key);
             log::e()("Failed to upload texture for image {:p}", key);
             return {};
         }
@@ -335,15 +303,16 @@ OGLTexture OGLResourceCache::ensureTexture(const Texture& texture, bool mipmapsR
                 entry.image = image;
             },
             texture);
+        const auto bytes = TextureStorageBytes(texture, false);
+        _memoryTracker.recordCreation();
+        _memoryTracker.recordUpload(bytes);
         _memoryTracker.setAllocation({OGLMemoryTracker::ObjectNamespace::Texture, resource.id},
-                                     OGLMemoryTracker::Source::A3D, OGLMemoryTracker::Category::Texture,
-                                     TextureStorageBytes(texture, false));
+                                     OGLMemoryTracker::Source::A3D, OGLMemoryTracker::Category::Texture, bytes);
     }
 
     if (mipmapsRequired && !resource.mipmapsGenerated) {
         const GLenum target = GLTargetForTexture(texture);
         glBindTexture(target, resource.id);
-        log::i()("Generating mipmaps for texture {}", resource.id);
         glGenerateMipmap(target);
         resource.mipmapsGenerated = true;
 
@@ -353,19 +322,6 @@ OGLTexture OGLResourceCache::ensureTexture(const Texture& texture, bool mipmapsR
     }
 
     return resource;
-}
-
-void OGLResourceCache::releaseExpiredTextures() {
-
-    for (auto it = _textureMap.begin(); it != _textureMap.end();) {
-        if (it->second.image.expired()) {
-            releaseTexture(it->second.resource);
-            it = _textureMap.erase(it);
-        }
-        else {
-            ++it;
-        }
-    }
 }
 
 const OGLSampler& OGLResourceCache::ensureSampler(const Sampler& sampler) {
@@ -400,7 +356,10 @@ const OGLSampler& OGLResourceCache::ensureSampler(const Sampler& sampler) {
 
     const auto [it, inserted] = _samplerMap.emplace(sampler, OGLSampler {.id = id});
 
-    if (!inserted) {
+    if (inserted) {
+        _memoryTracker.recordCreation();
+    }
+    else {
         glDeleteSamplers(1, &id);
     }
 
@@ -409,8 +368,121 @@ const OGLSampler& OGLResourceCache::ensureSampler(const Sampler& sampler) {
 
 // [Private Member Functions]
 
+void OGLResourceCache::releaseExpiredMeshes() {
+
+    for (auto it = _meshMap.begin(); it != _meshMap.end();) {
+        if (it->second.owner.expired()) {
+            releaseMesh(it->second.resource);
+            it = _meshMap.erase(it);
+        }
+        else {
+            ++it;
+        }
+    }
+}
+
+void OGLResourceCache::releaseExpiredTextures() {
+
+    for (auto it = _textureMap.begin(); it != _textureMap.end();) {
+        if (it->second.image.expired()) {
+            releaseTexture(it->second.resource);
+            it = _textureMap.erase(it);
+        }
+        else {
+            ++it;
+        }
+    }
+}
+
+void OGLResourceCache::uploadMeshElement(const MeshElement& element, OGLMeshElement& resource) {
+
+    resource.vertexLayoutKey = element.vertexLayout();
+    resource.vertexCount = element.vertexCount();
+    const auto& desc = GetVertexLayoutDesc(resource.vertexLayoutKey);
+    const auto  vertices = element.vertexBytes();
+    const auto  stride = element.vertexStride();
+
+    A3D_ASSERT(desc.stride == stride);
+    A3D_ASSERT(vertices.size() == size_t(resource.vertexCount) * size_t(stride));
+
+    glGenVertexArrays(1, &resource.vao);
+    glGenBuffers(1, &resource.vbo);
+    if (!resource.vao || !resource.vbo) {
+        throw runtime_error("Couldn't create mesh vertex array or buffer.");
+    }
+
+    glBindVertexArray(resource.vao);
+    glBindBuffer(GL_ARRAY_BUFFER, resource.vbo);
+    glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(vertices.size()), vertices.data(), GL_STATIC_DRAW);
+    _memoryTracker.recordUpload(vertices.size());
+
+    _memoryTracker.setAllocation({OGLMemoryTracker::ObjectNamespace::Buffer, resource.vbo},
+                                 OGLMemoryTracker::Source::A3D, OGLMemoryTracker::Category::VertexBuffer,
+                                 vertices.size());
+
+    for (const auto& a : desc.attribs) {
+        GLint  comps = 0;
+        GLenum type = 0;
+        GLAttribFor(a.format, comps, type);
+        glEnableVertexAttribArray(a.location);
+        glVertexAttribPointer(a.location, comps, type, a.normalized ? GL_TRUE : GL_FALSE, stride,
+                              reinterpret_cast<const void*>(static_cast<uintptr_t>(a.offset)));
+    }
+
+    const auto indices = IndexAccess::GetIndexStreamView(element);
+    if (!indices) {
+        return;
+    }
+
+    const auto indexBytes = element.indexBytes().size();
+    A3D_ASSERT(indices->base == element.indexBytes().data());
+    A3D_ASSERT(indices->count == element.indexCount());
+    A3D_ASSERT(indices->format == element.indexFormat());
+    A3D_ASSERT(IndexStride(indices->format) == 2u || IndexStride(indices->format) == 4u);
+    A3D_ASSERT(indexBytes == size_t(indices->count) * size_t(IndexStride(indices->format)));
+
+    resource.indexCount = indices->count;
+    resource.indexType = GLIndexTypeForIndexFormat(indices->format);
+    glGenBuffers(1, &resource.ebo);
+    if (!resource.ebo) {
+        throw runtime_error("Couldn't create mesh index buffer.");
+    }
+
+    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, resource.ebo);
+    glBufferData(GL_ELEMENT_ARRAY_BUFFER, static_cast<GLsizeiptr>(indexBytes), indices->base, GL_STATIC_DRAW);
+    _memoryTracker.recordUpload(indexBytes);
+
+    _memoryTracker.setAllocation({OGLMemoryTracker::ObjectNamespace::Buffer, resource.ebo},
+                                 OGLMemoryTracker::Source::A3D, OGLMemoryTracker::Category::IndexBuffer,
+                                 indexBytes);
+}
+
+void OGLResourceCache::releaseMesh(OGLMesh& resource) {
+    _elementCount -= static_cast<uint32_t>(resource.elements.size());
+    _memoryTracker.recordRelease();
+    destroyMeshElements(resource);
+}
+
+void OGLResourceCache::destroyMeshElements(OGLMesh& resource) {
+    for (const auto& element : resource.elements) {
+        if (element.vao) {
+            glDeleteVertexArrays(1, &element.vao);
+        }
+        if (element.vbo) {
+            _memoryTracker.removeAllocation({OGLMemoryTracker::ObjectNamespace::Buffer, element.vbo});
+            glDeleteBuffers(1, &element.vbo);
+        }
+        if (element.ebo) {
+            _memoryTracker.removeAllocation({OGLMemoryTracker::ObjectNamespace::Buffer, element.ebo});
+            glDeleteBuffers(1, &element.ebo);
+        }
+    }
+    resource.elements.clear();
+}
+
 void OGLResourceCache::releaseTexture(OGLTexture& resource) {
     if (resource.id) {
+        _memoryTracker.recordRelease();
         _memoryTracker.removeAllocation({OGLMemoryTracker::ObjectNamespace::Texture, resource.id});
         const GLuint id = resource.id;
         glDeleteTextures(1, &id);
@@ -421,16 +493,6 @@ void OGLResourceCache::releaseTexture(OGLTexture& resource) {
 namespace {
 
     // [Private Non-Member Functions]
-
-    OGLPipeline BuildPipeline(const PipelineDesc& desc, gl::uint_t program) {
-
-        OGLPipeline pipeline;
-
-        pipeline.desc = desc;
-        pipeline.program = program;
-
-        return pipeline;
-    }
 
     GLenum GLFilterModeForFilterMode(Sampler::FilterMode mode) {
         switch (mode) {
@@ -505,7 +567,8 @@ namespace {
         glBindTexture(GLTargetForTexture(texture), id);
 
         const auto upload = [](GLenum target, const Image& image) {
-            glTexImage2D(target, 0, GL_RGBA8, image.width(), image.height(), 0, GL_RGBA, GL_UNSIGNED_BYTE,
+            const GLint internalFormat = image.encoding() == Image::Encoding::SRGB ? GL_SRGB8_ALPHA8 : GL_RGBA8;
+            glTexImage2D(target, 0, internalFormat, image.width(), image.height(), 0, GL_RGBA, GL_UNSIGNED_BYTE,
                          image.buffer().data());
         };
 
@@ -520,12 +583,7 @@ namespace {
             constexpr array faces {Face::X_Pos, Face::X_Neg, Face::Y_Pos,
                                    Face::Y_Neg, Face::Z_Pos, Face::Z_Neg};
             for (size_t i = 0; i < faces.size(); ++i) {
-                const auto* face = cube->face(faces[i]);
-                if (!face) {
-                    glDeleteTextures(1, &id);
-                    return 0;
-                }
-                upload(GL_TEXTURE_CUBE_MAP_POSITIVE_X + static_cast<GLenum>(i), *face);
+                upload(GL_TEXTURE_CUBE_MAP_POSITIVE_X + static_cast<GLenum>(i), cube->face(faces[i]));
             }
         }
 

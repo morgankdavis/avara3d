@@ -51,7 +51,9 @@ unique_ptr<Scene> Import::init() {
         _window->cursorCaptured(CAPTURE_CURSOR);
 
         auto visualWorld = make_unique<VisualWorld>(*_window);
+        visualWorld->statsPanelVisible(true);
         visualWorld->background(Color(u8vec3 {109, 136, 164}));
+        //visualWorld->defaultLightingEnabled(true);
 
         auto scene = make_unique<Scene>();
         scene->visualWorld(std::move(visualWorld));
@@ -79,8 +81,6 @@ unique_ptr<Scene> Import::init() {
         scene->rootNode()->addChild(importLightsCamerasRoot);
         scene->rootNode()->addChild(importMeshRoot);
 
-        scene->debugOptions(Scene::DebugOptions::ShowStatsOverlay);
-
         _window->center();
         _window->open();
 
@@ -107,6 +107,18 @@ void Import::inputDidUpdate(Runner&       runner,
 
     if (input.keyPressed(Key::Escape)) {
         _window->close();
+    }
+
+    if (input.keyPressed(Key::C)) {
+        auto*      world = scene.visualWorld();
+        const auto current = world->pointOfView().lock();
+
+        for (const auto& node : scene.rootNode()->children(true)) {
+            if (node->camera() && node != current) {
+                world->pointOfView(node);
+                break;
+            }
+        }
     }
 }
 

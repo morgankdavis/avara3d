@@ -52,13 +52,13 @@ unique_ptr<Scene> InputCam::init() {
         _window->cursorCaptured(CAPTURE_CURSOR);
 
         auto visualWorld = make_unique<VisualWorld>(*_window);
+        visualWorld->statsPanelVisible(true);
         visualWorld->defaultLightingEnabled(true);
         visualWorld->background(Color(u8vec3 {109, 136, 164}));
 
         auto scene = util::fs::SceneAt("import_test/import_test.gltf");
         scene->visualWorld(std::move(visualWorld));
         scene->inputContext(Window::InputContext());
-        scene->debugOptions(Scene::DebugOptions::ShowStatsOverlay);
 
         auto cameraConfig = _cameraController.config();
         cameraConfig.moveSpeed = math::max(scene->extent());

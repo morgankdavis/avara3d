@@ -18,6 +18,8 @@
 #include "a3d/Math.h"
 #include "a3d/extension/TransientsTracker.h"
 #include "a3d/extension/camera/TurntableCameraController.h"
+#include "a3d/visual/Atmosphere.h"
+#include "a3d/visual/Ground.h"
 
 #include "TransientsBuilder.h"
 
@@ -121,11 +123,12 @@ private:
         a3d::math::mat4 transform;
     };
 
+    struct LightingControls;
+
     // [Private Member Functions]
 
+    void initLightingControls(a3d::Scene& scene);
     bool drawPanel();
-    bool drawDemoPanel();
-    bool drawDevPanel();
     void hover(const a3d::VisualWorld& visualWorld, const a3d::math::vec2& screenPosition);
     void hover(const std::shared_ptr<a3d::Node>& node);
     void select(const a3d::VisualWorld& visualWorld, const a3d::math::vec2& screenPosition);
@@ -136,11 +139,16 @@ private:
     std::vector<const a3d::Node*> pickIgnoredNodes(PickPurpose purpose) const;
     void                          saveDynamicsTransforms();
     void                          restoreDynamics() const;
-    void                          reset();
+    void                          resetSimulation();
+    void                          resetAtmosphere();
+    void                          resetGround();
+    void                          resetLighting() const;
 
     // [Private Member Variables]
 
     std::unique_ptr<a3d::Window>        _window;
+    a3d::Ground                         _ground;
+    a3d::Atmosphere                     _atmosphere;
     std::shared_ptr<a3d::Node>          _dynamicsRoot;
     std::shared_ptr<a3d::Node>          _transientsRoot;
     std::shared_ptr<a3d::Node>          _cameraNode;
@@ -157,7 +165,9 @@ private:
     std::vector<PickIgnore>             _pickIgnores;
     std::vector<NodeTransform>          _dynamicsTransforms;
     unsigned                            _simulationGeneration;
-    bool                                _pendingReset;
+    bool                                _pendingSimulationReset;
+    std::shared_ptr<LightingControls>   _lightingControls;
+    std::optional<std::uint32_t>        _lastPanelViewportWidth;
 };
 
 } // namespace demo::janus

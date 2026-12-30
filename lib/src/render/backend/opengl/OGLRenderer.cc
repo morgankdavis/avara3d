@@ -9,13 +9,14 @@
 #include "a3d/render/backend/opengl/OGLRenderer.h"
 
 #include <algorithm>
+#include <cstddef>
 #include <cstdlib>
 #include <cstring>
 #include <memory>
 #include <optional>
+#include <stdexcept>
 #include <utility>
 #include <variant>
-#include <vector>
 
 #include "a3d/render/backend/opengl/gl.h" // must be before imgui_impl_opengl3.h
 
@@ -28,35 +29,19 @@
 #include "a3d/Assert.h"
 #include "a3d/Buffer.h"
 #include "a3d/Color.h"
-#include "a3d/CubeImage.h"
 #include "a3d/log/Log.h"
 #include "a3d/Image.h"
 #include "a3d/Math.h"
-#include "a3d/mesh/Mesh.h"
-#include "a3d/mesh/MeshElement.h"
-#include "a3d/mesh/VertexAccess.h"
-#include "a3d/mesh/VertexLayoutDesc.h"
-#include "a3d/mesh/primitive/Box.h"
 #include "a3d/profile/FrameStats.h"
-#include "a3d/profile/FrameStatsHistory.h"
 #include "a3d/profile/Profile.h"
 #include "a3d/profile/Profiler.h"
-#include "a3d/render/DrawPacket.h"
+#include "a3d/render/PassAssembly.h"
+#include "a3d/render/backend/opengl/OGLResolver.h"
 #include "a3d/render/backend/opengl/OGLResourceCache.h"
 #include "a3d/render/backend/opengl/GLSLProgram.h"
 #include "a3d/render/context/RenderContext.h"
-#include "a3d/scene/Node.h"
 #include "a3d/scene/Scene.h"
-#include "a3d/util/Enum.h"
-#include "a3d/util/Flow.h"
-#include "a3d/visual/VisualWorld.h"
-#include "a3d/visual/light/AmbientLight.h"
-#include "a3d/visual/light/DirectionalLight.h"
-#include "a3d/visual/light/PointLight.h"
-#include "a3d/visual/light/SpotLight.h"
 #include "a3d/visual/material/Material.h"
-#include "a3d/visual/material/Texture.h"
-#include "a3d/visual/material/TextureBinding.h"
 
 #define A3D_GL_CHECK()                                                                                         \
     do {                                                                                                       \
@@ -74,13 +59,6 @@ namespace {
 
     // [Private Constants]
 
-    constexpr std::size_t MAX_AMBIENT_LIGHTS {16};
-    constexpr std::size_t MAX_DIRECTIONAL_LIGHTS {16};
-    constexpr std::size_t MAX_POINT_LIGHTS {128};
-    constexpr std::size_t MAX_SPOT_LIGHTS {64};
-
-    const GLuint ENV_BINDING_POINT {0};
-
     constexpr bool ENABLE_GPU_TIMING {true};
     // ring buffer size for GL timing queries
     const unsigned DRAW_TIMER_BUFFER_SIZE {4};
@@ -89,164 +67,174 @@ namespace {
     constexpr gl::uint_t IMGUI_INDEX_BUFFER_ALLOCATION_ID {2};
     constexpr gl::uint_t IMGUI_TEXTURE_ALLOCATION_ID {3};
 
-    // [Private Types]
-
-    enum class MaterialContentsType : unsigned {
-        None = 0,
-        Color = 1,
-        Texture = 2
-    };
-
-    static_assert(sizeof(vec4) == 16);
-    static_assert(sizeof(vec3) == 12);
-
-    struct AmbientLightGLSLStruct {
-        vec4 color;
-    };
-
-    static_assert(sizeof(AmbientLightGLSLStruct) == 16);
-
-    struct DirectionalLightGLSLStruct {
-        vec4 color;
-        vec3 direction_eye;
-        f32  intensity;
-    };
-
-    static_assert(sizeof(DirectionalLightGLSLStruct) == 32);
-
-    struct PointLightGLSLStruct {
-        vec4 color;
-        vec3 position_eye;
-        f32  intensity;
-        f32  constantAttenuation;
-        f32  linearAttenuation;
-        f32  quadraticAttenuation;
-        f32  _pad_0_;
-    };
-
-    static_assert(sizeof(PointLightGLSLStruct) == 48);
-
-    struct SpotLightGLSLStruct {
-        vec4     color;
-        vec3     position_eye;
-        f32      intensity;
-        vec3     direction_eye;
-        f32      _pad_0_;
-        f32      innerAngleCos;
-        f32      outerAngleCos;
-        uint32_t featheringMode;
-        f32      constantAttenuation;
-        f32      linearAttenuation;
-        f32      quadraticAttenuation;
-        f32      _pad_1_;
-        f32      _pad_2_;
-    };
-
-    static_assert(sizeof(SpotLightGLSLStruct) == 80);
-
-    enum class SurfaceType : uint32_t {
-        None = 0,
-        Plane = 1,
-        Sphere = 2
-    };
-
-    struct SurfaceGLSLStruct {
-        uint32_t type;
-        f32      planeHeight;
-        f32      _pad_0_;
-        f32      _pad_1_;
-        vec3     sphereCenter;
-        f32      sphereRadius;
-    };
-
-    static_assert(sizeof(SurfaceGLSLStruct) == 32);
-
-    struct FogGLSLStruct {
-        vec4     color;
-        f32      startDistance;
-        f32      endDistance;
-        f32      transitionExponent;
-        uint32_t enabled;
-    };
-
-    static_assert(sizeof(FogGLSLStruct) == 32);
-
-    struct AtmosphereHazeGLSLStruct {
-        vec4     color;
-        f32      density;
-        uint32_t enabled;
-        f32      _pad_0_;
-        f32      _pad_1_;
-    };
-
-    static_assert(sizeof(AtmosphereHazeGLSLStruct) == 32);
-
-    struct AtmosphereLimbGlowGLSLStruct {
-        vec4     color;
-        f32      intensity;
-        uint32_t enabled;
-        f32      _pad_0_;
-        f32      _pad_1_;
-    };
-
-    static_assert(sizeof(AtmosphereLimbGlowGLSLStruct) == 32);
-
-    struct AtmosphereGLSLStruct {
-        f32                          scaleHeight;
-        uint32_t                     enabled;
-        f32                          _pad_0_;
-        f32                          _pad_1_;
-        AtmosphereHazeGLSLStruct     haze;
-        AtmosphereLimbGlowGLSLStruct limbGlow;
-    };
-
-    static_assert(sizeof(AtmosphereGLSLStruct) == 80);
-
-    struct EnvironmentBlock {
-        uint32_t                   defaultLightingEnabled;
-        uint32_t                   _pad0_[3];
-        uint32_t                   numAmbientLights;
-        uint32_t                   _pad1_[3];
-        AmbientLightGLSLStruct     ambientLights[MAX_AMBIENT_LIGHTS];
-        uint32_t                   numDirectionalLights;
-        uint32_t                   _pad2_[3];
-        DirectionalLightGLSLStruct directionalLights[MAX_DIRECTIONAL_LIGHTS];
-        uint32_t                   numPointLights;
-        uint32_t                   _pad3_[3];
-        PointLightGLSLStruct       pointLights[MAX_POINT_LIGHTS];
-        uint32_t                   numSpotLights;
-        uint32_t                   _pad4_[3];
-        SpotLightGLSLStruct        spotLights[MAX_SPOT_LIGHTS];
-        FogGLSLStruct              fog;
-        vec3                       viewPosition_world; // TODO: move this out to a new ViewBlock
-        f32                        _pad5_0_;
-        SurfaceGLSLStruct          surface;
-        AtmosphereGLSLStruct       atmosphere;
-    };
-
-    static_assert(offsetof(EnvironmentBlock, fog) == 12112);
-    static_assert(offsetof(EnvironmentBlock, viewPosition_world) == 12144);
-    static_assert(offsetof(EnvironmentBlock, surface) == 12160);
-    static_assert(offsetof(EnvironmentBlock, atmosphere) == 12192);
-    static_assert(sizeof(EnvironmentBlock) == 12272);
-
     // [Private Non-Member Prototypes]
 
-    void LogGLInfo();
+    RendererInfo ReadRendererInfo();
 
-    void SendDrawUniforms(const DrawItem& item, GLSLProgram& program);
-
-    void SendEnvironmentUniforms(GLuint               glEnvironmentUBO,
-                                 const Scene&         scene,
-                                 const math::mat4&    view,
-                                 const vector<Node*>& lightNodes,
-                                 FrameStats&          stats);
+    void UploadMVP(GLSLProgram& program, const mat4& model, const mat4& view, const mat4& proj);
+    void UploadDrawUniforms(const PassAssembly::Item& item, GLSLProgram& program);
 
     void ApplyBlendFunction(Material::BlendFunction func);
 
-    GLenum GLDepthFuncFromDepthFunc(DepthFunc func);
+    GLenum GLDepthFuncFromDepthFunc(PipelineDesc::DepthFunc func);
 
 } // namespace
+
+#ifdef A3D_GL_WEB
+// WebGL's default framebuffer stores shader output as-is. An sRGB attachment gives
+// the scene the same linear blending and shadow precision as desktop OpenGL.
+struct OGLRenderer::WebSceneTarget {
+
+    using Namespace = OGLMemoryTracker::ObjectNamespace;
+
+    OGLMemoryTracker& memory;
+    GLSLProgram       presentProgram {"present"};
+    GLsizei           width {};
+    GLsizei           height {};
+    GLsizei           samples {};
+    GLint             actualSamples {};
+    GLuint            framebuffer {};
+    GLuint            colorTexture {};
+    GLuint            msaaFramebuffer {};
+    GLuint            msaaColor {};
+    GLuint            depthStencil {};
+
+    WebSceneTarget(OGLMemoryTracker& tracker, RenderContext::Antialiasing aa):
+        memory {tracker} {
+        GLint maxSamples = 0;
+        glGetIntegerv(GL_MAX_SAMPLES, &maxSamples);
+        samples = std::min(static_cast<GLsizei>(aa), maxSamples);
+    }
+
+    WebSceneTarget(const WebSceneTarget&) = delete;
+    WebSceneTarget& operator=(const WebSceneTarget&) = delete;
+
+    ~WebSceneTarget() {
+        release();
+    }
+
+    void release() {
+        actualSamples = 0;
+        if (!framebuffer) {
+            return;
+        }
+        memory.removeAllocation({Namespace::Texture, colorTexture});
+        memory.removeAllocation({Namespace::Renderbuffer, depthStencil});
+        memory.removeAllocation({Namespace::Renderbuffer, msaaColor});
+        glDeleteTextures(1, &colorTexture);
+        glDeleteRenderbuffers(1, &depthStencil);
+        glDeleteRenderbuffers(1, &msaaColor);
+        glDeleteFramebuffers(1, &framebuffer);
+        glDeleteFramebuffers(1, &msaaFramebuffer);
+        colorTexture = depthStencil = msaaColor = framebuffer = msaaFramebuffer = 0;
+    }
+
+    bool allocate() {
+        const uint64_t bytes = static_cast<uint64_t>(width) * height * 4;
+        const auto     track = [&](Namespace type, GLuint id, GLint count) {
+            memory.setAllocation({type, id}, OGLMemoryTracker::Source::A3D,
+                                 OGLMemoryTracker::Category::RenderTarget, bytes * std::max(1, count));
+        };
+
+        glGenFramebuffers(1, &framebuffer);
+        glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
+        glGenTextures(1, &colorTexture);
+        glBindTexture(GL_TEXTURE_2D, colorTexture);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_SRGB8_ALPHA8, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, colorTexture, 0);
+        glBindTexture(GL_TEXTURE_2D, 0);
+        track(Namespace::Texture, colorTexture, 1);
+
+        const auto attach = [&](GLuint& id, GLenum format, GLenum attachment) {
+            glGenRenderbuffers(1, &id);
+            glBindRenderbuffer(GL_RENDERBUFFER, id);
+            if (samples > 0) {
+                glRenderbufferStorageMultisample(GL_RENDERBUFFER, samples, format, width, height);
+            }
+            else {
+                glRenderbufferStorage(GL_RENDERBUFFER, format, width, height);
+            }
+            glFramebufferRenderbuffer(GL_FRAMEBUFFER, attachment, GL_RENDERBUFFER, id);
+            glGetRenderbufferParameteriv(GL_RENDERBUFFER, GL_RENDERBUFFER_SAMPLES, &actualSamples);
+            track(Namespace::Renderbuffer, id, actualSamples);
+        };
+
+        if (samples > 0) {
+            if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
+                return false;
+            }
+            glGenFramebuffers(1, &msaaFramebuffer);
+            glBindFramebuffer(GL_FRAMEBUFFER, msaaFramebuffer);
+            attach(msaaColor, GL_SRGB8_ALPHA8, GL_COLOR_ATTACHMENT0);
+        }
+        attach(depthStencil, GL_DEPTH24_STENCIL8, GL_DEPTH_STENCIL_ATTACHMENT);
+        glBindRenderbuffer(GL_RENDERBUFFER, 0);
+        return glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+    }
+
+    void prepare(GLsizei w, GLsizei h, GLuint canvas) {
+        if (w == width && h == height) {
+            return;
+        }
+
+        if (framebuffer) {
+            memory.recordRelease();
+        }
+        release();
+        width = w;
+        height = h;
+        if (!width || !height) {
+            return;
+        }
+        bool complete = allocate();
+        if (!complete && samples > 0) {
+            log::w()("WebGL scene framebuffer incomplete with MSAA. Retrying without MSAA.");
+            release();
+            samples = 0;
+            complete = allocate();
+        }
+        // Leave the canvas bound for the application's begin-frame callback.
+        glBindFramebuffer(GL_FRAMEBUFFER, canvas);
+        if (!complete) {
+            release();
+            width = height = 0;
+            throw runtime_error("Couldn't create the WebGL sRGB scene framebuffer.");
+        }
+        memory.recordCreation();
+    }
+
+    void bind() const {
+        glBindFramebuffer(GL_FRAMEBUFFER, msaaFramebuffer ? msaaFramebuffer : framebuffer);
+    }
+
+    void present(GLuint canvas, GLuint vao) {
+        if (!framebuffer) {
+            return;
+        }
+        glDisable(GL_SCISSOR_TEST);
+        if (msaaFramebuffer) {
+            glBindFramebuffer(GL_READ_FRAMEBUFFER, msaaFramebuffer);
+            glBindFramebuffer(GL_DRAW_FRAMEBUFFER, framebuffer);
+            glBlitFramebuffer(0, 0, width, height, 0, 0, width, height, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+        }
+        glBindFramebuffer(GL_FRAMEBUFFER, canvas);
+        glViewport(0, 0, width, height);
+        glDisable(GL_BLEND);
+        glDisable(GL_CULL_FACE);
+        glDisable(GL_DEPTH_TEST);
+        glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+
+        presentProgram.use();
+        presentProgram.bindTexture("sceneColor", GL_TEXTURE_2D, GL_TEXTURE0, colorTexture, 0, 0);
+        glBindVertexArray(vao);
+        glDrawArrays(GL_TRIANGLES, 0, 3);
+        glBindVertexArray(0);
+        glBindTexture(GL_TEXTURE_2D, 0);
+    }
+};
+#endif
 
 // [Private Static Members]
 
@@ -276,9 +264,6 @@ bool OGLRenderer::InitGL(GLGetProcAddress getProcAddress) {
 #endif
 
     initialized = true;
-
-    LogGLInfo();
-
     return true;
 }
 
@@ -287,22 +272,16 @@ bool OGLRenderer::InitGL(GLGetProcAddress getProcAddress) {
 OGLRenderer::OGLRenderer():
     Renderer {},
     _isInitialized {false},
-    _glCapabilities {},
+    _info {},
     _capabilities {},
-    _glEnvironmentUBO {0},
-    _skyboxProgram {nullptr},
-    _groundProgram {nullptr},
-    _defaultProgram {nullptr},
-    _wireframeProgram {nullptr},
-    _linesProgram {nullptr},
+    _display {},
     _resourceCache {_memoryTracker},
-    _state {},
-    _boundElement {},
-    _skyboxMesh {},
+    _boundPipeline {nullptr},
     _fullscreenTriangleVao {},
-    _debugLines {_memoryTracker},
+    _lines {_memoryTracker},
+    _environmentBuffer {_memoryTracker},
     _imguiContext {},
-    _statsOverlay {},
+    _statsPanel {},
     _drawTimer {DRAW_TIMER_BUFFER_SIZE} {}
 
 OGLRenderer::~OGLRenderer() {
@@ -312,16 +291,7 @@ OGLRenderer::~OGLRenderer() {
         glDeleteVertexArrays(1, &_fullscreenTriangleVao);
     }
 
-    if (_glEnvironmentUBO != 0) {
-        _memoryTracker.removeAllocation({
-            OGLMemoryTracker::ObjectNamespace::Buffer,
-            _glEnvironmentUBO,
-        });
-
-        glDeleteBuffers(1, &_glEnvironmentUBO);
-    }
-
-    _debugLines.destroy();
+    _lines.destroy();
 
     _imguiContext.shutdown();
     _memoryTracker.clearSource(OGLMemoryTracker::Source::ImGui);
@@ -332,78 +302,46 @@ OGLRenderer::~OGLRenderer() {
 bool OGLRenderer::initialize(const RenderContext& context) {
     log::i();
 
+    _info = ReadRendererInfo();
+#ifndef A3D_GL_WEB
+    _sampleFramebuffer.reset();
+#endif
+
 #ifdef A3D_GL_DESKTOP
-    _glCapabilities.polygonMode = true;
+    _capabilities.wireframeRendering = true;
 #elif defined(A3D_GL_WEB)
+    _webSceneTarget = make_unique<WebSceneTarget>(_memoryTracker, context.antialiasing());
     const auto webGLContext = emscripten_webgl_get_current_context();
     log::i()("WebGL context handle: {}", webGLContext);
     if (webGLContext) {
         char*      extensions = emscripten_webgl_get_supported_extensions();
         const bool advertised = extensions && std::strstr(extensions, "WEBGL_polygon_mode");
         log::i()("WEBGL_polygon_mode advertised: {}", advertised ? "yes" : "no");
-        _glCapabilities.polygonMode = emscripten_webgl_enable_WEBGL_polygon_mode(webGLContext);
-        log::i()("WEBGL_polygon_mode enabled: {}", _glCapabilities.polygonMode ? "yes" : "no");
+        _capabilities.wireframeRendering = emscripten_webgl_enable_WEBGL_polygon_mode(webGLContext);
+        log::i()("WEBGL_polygon_mode enabled: {}", _capabilities.wireframeRendering ? "yes" : "no");
         std::free(extensions);
     }
     else {
-        _glCapabilities.polygonMode = false;
+        _capabilities.wireframeRendering = false;
         log::w()("No current Emscripten WebGL context.");
     }
 #elif defined(A3D_GL_ES)
-    _glCapabilities.polygonMode = false;
+    _capabilities.wireframeRendering = false;
 #endif
-    _capabilities.wireframeRendering = _glCapabilities.polygonMode;
 
-    _skyboxProgram = make_unique<GLSLProgram>("skybox");
-    _groundProgram = make_unique<GLSLProgram>("ground");
-    _defaultProgram = make_unique<GLSLProgram>("default");
-    if (_capabilities.wireframeRendering) {
-        _wireframeProgram = make_unique<GLSLProgram>("wireframe");
-    }
-    _linesProgram = make_unique<GLSLProgram>("lines");
+    _environmentBuffer.initialize();
+    _resolver =
+        make_unique<OGLResolver>(_resourceCache, _lines, _environmentBuffer, _capabilities.wireframeRendering);
 
     glGenVertexArrays(1, &_fullscreenTriangleVao);
-
-    GLint maxSize = 0;
-    glGetIntegerv(GL_MAX_UNIFORM_BLOCK_SIZE, &maxSize);
-    A3D_ASSERT(sizeof(EnvironmentBlock) <= (size_t) maxSize);
-
-    glGenBuffers(1, &_glEnvironmentUBO);
-    glBindBuffer(GL_UNIFORM_BUFFER, _glEnvironmentUBO);
-    glBufferData(GL_UNIFORM_BUFFER, sizeof(EnvironmentBlock), nullptr, GL_DYNAMIC_DRAW);
-
-    _memoryTracker.setAllocation(
-        {
-            OGLMemoryTracker::ObjectNamespace::Buffer,
-            _glEnvironmentUBO,
-        },
-        OGLMemoryTracker::Source::A3D, OGLMemoryTracker::Category::UniformBuffer, sizeof(EnvironmentBlock));
-
-    glBindBufferBase(GL_UNIFORM_BUFFER, ENV_BINDING_POINT, _glEnvironmentUBO);
-
-    // just do it here even if not used
-    _skyboxMesh = make_unique<a3d::Mesh>(make_unique<Box>(1, 1, 1));
-
-    // TODO: do something better
-    auto bindBlock = [&](GLuint program, const char* blockName) {
-        GLuint idx = glGetUniformBlockIndex(program, blockName);
-        if (idx == GL_INVALID_INDEX) {
-            return; // program doesn't have the block
-        }
-        glUniformBlockBinding(program, idx, ENV_BINDING_POINT);
-    };
-    bindBlock(_skyboxProgram->glID(), "EnvironmentBlock");
-    bindBlock(_defaultProgram->glID(), "EnvironmentBlock");
-    bindBlock(_groundProgram->glID(), "EnvironmentBlock");
-    if (_wireframeProgram) {
-        bindBlock(_wireframeProgram->glID(), "EnvironmentBlock");
+    if (!_fullscreenTriangleVao) {
+        throw runtime_error("Couldn't create fullscreen vertex array.");
     }
 
-    _glCapabilities.drawTimer = ENABLE_GPU_TIMING && _drawTimer.initialize();
-    _capabilities.gpuTiming = _glCapabilities.drawTimer;
+    _capabilities.gpuTiming = ENABLE_GPU_TIMING && _drawTimer.initialize();
 
     _imguiContext.startup(context);
-    _statsOverlay.initialize(_imguiContext);
+    _statsPanel.initialize(_imguiContext);
 
     _isInitialized = true;
 
@@ -414,93 +352,133 @@ bool OGLRenderer::isInitialized() const {
     return _isInitialized;
 }
 
-const Renderer::Capabilities& OGLRenderer::capabilities() const {
+const RendererInfo& OGLRenderer::info() const {
+    return _info;
+}
+
+const RendererCapabilities& OGLRenderer::capabilities() const {
     return _capabilities;
 }
 
-void OGLRenderer::beginFrame(const Scene&               scene,
-                             const RenderContext&       context,
-                             const Scene::DebugOptions& debugOptions,
-                             FrameStats&                stats,
-                             Profiler&                  profiler) {
+void OGLRenderer::beginFrame(const Scene&,
+                             const RenderContext&     context,
+                             FrameStats&              stats,
+                             Profiler&                profiler,
+                             const FrameStatsHistory& statsHistory) {
 
-    _resourceCache.releaseExpiredTextures();
+    _memoryTracker.beginFrame();
 
-    if (_glCapabilities.drawTimer) {
-        _drawTimer.begin();
+    if (_capabilities.gpuTiming && stats.frameIndex) {
+        // a new run can start with a clear-only frame and reuse the previous run's frame indices
+        if (*stats.frameIndex == 0) {
+            _drawTimer.discardPending();
+        }
+        // Leave excess queries pending if the timer ever outgrows the snapshot.
+        for (size_t i = 0; i < RenderingStats::MAX_GPU_DRAW_TIMES; ++i) {
+            const auto result = _drawTimer.poll();
+            if (!result) {
+                break;
+            }
+            stats.rendering.addGpuDrawTime(result->frameIndex, result->time);
+        }
     }
 
-    _state = {};
-    _state.pipelineId = INVALID_PIPELINE_ID;
-    _state.program = 0;
-    _state.material = nullptr;
+    prof::profile(profiler, Profiler::Tag::RenderSubmit, [&] {
+        _boundPipeline = nullptr;
 
-    _boundElement = {};
+        const auto fbSize = context.framebufferSize();
+#ifdef A3D_GL_WEB
+        _webSceneTarget->prepare(static_cast<GLsizei>(fbSize.x), static_cast<GLsizei>(fbSize.y),
+                                 context.defaultFramebuffer());
+#endif
+        glViewport(0, 0, static_cast<GLsizei>(fbSize.x), static_cast<GLsizei>(fbSize.y));
+    });
 
-    const auto viewportSize = context.viewportLogicalSize();
-    const auto viewportScale = context.viewportScale();
-
-    glViewport(0, 0, static_cast<GLsizei>(viewportSize.x * viewportScale.x),
-               static_cast<GLsizei>(viewportSize.y * viewportScale.y));
-
-    _imguiContext.beginFrame(context);
+    prof::profile(profiler, Profiler::Tag::Panel, [&] {
+        _imguiContext.beginFrame(context, statsHistory, _capabilities.gpuTiming);
+    });
 }
 
-void OGLRenderer::endFrame(const Scene&               scene,
-                           const RenderContext&       context,
-                           const Scene::DebugOptions& debugOptions,
-                           FrameStats&                stats,
-                           Profiler&                  profiler,
-                           const FrameStatsHistory&   statsHistory) {
+void OGLRenderer::endFrame(const Scene&,
+                           const RenderContext& context,
+                           FrameStats&          stats,
+                           Profiler&            profiler) {
 
-    // give the overlay the latest completed memory snapshot
-    stats.renderMemory = _memoryTracker.stats();
+    stats.display = _display;
 
-    _statsOverlay.draw(context, scene, stats, statsHistory, debugOptions, _capabilities.gpuTiming);
-
-    // ImGui's WebGL backend doesn't manage WEBGL_polygon_mode state.
-    // Restore normal polygon rasterization before rendering ImGui.
+    auto& resources = stats.gpuResources;
+    _resourceCache.collect(resources);
+    resources.programs = _resolver->programCount();
 #ifdef A3D_GL_WEB
-    if (_glCapabilities.polygonMode) {
-        glPolygonModeWEBGL(GL_FRONT_AND_BACK, GL_FILL_WEBGL);
-        glDisable(GL_POLYGON_OFFSET_LINE_WEBGL);
-    }
+    ++resources.programs; // presentation
+    // the scene target includes its optional multisample attachments
+    resources.renderTargets = _webSceneTarget->framebuffer ? 1u : 0u;
 #endif
 
-    _imguiContext.endFrame();
-    syncImguiMemoryStats();
+    prof::profile(profiler, Profiler::Tag::Panel, [&] {
+        _statsPanel.draw();
+    });
+
+    // ImGui's WebGL backend doesn't manage WEBGL_polygon_mode state.
+    // restore normal polygon rasterization before presenting the scene and drawing ImGui.
+#ifdef A3D_GL_WEB
+    prof::profile(profiler, Profiler::Tag::RenderSubmit, [&] {
+        if (_capabilities.wireframeRendering) {
+            glPolygonModeWEBGL(GL_FRONT_AND_BACK, GL_FILL_WEBGL);
+            glDisable(GL_POLYGON_OFFSET_LINE_WEBGL);
+        }
+        _webSceneTarget->present(context.defaultFramebuffer(), _fullscreenTriangleVao);
+        _boundPipeline = nullptr;
+    });
+#endif
+
+    prof::profile(profiler, Profiler::Tag::Panel, [&] {
+#ifdef A3D_GL_DESKTOP
+        // ImGui supplies display-encoded colors, including the stats panel
+        glDisable(GL_FRAMEBUFFER_SRGB);
+#endif
+        _imguiContext.endFrame();
+        syncImguiMemoryStats();
+    });
     // publish the final memory state for this completed frame
-    stats.renderMemory = _memoryTracker.stats();
+    resources.memory = _memoryTracker.stats();
 
     A3D_GL_CHECK();
-
-    if (_glCapabilities.drawTimer) {
-        profiler.add(Profiler::Tag::RenderGpu, _drawTimer.end());
-    }
-}
-
-void OGLRenderer::preTraversal(const Scene&               scene,
-                               const RenderContext&       context,
-                               const Scene::DebugOptions& debugOptions,
-                               FrameStats&                stats) {}
-
-void OGLRenderer::postTraversal(const Scene&               scene,
-                                const RenderContext&       context,
-                                const math::mat4&          view,
-                                const vector<Node*>&       lightNodes,
-                                const Scene::DebugOptions& debugOptions,
-                                FrameStats&                stats) {
-    SendEnvironmentUniforms(_glEnvironmentUBO, scene, view, lightNodes, stats);
 }
 
 void OGLRenderer::clear(const ClearCommand& cmd, const RenderContext& context) {
 
-    // bind the framebuffer owned by this RenderContext. for a GLFW window this
-    // is framebuffer 0. QOpenGLWidget supplies its own non-zero framebuffer.
-    const auto fb = context.defaultFramebuffer();
-    const auto fbSize = context.framebufferSize();
+    if (cmd.releaseExpiredResources) {
+        _resourceCache.releaseExpiredResources();
+    }
 
-    glBindFramebuffer(GL_FRAMEBUFFER, fb);
+    _display.collect(context);
+    const auto fbSize = _display.framebufferSize;
+#ifdef A3D_GL_WEB
+    _webSceneTarget->bind();
+    _display.renderSize = {static_cast<uint32_t>(_webSceneTarget->width),
+                           static_cast<uint32_t>(_webSceneTarget->height)};
+    _display.msaaSamples = static_cast<uint32_t>(_webSceneTarget->actualSamples);
+#else
+    // GLFW uses framebuffer 0. QOpenGLWidget supplies its own non-zero framebuffer.
+    const auto framebuffer = context.defaultFramebuffer();
+    glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
+
+    // query the bound scene target on first use, replacement or resize
+    if (_sampleFramebuffer != framebuffer || _display.renderSize != fbSize) {
+        GLint samples = 0;
+        if (fbSize.x && fbSize.y) {
+            glGetIntegerv(GL_SAMPLES, &samples);
+        }
+        _sampleFramebuffer = framebuffer;
+        _display.renderSize = fbSize;
+        _display.msaaSamples = static_cast<uint32_t>(samples);
+    }
+#endif
+#ifdef A3D_GL_DESKTOP
+    // Scene shaders and clear colors are linear. OpenGL encodes writes to sRGB attachments.
+    glEnable(GL_FRAMEBUFFER_SRGB);
+#endif
     glViewport(0, 0, (GLsizei) fbSize.x, (GLsizei) fbSize.y);
 
     // glClear obeys the scissor test. establish the requested clear region
@@ -563,179 +541,241 @@ void OGLRenderer::clear(const ClearCommand& cmd, const RenderContext& context) {
     // clear() may have changed state represented by the cached pipeline,
     // most notably the depth write mask. force the first draw of the frame
     // to reapply its complete pipeline state.
-    _state.pipelineId = INVALID_PIPELINE_ID;
-    _state.material = nullptr;
+    _boundPipeline = nullptr;
 }
 
-void OGLRenderer::renderPacket(DrawPacket& packet, const FrameParams& frame) {
+void OGLRenderer::render(const PassAssembly& assembly, const FrameParams& frame) {
 
-    prof::profile(*frame.profiler, Profiler::Tag::RenderPrep, [&] {
-        resolvePacket(packet, frame);
+    const auto drawPacket = prof::profile(frame.profiler, Profiler::Tag::RenderResolve, [&] {
+        return _resolver->resolve(assembly, frame);
     });
 
-    prof::profile(*frame.profiler, Profiler::Tag::RenderSubmit, [&] {
-        drawPacket(packet, frame);
+    const bool timeDraw = _capabilities.gpuTiming && frame.frameIndex;
+    if (timeDraw) {
+        _drawTimer.begin(*frame.frameIndex);
+    }
+
+    prof::profile(frame.profiler, Profiler::Tag::RenderSubmit, [&] {
+        draw(drawPacket, frame);
     });
+
+    if (timeDraw) {
+        _drawTimer.end();
+    }
 }
 
-unique_ptr<Image> OGLRenderer::snapshot(const RenderContext& context) const {
-    auto framebufferSize = context.framebufferSize();
-    auto framebufferWidth = (unsigned) round(framebufferSize.x);
-    auto framebufferHeight = (unsigned) round(framebufferSize.y);
+Image OGLRenderer::snapshot(const RenderContext& context) const {
 
-    vector<unsigned char> pixelBuf(framebufferWidth * framebufferHeight * 4);
+    constexpr unsigned bytesPerPixel = 4;
+    const auto [width, height] = context.framebufferSize();
+    Buffer pixels {static_cast<std::size_t>(width) * height * bytesPerPixel};
+
     // TODO: SEGV under Plasma Wayland
     // info/solution? https://projects.blender.org/blender/blender/issues/98462#issuecomment-127388
-    glReadPixels(0, 0, (GLsizei) framebufferWidth, (GLsizei) framebufferHeight, GL_RGBA, GL_UNSIGNED_BYTE,
-                 pixelBuf.data());
-    auto buffer = make_unique<Buffer>((std::byte*) pixelBuf.data(), framebufferWidth * framebufferHeight * 4);
-    return make_unique<Image>(std::move(buffer), framebufferWidth, framebufferHeight, 4);
+    glReadPixels(0, 0, static_cast<GLsizei>(width), static_cast<GLsizei>(height), GL_RGBA, GL_UNSIGNED_BYTE,
+                 pixels.data());
+
+    // glReadPixels returns the stored bytes, even after disabling sRGB writes for ImGui.
+    auto encoding = Image::Encoding::Linear;
+#ifdef A3D_GL_DESKTOP
+    GLint readFramebuffer = 0;
+    glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &readFramebuffer);
+    const GLenum attachment = readFramebuffer == 0 ? GL_BACK_LEFT : GL_COLOR_ATTACHMENT0;
+    GLint        colorEncoding = GL_LINEAR;
+    glGetFramebufferAttachmentParameteriv(GL_READ_FRAMEBUFFER, attachment,
+                                          GL_FRAMEBUFFER_ATTACHMENT_COLOR_ENCODING, &colorEncoding);
+    if (colorEncoding == GL_SRGB) {
+        encoding = Image::Encoding::SRGB;
+    }
+#elif defined(A3D_GL_WEB)
+    // The presentation shader has already encoded the canvas.
+    encoding = Image::Encoding::SRGB;
+#endif
+    return Image {std::move(pixels), width, height, bytesPerPixel, true, false, encoding};
 }
 
-// [Renderer Protected Member Functions]
+// [Private Member Functions]
 
-void OGLRenderer::drawBackground(const BackgroundPass& backgroundPass,
-                                 const math::mat4&     view,
-                                 const math::mat4&     proj) {
+void OGLRenderer::draw(const OGLDrawPacket& packet, const FrameParams& frame) {
+    clear(Renderer::ClearCommand {}, frame.context);
 
-    const auto& contents = backgroundPass.contents;
-    if (std::holds_alternative<std::monostate>(contents)) {
-        return;
+    if (packet.backgroundPass) {
+        drawBackground(*packet.backgroundPass, frame);
+    }
+    if (packet.groundPass) {
+        drawGround(*packet.groundPass, frame);
     }
 
-    bindPipeline(backgroundPass.pipelineId);
+    using PassKind = PipelineDesc::PassKind;
+    auto& stats = frame.stats;
 
-    if (const auto* color = get_if<Color>(&contents)) {
+    // the resolver keeps mesh items grouped by pass, even across pipeline changes
+    optional<PassKind> previousPass;
+    const OGLMaterial* boundMaterial = nullptr;
+    for (const auto& item : packet.items) {
+        if (_boundPipeline != &item.pipeline) {
+            bindPipeline(item.pipeline, stats);
+            boundMaterial = nullptr;
+        }
+        if (item.material && item.material != boundMaterial) {
+            bindMaterial(*item.material, stats);
+            boundMaterial = item.material;
+        }
 
-        _skyboxProgram->setUniform("backgroundUsesCubemap", false);
-        _skyboxProgram->setUniform("backgroundColor", color->rgba());
+        auto& program = item.pipeline.program;
+        UploadDrawUniforms(item.source, program);
+        if (item.pipeline.desc.shaderKind == PipelineDesc::ShaderKind::Default) {
+            const mat3 normalMat = transpose(inverse(mat3(frame.view * item.source.model)));
+            program.setUniform("normalMat", normalMat);
+        }
+        UploadMVP(program, item.source.model, frame.view, frame.proj);
+        if (!drawElements(item.element, stats)) {
+            continue;
+        }
+
+        ++stats.submittedItems;
+        const auto pass = item.pipeline.desc.passKind;
+        if (previousPass != pass) {
+            ++stats.renderPasses;
+            previousPass = pass;
+        }
+
+        switch (pass) {
+            case PassKind::Opaque:
+                ++stats.opaqueDrawCalls;
+                break;
+            case PassKind::Mask:
+                ++stats.maskDrawCalls;
+                break;
+            case PassKind::Transparent:
+                ++stats.transparentDrawCalls;
+                break;
+            default:
+                ++stats.otherDrawCalls;
+                break;
+        }
     }
-    else if (const auto* binding = std::get_if<TextureBinding>(&contents)) {
-        const auto& texture = binding->texture();
-        if (!std::holds_alternative<std::shared_ptr<const CubeImage>>(texture)) {
-            log::e()("Skybox requires a CubeImage.");
-            return;
-        }
 
-        const auto pair = _resourceCache.resolveTextureBinding(*binding);
+    if (packet.linesPass) {
+        drawLines(*packet.linesPass, frame);
+    }
+}
 
-        if (!pair.texture || !pair.sampler) {
-            log::e()("Failed to resolve the skybox texture or sampler.");
-            return;
-        }
+void OGLRenderer::drawBackground(const OGLDrawPacket::BackgroundPass& pass, const FrameParams& frame) {
+    bindPipeline(pass.pipeline, frame.stats);
+    auto& program = pass.pipeline.program;
 
-        _skyboxProgram->setUniform("backgroundUsesCubemap", true);
-        _skyboxProgram->bindTexture("cubeSampler", GL_TEXTURE_CUBE_MAP, GL_TEXTURE0, pair.texture, pair.sampler,
-                                    0);
+    const bool usesCubemap = pass.cubemap.texture != 0;
+    program.setUniform("backgroundUsesCubemap", usesCubemap);
+    if (usesCubemap) {
+        program.bindTexture("cubeSampler", GL_TEXTURE_CUBE_MAP, GL_TEXTURE0, pass.cubemap.texture,
+                            pass.cubemap.sampler, 0);
+        ++frame.stats.textureBinds;
     }
     else {
-
-        // background validation should make this unreachable.
-        return;
+        program.setUniform("backgroundColor", pass.color);
     }
+    program.setUniform("backgroundSampleRotation", pass.sampleRotation);
 
-    const mat3 sampleRotation = mat3_cast(inverse(backgroundPass.orientation));
-
-    _skyboxProgram->setUniform("backgroundSampleRotation", sampleRotation);
-
-    bindMeshElement(*(_skyboxMesh->elements().front()));
-
-    // keep the background centered on the viewer.
-    applyMVP(mat4(1.0f), mat4(mat3(view)), proj);
-
-    drawElements();
+    // Keep the background centered on the viewer.
+    UploadMVP(program, mat4(1.0f), mat4(mat3(frame.view)), frame.proj);
+    if (drawElements(pass.element, frame.stats)) {
+        ++frame.stats.otherDrawCalls;
+        ++frame.stats.renderPasses;
+    }
 }
 
-void OGLRenderer::drawGround(const GroundPass& groundPass, const mat4& view, const mat4& proj) {
+void OGLRenderer::drawGround(const OGLDrawPacket::GroundPass& pass, const FrameParams& frame) {
+    bindPipeline(pass.pipeline, frame.stats);
+    auto& program = pass.pipeline.program;
 
-    if (!groundPass.ground) {
-        return;
-    }
+    const auto& ground = pass.ground;
+    const auto& view = frame.view;
+    const mat4  viewProj = frame.proj * view;
 
-    if (groundPass.pipelineId == INVALID_PIPELINE_ID) {
-        return;
-    }
-
-    const auto& ground = *groundPass.ground;
-
-    bindPipeline(groundPass.pipelineId);
-
-    const mat4 viewProj = proj * view;
-
-    _groundProgram->setUniform("viewMat", view);
-    _groundProgram->setUniform("viewProjMat", viewProj);
-    _groundProgram->setUniform("inverseViewProjMat", inverse(viewProj));
+    program.setUniform("viewMat", view);
+    program.setUniform("viewProjMat", viewProj);
+    program.setUniform("inverseViewProjMat", inverse(viewProj));
 
     if (const auto* procedural = get_if<Ground::Procedural>(&ground.fill)) {
 
-        _groundProgram->setUniform("groundFillType", 0u);
+        program.setUniform("groundFillType", 0u);
 
         const auto& grid = get<Ground::Procedural::Grid>(procedural->content);
 
-        _groundProgram->setUniform("groundColor", grid.color.rgb());
+        program.setUniform("groundColor", grid.color.rgb());
 
         const bool minorGridEnabled = grid.minor.has_value();
-        _groundProgram->setUniform("minorGridEnabled", minorGridEnabled);
+        program.setUniform("minorGridEnabled", minorGridEnabled);
         if (minorGridEnabled) {
             const auto& component = *grid.minor;
-            _groundProgram->setUniform("minorGridColor", component.color.rgba());
-            _groundProgram->setUniform("minorGridSpacing", component.spacing);
-            _groundProgram->setUniform("minorGridLineWidthPixels", component.lineWidthPixels);
-            _groundProgram->setUniform("minorGridReliefStrength", component.reliefStrength);
+            program.setUniform("minorGridColor", component.color.rgba());
+            program.setUniform("minorGridSpacing", component.spacing);
+            program.setUniform("minorGridLineWidthPixels", component.lineWidthPixels);
+            program.setUniform("minorGridReliefStrength", component.reliefStrength);
         }
 
         const bool majorGridEnabled = grid.major.has_value();
-        _groundProgram->setUniform("majorGridEnabled", majorGridEnabled);
+        program.setUniform("majorGridEnabled", majorGridEnabled);
         if (majorGridEnabled) {
             const auto& component = *grid.major;
-            _groundProgram->setUniform("majorGridColor", component.color.rgba());
-            _groundProgram->setUniform("majorGridSpacing", component.spacing);
-            _groundProgram->setUniform("majorGridLineWidthPixels", component.lineWidthPixels);
-            _groundProgram->setUniform("majorGridReliefStrength", component.reliefStrength);
+            program.setUniform("majorGridColor", component.color.rgba());
+            program.setUniform("majorGridSpacing", component.spacing);
+            program.setUniform("majorGridLineWidthPixels", component.lineWidthPixels);
+            program.setUniform("majorGridReliefStrength", component.reliefStrength);
         }
 
-        _groundProgram->setUniform("groundSpecularIntensity", grid.specularIntensity);
-        _groundProgram->setUniform("groundSpecularExponent", grid.specularExponent);
+        program.setUniform("groundSpecularIntensity", grid.specularIntensity);
+        program.setUniform("groundSpecularExponent", grid.specularExponent);
     }
     else {
 
-        _groundProgram->setUniform("groundFillType", 1u);
+        program.setUniform("groundFillType", 1u);
 
-        bindMaterial(get<Material>(ground.fill));
+        bindMaterial(*pass.material, frame.stats);
     }
 
     const bool radialFadeEnabled = ground.radialFade.has_value();
-    _groundProgram->setUniform("radialFadeEnabled", radialFadeEnabled);
+    program.setUniform("radialFadeEnabled", radialFadeEnabled);
     if (radialFadeEnabled) {
         const auto& fade = *ground.radialFade;
-        _groundProgram->setUniform("radialFadeColor", fade.color.rgba());
-        _groundProgram->setUniform("radialFadeCenter", fade.center);
-        _groundProgram->setUniform("radialFadeStartDistance", fade.startDistance);
-        _groundProgram->setUniform("radialFadeEndDistance", fade.endDistance);
+        program.setUniform("radialFadeColor", fade.color.rgba());
+        program.setUniform("radialFadeCenter", fade.center);
+        program.setUniform("radialFadeStartDistance", fade.startDistance);
+        program.setUniform("radialFadeEndDistance", fade.endDistance);
     }
 
     const bool horizonHazeEnabled = ground.horizonHaze.has_value();
-    _groundProgram->setUniform("horizonHazeEnabled", horizonHazeEnabled);
+    program.setUniform("horizonHazeEnabled", horizonHazeEnabled);
     if (horizonHazeEnabled) {
         const auto& haze = *ground.horizonHaze;
-        _groundProgram->setUniform("horizonHazeColor", haze.color.rgba());
-        _groundProgram->setUniform("horizonHazeAngularWidth", haze.angularWidth);
+        program.setUniform("horizonHazeColor", haze.color.rgba());
+        program.setUniform("horizonHazeAngularWidth", haze.angularWidth);
     }
 
     glBindVertexArray(_fullscreenTriangleVao);
     glDrawArrays(GL_TRIANGLES, 0, 3);
     glBindVertexArray(0);
+    ++frame.stats.otherDrawCalls;
+    ++frame.stats.triangles;
+    ++frame.stats.renderPasses;
 }
 
-void OGLRenderer::bindPipeline(PipelineId pipelineId) {
-    if (_state.pipelineId == pipelineId) {
-        return;
-    }
+void OGLRenderer::drawLines(const OGLDrawPacket::LinesPass& pass, const FrameParams& frame) {
+    bindPipeline(pass.pipeline, frame.stats);
+    UploadMVP(pass.pipeline.program, pass.model, frame.view, frame.proj);
+    glBindVertexArray(pass.vao);
+    glDrawArrays(GL_LINES, 0, pass.vertexCount);
+    glBindVertexArray(0);
+    ++frame.stats.otherDrawCalls;
+    ++frame.stats.renderPasses;
+}
 
-    const OGLPipeline& pipeline = _resourceCache.pipeline(pipelineId);
-    glUseProgram(pipeline.program);
-    _state.program = pipeline.program;
-    _state.material = nullptr;
+void OGLRenderer::bindPipeline(const OGLPipeline& pipeline, RenderingStats& stats) {
+    if (!_boundPipeline || &_boundPipeline->program != &pipeline.program) {
+        pipeline.program.use();
+        ++stats.programChanges;
+    }
 
     if (pipeline.desc.doubleSided) {
         glDisable(GL_CULL_FACE);
@@ -759,20 +799,9 @@ void OGLRenderer::bindPipeline(PipelineId pipelineId) {
 
 #ifdef A3D_GL_DESKTOP
 
-    switch (pipeline.desc.fillMode) {
-        case Material::FillMode::Fill:
-            glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
-            break;
+    glPolygonMode(GL_FRONT_AND_BACK, pipeline.polygonMode);
 
-        case Material::FillMode::Lines:
-            glPolygonMode(GL_FRONT_AND_BACK, GL_LINE);
-            break;
-
-        case Material::FillMode::Points:
-            glPolygonMode(GL_FRONT_AND_BACK, GL_POINT);
-            break;
-    }
-
+    using PassKind = PipelineDesc::PassKind;
     const bool lineSmooth =
         (pipeline.desc.passKind == PassKind::Lines) || (pipeline.desc.passKind == PassKind::Wireframe);
 
@@ -794,23 +823,8 @@ void OGLRenderer::bindPipeline(PipelineId pipelineId) {
 
 #elif defined(A3D_GL_WEB)
 
-    if (_glCapabilities.polygonMode) {
-        switch (pipeline.desc.fillMode) {
-            case Material::FillMode::Fill:
-                glPolygonModeWEBGL(GL_FRONT_AND_BACK, GL_FILL_WEBGL);
-                break;
-
-            case Material::FillMode::Lines:
-                glPolygonModeWEBGL(GL_FRONT_AND_BACK, GL_LINE_WEBGL);
-                break;
-
-            case Material::FillMode::Points:
-                // WEBGL_polygon_mode does not support point polygon mode.
-                // Explicitly restore fill mode so a previous Lines pipeline
-                // does not leave polygon mode stuck on GL_LINE_WEBGL.
-                glPolygonModeWEBGL(GL_FRONT_AND_BACK, GL_FILL_WEBGL);
-                break;
-        }
+    if (pipeline.polygonMode) {
+        glPolygonModeWEBGL(GL_FRONT_AND_BACK, pipeline.polygonMode);
 
         if (pipeline.desc.polygonOffset) {
             glEnable(GL_POLYGON_OFFSET_LINE_WEBGL);
@@ -823,306 +837,69 @@ void OGLRenderer::bindPipeline(PipelineId pipelineId) {
 
 #endif
 
-    _state.pipelineId = pipelineId;
+    _boundPipeline = &pipeline;
+    ++stats.pipelineChanges;
 }
 
-void OGLRenderer::bindMaterial(const Material& material) {
-    if (_state.material == &material) {
-        return;
+void OGLRenderer::bindMaterial(const OGLMaterial& material, RenderingStats& stats) {
+    auto& program = _boundPipeline->program;
+
+    program.setUniform("specularExponent", material.specularExponent);
+    program.setUniform("locksAmbientWithDiffuse", material.locksAmbientWithDiffuse);
+    if (_boundPipeline->desc.shaderKind == PipelineDesc::ShaderKind::Default) {
+        program.setUniform("alphaMode", static_cast<unsigned>(material.alphaMode));
+        program.setUniform("alphaCutoff", material.alphaCutoff);
     }
-
-    const auto& desc = _resourceCache.pipeline(_state.pipelineId).desc;
-    const auto  kind = desc.shaderKind;
-    if (kind != ShaderKind::Default && kind != ShaderKind::Ground) {
-        return;
-    }
-
-    auto&      program = programForShaderKind(kind);
-    const auto gpu = _resourceCache.resolveMaterial(material);
-
-    program.setUniform("specularExponent", gpu.specularExponent);
-    program.setUniform("locksAmbientWithDiffuse", material.locksAmbientWithDiffuse());
-
-    using UVMapping = TextureBinding::UVMapping;
-    const auto uvChannelFor = [&](const std::optional<UVMapping>& mapping) -> std::optional<unsigned> {
-        if (kind == ShaderKind::Ground) {
-            // Ground generates coordinates from world-space XZ.
-            if (mapping && mapping->channel != 0) {
-                return std::nullopt;
-            }
-            return 0u;
-        }
-
-        if (!mapping || mapping->channel > 1) {
-            return std::nullopt;
-        }
-
-        const auto& layout = GetVertexLayoutDesc(desc.vertexLayoutKey);
-        const auto  semantic = mapping->channel == 0 ? VertexSemantic::TexCoord0 : VertexSemantic::TexCoord1;
-        if (!VertexAccess::FindAttrib(layout, semantic)) {
-            return std::nullopt;
-        }
-
-        return mapping->channel;
-    };
 
     using Type = Material::PropertyType;
+    const auto applyProperty = [&](Type type, const char* contentsName, const char* colorName,
+                                   const char* samplerName, const char* channelName,
+                                   const char* transformName) {
+        const auto  unit = static_cast<unsigned>(type);
+        const auto& property = material.properties[unit];
+        program.setUniform(contentsName, static_cast<unsigned>(property.contents));
 
-    const auto sendProperty = [&](Type type, const Material::Property& property, const char* contentsName,
-                                  const char* colorName, const char* samplerName, const char* channelName,
-                                  const char* transformName) {
-        auto contents = MaterialContentsType::None;
-
-        if (const auto* color = std::get_if<Color>(&property)) {
-            contents = MaterialContentsType::Color;
-            program.setUniform(colorName, color->rgb());
+        if (property.contents == OGLMaterial::Contents::Color) {
+            program.setUniform(colorName, property.color);
         }
-        else if (const auto* binding = std::get_if<TextureBinding>(&property)) {
-            const auto  unit = static_cast<unsigned>(type);
-            const auto& pair = gpu.bindings[unit];
-            const auto& texture = binding->texture();
-
-            const auto& mapping = binding->uvMapping();
-            const auto  channel = uvChannelFor(mapping);
-            if (channel && pair.texture && pair.sampler
-                && std::holds_alternative<std::shared_ptr<const Image>>(texture)) {
-                contents = MaterialContentsType::Texture;
-                program.setUniform(channelName, *channel);
-                program.setUniform(transformName, mapping ? mapping->transform : mat3 {1.0f});
-                program.bindTexture(samplerName, GL_TEXTURE_2D, GL_TEXTURE0 + unit, pair.texture, pair.sampler,
-                                    unit);
+        else if (property.contents == OGLMaterial::Contents::Texture) {
+            if (type == Type::Diffuse || type == Type::Specular) {
+                program.setUniform(colorName, property.color);
             }
-            else {
-                contents = MaterialContentsType::Color;
-                program.setUniform(colorName, Color::Magenta().rgb());
-            }
+            program.setUniform(channelName, property.uvChannel);
+            program.setUniform(transformName, property.uvTransform);
+            program.bindTexture(samplerName, GL_TEXTURE_2D, GL_TEXTURE0 + unit, property.binding.texture,
+                                property.binding.sampler, unit);
+            ++stats.textureBinds;
         }
-
-        program.setUniform(contentsName, static_cast<unsigned>(contents));
     };
 
-    sendProperty(Type::Ambient, material.ambient(), "ambientContentsType", "colors.ambient", "ambientSampler",
-                 "ambientUVChannel", "ambientUVTransform");
-    sendProperty(Type::Diffuse, material.diffuse(), "diffuseContentsType", "colors.diffuse", "diffuseSampler",
-                 "diffuseUVChannel", "diffuseUVTransform");
-    sendProperty(Type::Specular, material.specular(), "specularContentsType", "colors.specular",
-                 "specularSampler", "specularUVChannel", "specularUVTransform");
-    sendProperty(Type::Emission, material.emission(), "emissionContentsType", "colors.emission",
-                 "emissionSampler", "emissionUVChannel", "emissionUVTransform");
-
-    _state.material = &material;
+    applyProperty(Type::Ambient, "ambientContentsType", "colors.ambient", "ambientSampler", "ambientUVChannel",
+                  "ambientUVTransform");
+    applyProperty(Type::Diffuse, "diffuseContentsType", "colors.diffuse", "diffuseSampler", "diffuseUVChannel",
+                  "diffuseUVTransform");
+    applyProperty(Type::Specular, "specularContentsType", "colors.specular", "specularSampler",
+                  "specularUVChannel", "specularUVTransform");
+    applyProperty(Type::Emission, "emissionContentsType", "colors.emission", "emissionSampler",
+                  "emissionUVChannel", "emissionUVTransform");
 }
 
-void OGLRenderer::bindMeshElement(const MeshElement& element) {
-    const OGLPipeline& pipe = _resourceCache.pipeline(_state.pipelineId);
+bool OGLRenderer::drawElements(const OGLMeshElement& element, RenderingStats& stats) {
+    A3D_ASSERT(element.vao);
 
-    const VertexLayout elemLayout = element.vertexLayout();
-    const VertexLayout pipeLayout = pipe.desc.vertexLayoutKey;
-
-    if (elemLayout != pipeLayout) {
-        throw logic_error(std::format("VertexLayout mismatch for pipeline {}: element={}, pipeline={}",
-                                      _state.pipelineId, static_cast<uint32_t>(elemLayout),
-                                      static_cast<uint32_t>(pipeLayout)));
+    glBindVertexArray(element.vao);
+    if (element.indexCount > 0) {
+        glDrawElements(GL_TRIANGLES, static_cast<GLsizei>(element.indexCount), element.indexType, nullptr);
+        stats.triangles += element.indexCount / 3u;
     }
-
-    auto*       e = const_cast<MeshElement*>(&element);
-    const auto& res = _resourceCache.ensureMeshElement(*e);
-
-    glBindVertexArray((GLuint) res.vao);
-
-    _boundElement.vao = (GLuint) res.vao;
-    _boundElement.indexCount = (GLsizei) res.indexCount;
-    _boundElement.indexType = (GLenum) res.indexType; // <-- USE CACHED TYPE
-    _boundElement.vertexCount = (GLsizei) res.vertexCount; // <-- for drawArrays fallback
-}
-
-void OGLRenderer::applyMVP(const mat4& model, const mat4& view, const mat4& proj) {
-
-    if (_state.pipelineId == INVALID_PIPELINE_ID) {
-        return;
-    }
-
-    const auto& pipeline = _resourceCache.pipeline(_state.pipelineId);
-    auto&       program = programForShaderKind(pipeline.desc.shaderKind);
-
-    program.setUniform("modelMat", model);
-    program.setUniform("viewMat", view);
-    program.setUniform("projMat", proj);
-}
-
-void OGLRenderer::drawElements() {
-    if (_boundElement.vao == 0) {
-        return;
-    }
-
-    glBindVertexArray(_boundElement.vao);
-
-    if (_boundElement.indexCount > 0) {
-        glDrawElements(GL_TRIANGLES, _boundElement.indexCount, _boundElement.indexType, (void*) 0);
-    }
-    else if (_boundElement.vertexCount > 0) {
-        // non-indexed fallback
-        glDrawArrays(GL_TRIANGLES, 0, _boundElement.vertexCount);
-    }
-}
-
-void OGLRenderer::drawLines(const LinesPass&     pass,
-                            const RenderContext& context,
-                            const mat4&          view,
-                            const mat4&          proj) {
-    if (pass.pipelineId == INVALID_PIPELINE_ID) {
-        return;
-    }
-    if (pass.lines.empty()) {
-        return;
-    }
-
-    // debug lines follow a different path:
-    // - they upload on-the-fly (not baked into a MeshElement)
-    // - they use their own VAO/VBO (_debugLines)
-    // - they render GL_LINES topology, not GL_TRIANGLES
-    // see drawDebugLines() for why this pattern is separate.
-    // see drawDebugLines() for why this pattern is separate.
-
-    bindPipeline(pass.pipelineId);
-    _debugLines.upload(pass.lines);
-    drawDebugLines(pass.model, view, proj);
-}
-
-// [Protected Member Functions]
-
-void OGLRenderer::resolvePacket(DrawPacket& packet, const FrameParams& frame) {
-    // "resolve / prepare / compile / bake"
-
-    auto resolvePipeline = [&](PipelineId& pipelineId, const PipelineDesc& desc) -> PipelineId {
-        if (pipelineId == INVALID_PIPELINE_ID) {
-            auto& program = programForShaderKind(desc.shaderKind);
-            pipelineId = _resourceCache.ensurePipeline(desc, program.glID());
-        }
-
-        return pipelineId;
-    };
-
-    // background
-    if (!std::holds_alternative<std::monostate>(packet.backgroundPass.contents)) {
-        resolvePipeline(packet.backgroundPass.pipelineId, packet.backgroundPass.desc);
-    }
-
-    // ground
-    if (packet.groundPass.ground) {
-        resolvePipeline(packet.groundPass.pipelineId, packet.groundPass.desc);
+    else if (element.vertexCount > 0) {
+        glDrawArrays(GL_TRIANGLES, 0, static_cast<GLsizei>(element.vertexCount));
+        stats.triangles += element.vertexCount / 3u;
     }
     else {
-        packet.groundPass.pipelineId = INVALID_PIPELINE_ID;
+        return false;
     }
-
-    // main + wireframe items
-    for (auto& di : packet.mainPassItems) {
-        resolvePipeline(di.pipelineId, di.desc);
-    }
-    for (auto& di : packet.wireframePassItems) {
-        resolvePipeline(di.pipelineId, di.desc);
-    }
-
-    // lines
-    if (!packet.linesPass.lines.empty()) {
-        resolvePipeline(packet.linesPass.pipelineId, packet.linesPass.desc);
-    }
-    else {
-        packet.linesPass.pipelineId = INVALID_PIPELINE_ID;
-    }
-}
-
-void OGLRenderer::drawPacket(const DrawPacket& packet, const FrameParams& frame) {
-    // "render / execute / submit / draw"
-
-    clear(Renderer::ClearCommand {}, frame.context);
-
-    if (!std::holds_alternative<std::monostate>(packet.backgroundPass.contents)) {
-        // uses _skyboxMesh internally, binds + draws
-        drawBackground(packet.backgroundPass, frame.view, frame.proj);
-    }
-
-    if (packet.groundPass.ground) {
-        drawGround(packet.groundPass, frame.view, frame.proj);
-    }
-
-    // NOTE: items are already sorted by pass + desc hash, so this will batch nicely
-    for (const auto& di : packet.mainPassItems) {
-        if (di.pipelineId == INVALID_PIPELINE_ID) {
-            continue;
-        }
-        if (!di.element) {
-            continue;
-        }
-
-        bindPipeline(di.pipelineId);
-
-        // only bind material for shaderKinds that use it (bindMaterial() already early-outs)
-        if (di.material) {
-            bindMaterial(*di.material);
-        }
-
-        if (di.desc.shaderKind == ShaderKind::Default) {
-
-            SendDrawUniforms(di, *_defaultProgram);
-
-            const mat3 normalMat = transpose(inverse(mat3(frame.view * di.model)));
-            _defaultProgram->setUniform("normalMat", normalMat);
-        }
-
-        bindMeshElement(*di.element);
-        applyMVP(di.model, frame.view, frame.proj);
-        drawElements();
-    }
-
-    for (const auto& di : packet.wireframePassItems) {
-        if (di.pipelineId == INVALID_PIPELINE_ID) {
-            continue;
-        }
-        if (!di.element) {
-            continue;
-        }
-
-        bindPipeline(di.pipelineId);
-
-        SendDrawUniforms(di, *_wireframeProgram);
-
-        // no bindMaterial (wire shader typically ignores it)
-        bindMeshElement(*di.element);
-        applyMVP(di.model, frame.view, frame.proj);
-        drawElements();
-    }
-
-    drawLines(packet.linesPass, frame.context, frame.view, frame.proj);
-}
-
-// [Private Member Functions]
-
-GLSLProgram& OGLRenderer::programForShaderKind(ShaderKind kind) const {
-    switch (kind) {
-        case ShaderKind::Skybox:
-            return *_skyboxProgram;
-        case ShaderKind::Ground:
-            return *_groundProgram;
-        case ShaderKind::Default:
-            return *_defaultProgram;
-        case ShaderKind::Wireframe:
-            return *_wireframeProgram;
-        case ShaderKind::Lines:
-            return *_linesProgram;
-    }
-    throw runtime_error(std::format("Unsupported shader kind: {}", (uint32_t) kind));
-}
-
-void OGLRenderer::drawDebugLines(const math::mat4& model, const math::mat4& view, const math::mat4& proj) {
-    // helper for debug line geometry which uses a separate VAO/VBO (_debugLines)
-    // and doesn't follow the normal mesh binding pipeline.
-    applyMVP(model, view, proj);
-
-    glBindVertexArray(_debugLines.vao);
-    glDrawArrays(GL_LINES, 0, _debugLines.vertexCount);
-    glBindVertexArray(0);
+    return true;
 }
 
 void OGLRenderer::syncImguiMemoryStats() {
@@ -1155,224 +932,39 @@ namespace {
 
     // [Private Non-Member Functions]
 
-    void LogGLInfo() {
-        const GLubyte* vendor = glGetString(GL_VENDOR);
-        const GLubyte* renderer = glGetString(GL_RENDERER);
-        const GLubyte* version = glGetString(GL_VERSION);
+    RendererInfo ReadRendererInfo() {
+        const auto read = [](GLenum name) {
+            const auto* value = reinterpret_cast<const char*>(glGetString(name));
+            return value ? value : "";
+        };
 
-        log::i()("GL_VENDOR: {}", reinterpret_cast<const char*>(vendor));
-        log::i()("GL_RENDERER: {}", reinterpret_cast<const char*>(renderer));
-        log::i()("GL_VERSION: {}", reinterpret_cast<const char*>(version));
+        RendererInfo info;
+#if defined(A3D_GL_WEB)
+        info.api = "webgl";
+#elif defined(A3D_GL_ES)
+        info.api = "opengl es";
+#else
+        info.api = "opengl";
+#endif
+        info.version = read(GL_VERSION);
+        info.vendor = read(GL_VENDOR);
+        info.gpu = read(GL_RENDERER);
+
+        log::i()("GL_VENDOR: {}", info.vendor);
+        log::i()("GL_RENDERER: {}", info.gpu);
+        log::i()("GL_VERSION: {}", info.version);
+        return info;
     }
 
-    void SendDrawUniforms(const DrawItem& item, GLSLProgram& program) {
+    void UploadMVP(GLSLProgram& program, const mat4& model, const mat4& view, const mat4& proj) {
+        program.setUniform("modelMat", model);
+        program.setUniform("viewMat", view);
+        program.setUniform("projMat", proj);
+    }
+
+    void UploadDrawUniforms(const PassAssembly::Item& item, GLSLProgram& program) {
 
         program.setUniform("tint", item.tint);
-    }
-
-    void SendEnvironmentUniforms(GLuint               glEnvironmentUBO,
-                                 const Scene&         scene,
-                                 const mat4&          view,
-                                 const vector<Node*>& lightNodes,
-                                 FrameStats&          stats) {
-        // block
-
-        EnvironmentBlock environmentStruct {};
-
-        environmentStruct.viewPosition_world = translation(inverse(view));
-
-        // surface
-
-        SurfaceGLSLStruct surfaceStruct {};
-
-        if (const auto& surface = scene.visualWorld()->surface()) {
-
-            if (const auto* plane = get_if<PlaneSurface>(&*surface)) {
-
-                surfaceStruct.type = static_cast<uint32_t>(SurfaceType::Plane);
-                surfaceStruct.planeHeight = plane->height;
-            }
-            else if (const auto* sphere = get_if<SphereSurface>(&*surface)) {
-
-                surfaceStruct.type = static_cast<uint32_t>(SurfaceType::Sphere);
-                surfaceStruct.sphereCenter = sphere->center;
-                surfaceStruct.sphereRadius = sphere->radius;
-            }
-        }
-
-        memcpy(&environmentStruct.surface, &surfaceStruct, sizeof(surfaceStruct));
-
-        // lights
-
-        const mat3 viewRotation = mat3(view);
-
-        auto numLights = lightNodes.size();
-
-        if (scene.visualWorld()->defaultLightingEnabled()) {
-            environmentStruct.defaultLightingEnabled = 1u;
-        }
-        else {
-            environmentStruct.defaultLightingEnabled = 0u;
-
-            stats.lights = numLights;
-
-            vector<AmbientLightGLSLStruct>     ambientStructs;
-            vector<DirectionalLightGLSLStruct> directionalStructs;
-            vector<PointLightGLSLStruct>       pointStructs;
-            vector<SpotLightGLSLStruct>        spotStructs;
-
-            ambientStructs.reserve(MAX_AMBIENT_LIGHTS);
-            directionalStructs.reserve(MAX_DIRECTIONAL_LIGHTS);
-            pointStructs.reserve(MAX_POINT_LIGHTS);
-            spotStructs.reserve(MAX_SPOT_LIGHTS);
-
-            for (unsigned l = 0; l < numLights; ++l) {
-                auto node = lightNodes[l];
-                auto light = node->light().get();
-                auto color = light->color();
-
-                // light_cutoff:
-                // if an attenuated light, first make sure it's not past its cutoff distance.
-                // this is either a hard-coded distance or calcualted based on a minimum attenuation.
-                //
-                // for min attenuation:
-                // https://gamedev.stackexchange.com/a/56934
-                // cuts light off at distance 'd'
-                // when attenuation drops below 'a'.
-                // d = sqrt(1.0 / (Kq * a))
-                //
-                // UPDATE: distance from what? the camera?  that doesn't make sense.
-                // the fragment?  sure, but probably slow.
-                // the vertex?  sure, but maybe messy?
-
-                if (auto ambientLight = dynamic_cast<AmbientLight*>(light)) {
-                    if (ambientStructs.size() < MAX_AMBIENT_LIGHTS) {
-                        AmbientLightGLSLStruct lightStruct {};
-                        lightStruct.color = ambientLight->color().rgba();
-                        ambientStructs.push_back(lightStruct);
-                    }
-                }
-                else if (auto directionalLight = dynamic_cast<DirectionalLight*>(light)) {
-                    if (directionalStructs.size() < MAX_DIRECTIONAL_LIGHTS) {
-                        DirectionalLightGLSLStruct lightStruct {};
-                        lightStruct.color = directionalLight->color().rgba();
-                        lightStruct.intensity = directionalLight->intensity();
-                        lightStruct.direction_eye = normalize(viewRotation * node->worldForward());
-                        directionalStructs.push_back(lightStruct);
-                    }
-                }
-                else if (auto pointLight = dynamic_cast<PointLight*>(light)) {
-                    if (pointStructs.size() < MAX_POINT_LIGHTS) {
-                        PointLightGLSLStruct lightStruct {};
-                        lightStruct.color = pointLight->color().rgba();
-                        lightStruct.intensity = pointLight->intensity();
-                        lightStruct.position_eye = vec3(view * vec4 {node->worldPosition(), 1.0f});
-                        lightStruct.constantAttenuation = pointLight->attenuation().constant;
-                        lightStruct.linearAttenuation = pointLight->attenuation().linear;
-                        lightStruct.quadraticAttenuation = pointLight->attenuation().quadratic;
-                        pointStructs.push_back(lightStruct);
-                    }
-                }
-                else if (auto spotLight = dynamic_cast<SpotLight*>(light)) {
-                    if (spotStructs.size() < MAX_SPOT_LIGHTS) {
-                        SpotLightGLSLStruct lightStruct {};
-                        lightStruct.color = spotLight->color().rgba();
-                        lightStruct.intensity = spotLight->intensity();
-                        lightStruct.position_eye = vec3(view * vec4 {node->worldPosition(), 1.0f});
-                        lightStruct.direction_eye = normalize(viewRotation * node->worldForward());
-                        lightStruct.innerAngleCos = spotLight->innerAngleCos();
-                        lightStruct.outerAngleCos = spotLight->outerAngleCos();
-                        lightStruct.featheringMode = util::enums::to_underlying(spotLight->featheringMode());
-                        lightStruct.constantAttenuation = spotLight->attenuation().constant;
-                        lightStruct.linearAttenuation = spotLight->attenuation().linear;
-                        lightStruct.quadraticAttenuation = spotLight->attenuation().quadratic;
-                        spotStructs.push_back(lightStruct);
-                    }
-                }
-            }
-
-            environmentStruct.numAmbientLights = ambientStructs.size();
-            memcpy(&environmentStruct.ambientLights, ambientStructs.data(),
-                   sizeof(AmbientLightGLSLStruct) * ambientStructs.size());
-
-            environmentStruct.numDirectionalLights = directionalStructs.size();
-            memcpy(&environmentStruct.directionalLights, directionalStructs.data(),
-                   sizeof(DirectionalLightGLSLStruct) * directionalStructs.size());
-
-            environmentStruct.numPointLights = pointStructs.size();
-            memcpy(&environmentStruct.pointLights, pointStructs.data(),
-                   sizeof(PointLightGLSLStruct) * pointStructs.size());
-
-            environmentStruct.numSpotLights = spotStructs.size();
-            memcpy(&environmentStruct.spotLights, spotStructs.data(),
-                   sizeof(SpotLightGLSLStruct) * spotStructs.size());
-        }
-
-        // fog
-
-        FogGLSLStruct fogStruct {};
-
-        if (const auto& fog = scene.visualWorld()->fog()) {
-            fogStruct.color = fog->color.rgba();
-            fogStruct.startDistance = fog->startDistance;
-            fogStruct.endDistance = fog->endDistance;
-            fogStruct.transitionExponent = fog->transitionExponent;
-            fogStruct.enabled = 1u;
-        }
-
-        memcpy(&environmentStruct.fog, &fogStruct, sizeof(fogStruct));
-
-        // atmosphere
-
-        AtmosphereGLSLStruct atmosphereStruct {};
-
-        if (const auto& atmosphere = scene.visualWorld()->atmosphere()) {
-
-            atmosphereStruct.enabled = 1u;
-            atmosphereStruct.scaleHeight = atmosphere->scaleHeight;
-
-            if (atmosphere->haze) {
-
-                atmosphereStruct.haze.color = atmosphere->haze->color.rgba();
-                atmosphereStruct.haze.density = atmosphere->haze->density;
-                atmosphereStruct.haze.enabled = 1u;
-            }
-
-            if (atmosphere->limbGlow) {
-
-                atmosphereStruct.limbGlow.color = atmosphere->limbGlow->color.rgba();
-                atmosphereStruct.limbGlow.intensity = atmosphere->limbGlow->intensity;
-                atmosphereStruct.limbGlow.enabled = 1u;
-            }
-        }
-
-        memcpy(&environmentStruct.atmosphere, &atmosphereStruct, sizeof(atmosphereStruct));
-
-        // send 'em
-
-        //	glBindBuffer(GL_UNIFORM_BUFFER, glEnvironmentUBO);
-        //	glBufferData(GL_UNIFORM_BUFFER, sizeof(EnvironmentBlock), nullptr, GL_DYNAMIC_DRAW); // orphan
-        //	glBufferSubData(GL_UNIFORM_BUFFER, 0, sizeof(EnvironmentBlock), &environmentStruct);
-
-        //	glBindBuffer(GL_UNIFORM_BUFFER, glEnvironmentUBO);
-        //	void* dst = glMapBufferRange(GL_UNIFORM_BUFFER, 0, sizeof(EnvironmentBlock),
-        //								 GL_MAP_WRITE_BIT | GL_MAP_INVALIDATE_BUFFER_BIT);
-        //	memcpy(dst, &environmentStruct, sizeof(EnvironmentBlock));
-        //	glUnmapBuffer(GL_UNIFORM_BUFFER);
-
-        glBindBuffer(GL_UNIFORM_BUFFER, glEnvironmentUBO);
-
-#ifdef A3D_GL_WEB
-        glBufferSubData(GL_UNIFORM_BUFFER, 0, sizeof(EnvironmentBlock), &environmentStruct);
-#else
-        void* dst = glMapBufferRange(GL_UNIFORM_BUFFER, 0, sizeof(EnvironmentBlock),
-                                     GL_MAP_WRITE_BIT | GL_MAP_INVALIDATE_BUFFER_BIT);
-
-        if (dst) {
-            memcpy(dst, &environmentStruct, sizeof(EnvironmentBlock));
-            glUnmapBuffer(GL_UNIFORM_BUFFER);
-        }
-#endif
     }
 
     void ApplyBlendFunction(Material::BlendFunction func) {
@@ -1405,23 +997,23 @@ namespace {
         }
     }
 
-    GLenum GLDepthFuncFromDepthFunc(DepthFunc func) {
+    GLenum GLDepthFuncFromDepthFunc(PipelineDesc::DepthFunc func) {
         switch (func) {
-            case DepthFunc::Less:
+            case PipelineDesc::DepthFunc::Less:
                 return GL_LESS;
-            case DepthFunc::Lequal:
+            case PipelineDesc::DepthFunc::Lequal:
                 return GL_LEQUAL;
-            case DepthFunc::Equal:
+            case PipelineDesc::DepthFunc::Equal:
                 return GL_EQUAL;
-            case DepthFunc::Greater:
+            case PipelineDesc::DepthFunc::Greater:
                 return GL_GREATER;
-            case DepthFunc::Gequal:
+            case PipelineDesc::DepthFunc::Gequal:
                 return GL_GEQUAL;
-            case DepthFunc::Notequal:
+            case PipelineDesc::DepthFunc::Notequal:
                 return GL_NOTEQUAL;
-            case DepthFunc::Always:
+            case PipelineDesc::DepthFunc::Always:
                 return GL_ALWAYS;
-            case DepthFunc::Never:
+            case PipelineDesc::DepthFunc::Never:
                 return GL_NEVER;
         }
         return GL_LESS;

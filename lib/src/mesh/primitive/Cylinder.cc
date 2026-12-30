@@ -18,19 +18,18 @@
 #include "a3d/mesh/VertexFormats.h"
 #include "a3d/visual/material/Material.h"
 
-using namespace a3d::math;
 using namespace std;
 
 namespace a3d {
 
 // [Pubic Static Members]
 
-shared_ptr<Mesh> Cylinder::Mesh(float                      radius,
-                                float                      height,
-                                unsigned                   slices,
-                                unsigned                   segments,
-                                unsigned                   rings,
-                                optional<Material>         material) {
+shared_ptr<Mesh> Cylinder::Mesh(float              radius,
+                                float              height,
+                                unsigned           slices,
+                                unsigned           segments,
+                                unsigned           rings,
+                                optional<Material> material) {
 
     return make_shared<a3d::Mesh>("Cylinder", make_unique<Cylinder>(radius, height, slices, segments, rings),
                                   std::move(material));
@@ -55,7 +54,10 @@ Cylinder::Cylinder(float radius, float height, unsigned slices, unsigned segment
     /// @param start Counterclockwise angle around the z-axis relative to the x-axis.
     /// @param sweep Counterclockwise angle around the z-axis.
 
-    auto cylinder = CappedCylinderMesh {radius, height / 2.0, (int) slices, (int) segments, (int) rings};
+    // Generator uses Z up. A3D uses Y up.
+    auto cylinder = rotateMesh(
+        CappedCylinderMesh {radius, height / 2.0, (int) slices, (int) segments, (int) rings},
+        gml::radians(-90.0), generator::Axis::X);
 
     beginBuild(VertexLayout::PNT, (uint16_t) sizeof(VertexPNT), PrimitiveTopology::Triangles, IndexFormat::U32);
 
@@ -72,10 +74,7 @@ Cylinder::Cylinder(float radius, float height, unsigned slices, unsigned segment
         appendTriangle((uint32_t) t.vertices[0], (uint32_t) t.vertices[1], (uint32_t) t.vertices[2]);
     }
 
-    endBuild(false);
-
-    auto xRotation = rotate(mat4(1.0f), (float) radians(-90.0f), vec3(1.0f, 0.0f, 0.0f));
-    burnTransform(xRotation, true);
+    endBuild();
 }
 
 // [Public Member Functions]

@@ -26,11 +26,12 @@ namespace a3d {
 
 // [Public Lifecycle Functions]
 
-Image::Image(const filesystem::path& path, bool flipVertical, bool flipHorizontal):
-    _buffer {},
+Image::Image(const filesystem::path& path, bool flipVertical, bool flipHorizontal, Encoding encoding):
+    _buffer {0},
     _width {0},
     _height {0},
-    _bytesPerPixel {0} {
+    _bytesPerPixel {0},
+    _encoding {encoding} {
 
     try {
         auto buffer = Buffer(path);
@@ -41,25 +42,28 @@ Image::Image(const filesystem::path& path, bool flipVertical, bool flipHorizonta
     }
 }
 
-Image::Image(const Buffer& buffer, bool flipVertical, bool flipHorizontal):
-    _buffer {},
+Image::Image(const Buffer& buffer, bool flipVertical, bool flipHorizontal, Encoding encoding):
+    _buffer {0},
     _width {0},
     _height {0},
-    _bytesPerPixel {0} {
+    _bytesPerPixel {0},
+    _encoding {encoding} {
 
     loadBuffer(buffer, flipVertical, flipHorizontal);
 }
 
-Image::Image(unique_ptr<Buffer> buffer,
-             unsigned           width,
-             unsigned           height,
-             unsigned           bytesPerPixel,
-             bool               flipVertical,
-             bool               flipHorizontal):
+Image::Image(Buffer   buffer,
+             unsigned width,
+             unsigned height,
+             unsigned bytesPerPixel,
+             bool     flipVertical,
+             bool     flipHorizontal,
+             Encoding encoding):
+    _buffer {std::move(buffer)},
     _width {width},
     _height {height},
     _bytesPerPixel {bytesPerPixel},
-    _buffer {std::move(buffer)} {
+    _encoding {encoding} {
 
     if (flipVertical) {
         Image::flipVertical();
@@ -69,33 +73,12 @@ Image::Image(unique_ptr<Buffer> buffer,
     }
 }
 
-Image::Image(const Image& other):
-    _width {other._width},
-    _height {other._height},
-    _bytesPerPixel {other._bytesPerPixel},
-    _buffer {other._buffer ? make_unique<Buffer>(*other._buffer) : nullptr} {}
-
-Image& Image::operator=(const Image& other) {
-
-    if (this == &other) {
-        return *this;
-    }
-
-    auto buffer = other._buffer ? make_unique<Buffer>(*other._buffer) : nullptr;
-
-    _width = other._width;
-    _height = other._height;
-    _bytesPerPixel = other._bytesPerPixel;
-    _buffer = std::move(buffer);
-
-    return *this;
-}
-
 Image::Image(Image&& other) noexcept:
+    _buffer {std::move(other._buffer)},
     _width {std::exchange(other._width, 0)},
     _height {std::exchange(other._height, 0)},
     _bytesPerPixel {std::exchange(other._bytesPerPixel, 0)},
-    _buffer {std::move(other._buffer)} {}
+    _encoding {std::exchange(other._encoding, Encoding::Linear)} {}
 
 Image& Image::operator=(Image&& other) noexcept {
 
@@ -103,10 +86,11 @@ Image& Image::operator=(Image&& other) noexcept {
         return *this;
     }
 
+    _buffer = std::move(other._buffer);
     _width = std::exchange(other._width, 0);
     _height = std::exchange(other._height, 0);
     _bytesPerPixel = std::exchange(other._bytesPerPixel, 0);
-    _buffer = std::move(other._buffer);
+    _encoding = std::exchange(other._encoding, Encoding::Linear);
 
     return *this;
 }
@@ -129,13 +113,17 @@ unsigned Image::bytesPerPixel() const {
     return _bytesPerPixel;
 }
 
-unique_ptr<Image> Image::inverted() const {
+Image::Encoding Image::encoding() const {
+    return _encoding;
+}
+
+Image Image::inverted() const {
     const unsigned rowBytes = _width * _bytesPerPixel;
     const size_t   size = static_cast<size_t>(rowBytes) * _height;
 
-    auto  out = make_unique<Buffer>(size); // assuming you have a size-ctor
-    auto* dst = reinterpret_cast<unsigned char*>(out->data());
-    auto* src = reinterpret_cast<const unsigned char*>(_buffer->data());
+    Buffer      out {size};
+    auto*       dst = reinterpret_cast<unsigned char*>(out.data());
+    const auto* src = reinterpret_cast<const unsigned char*>(_buffer.data());
 
     const bool hasAlpha = (_bytesPerPixel == 4);
 
@@ -148,17 +136,17 @@ unique_ptr<Image> Image::inverted() const {
         }
     }
 
-    return std::make_unique<Image>(std::move(out), _width, _height, _bytesPerPixel, false, false);
+    return Image {std::move(out), _width, _height, _bytesPerPixel, false, false, _encoding};
 }
 
 const Buffer& Image::buffer() const {
-    return *_buffer;
+    return _buffer;
 }
 
 bool Image::writePNG(const filesystem::path& path) const {
 
     return stbi_write_png(path.string().c_str(), (int) _width, (int) _height, (int) _bytesPerPixel,
-                          _buffer->data(), (int) (_width * _bytesPerPixel))
+                          _buffer.data(), (int) (_width * _bytesPerPixel))
            != 0;
 }
 
@@ -181,10 +169,10 @@ void Image::loadBuffer(const Buffer& inBuf, bool flipVertical, bool flipHorizont
         const size_t rowBytes = static_cast<size_t>(webpWidth) * BYTES_PER_PIXEL;
         const size_t bufferSize = rowBytes * static_cast<size_t>(webpHeight);
 
-        auto buffer = make_unique<Buffer>(bufferSize);
+        Buffer buffer {bufferSize};
 
         auto* decodedData =
-            WebPDecodeRGBAInto(encodedData, encodedSize, reinterpret_cast<uint8_t*>(buffer->data()), bufferSize,
+            WebPDecodeRGBAInto(encodedData, encodedSize, reinterpret_cast<uint8_t*>(buffer.data()), bufferSize,
                                static_cast<int>(rowBytes));
 
         if (!decodedData) {
@@ -219,9 +207,8 @@ void Image::loadBuffer(const Buffer& inBuf, bool flipVertical, bool flipHorizont
             throw runtime_error("Image decode failed.");
         }
 
-        _buffer =
-            make_unique<Buffer>(reinterpret_cast<const std::byte*>(imgData),
-                                static_cast<size_t>(width) * static_cast<size_t>(height) * BYTES_PER_PIXEL);
+        _buffer = Buffer {reinterpret_cast<const std::byte*>(imgData),
+                          static_cast<size_t>(width) * static_cast<size_t>(height) * BYTES_PER_PIXEL};
 
         stbi_image_free(imgData);
 
@@ -250,7 +237,7 @@ void Image::flipVertical() { // "flip"
     unsigned char  temp = 0;
     unsigned       halfHeight = _height / 2;
 
-    auto dPtr = reinterpret_cast<unsigned char*>(_buffer->data());
+    auto dPtr = reinterpret_cast<unsigned char*>(_buffer.data());
 
     for (unsigned r = 0; r < halfHeight; ++r) {
 
@@ -274,7 +261,7 @@ void Image::flipHorizontal() { // "mirror"
         throw std::runtime_error("flipHorizontal requires 4 bytesPerPixel");
     }
 
-    auto*          d = reinterpret_cast<unsigned char*>(_buffer->data());
+    auto*          d = reinterpret_cast<unsigned char*>(_buffer.data());
     const unsigned rowBytes = _width * 4;
 
     for (unsigned r = 0; r < _height; ++r) {

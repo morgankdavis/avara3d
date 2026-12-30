@@ -383,68 +383,59 @@
                 <p class="arch-overline">Rendering</p>
                 <h2 id="rendering-heading">Turning a scene into a frame.</h2>
 
-                <p class="rendering-summary"><a class="arch-api-link" href="api/classa3d_1_1VisualWorld.html"><code>VisualWorld</code></a> coordinates rendering for the active scene. Each frame,
-                    scene traversal gathers the visible cameras, lights, meshes, materials, and transforms into an immutable
-                    snapshot
-                    needed to render the frame. This keeps the mutable scene graph as the application-facing model while giving
-                    rendering a stable set of inputs. The gathered state is then resolved to graphics resources and converted
-                    into
-                    backend-oriented render packets. Packets are sorted by pipeline state before execution, reducing unnecessary
-                    graphics-state
-                    changes. Those packets are consumed by <a class="arch-api-link" href="api/classa3d_1_1Renderer.html"><code>Renderer</code></a>, which owns OpenGL/WebGL execution through the
-                    active
-                    <a class="arch-api-link" href="api/classa3d_1_1RenderContext.html"><code>RenderContext</code></a>. The result is a staged pipeline from scene representation to extracted frame
-                    state to GPU work, rather than rendering logic being embedded throughout scene objects.</p>
+                <p class="rendering-summary"><a class="arch-api-link" href="api/classa3d_1_1VisualWorld.html"><code>VisualWorld</code></a> coordinates rendering for the active scene.
+                    Each frame, SceneGatherer collects visible mesh elements, transforms, materials, lights, and
+                    environment settings. PassAssembler assembles the gathered items into a series of render passes.
+                    PassSorter orders items within each pass to reduce backend state changes and sorts transparent
+                    items back to front. OGLResolver uploads vertex data and textures, frees expired resources, and
+                    assigns resolved OpenGL resource handles to pass items. OGLRenderer then executes each pass by
+                    submitting draw calls through the active
+                    <a class="arch-api-link" href="api/classa3d_1_1RenderContext.html"><code>RenderContext</code></a>.</p>
             </div>
             <div class="render-pipeline"
                  role="img"
-                 aria-label="Scene graph flows through RenderGatherer, GatherOutput, DrawPacketizer, DrawPacket, Renderer, and OpenGL or WebGL.">
+                 aria-label="Scene provides the scene graph. SceneGatherer produces a SceneGlob.
+                             PassAssembler creates a PassAssembly, which PassSorter sorts.
+                             OGLResolver produces an OGLDrawPacket. OGLRenderer issues draw calls.">
 
                 <div>
-                    <small>Scene state</small>
+                    <small>Scene</small>
                     <strong>Scene graph</strong>
                 </div>
 
                 <span>→</span>
 
                 <div>
-                    <small>Gathering</small>
-                    <strong>RenderGatherer</strong>
+                    <small>SceneGatherer</small>
+                    <strong>SceneGlob</strong>
                 </div>
 
                 <span>→</span>
 
                 <div>
-                    <small>Frame snapshot</small>
-                    <strong>GatherOutput</strong>
+                    <small>PassAssembler</small>
+                    <strong>PassAssembly</strong>
                 </div>
 
                 <span>→</span>
 
                 <div>
-                    <small>Packetization</small>
-                    <strong>DrawPacketizer</strong>
+                    <small>PassSorter</small>
+                    <strong>Sorted assembly</strong>
                 </div>
 
                 <span>→</span>
 
                 <div>
-                    <small>Render packet</small>
-                    <strong>DrawPacket</strong>
+                    <small>OGLResolver</small>
+                    <strong>OGLDrawPacket</strong>
                 </div>
 
                 <span>→</span>
 
                 <div>
-                    <small>Execution</small>
-                    <strong><a class="arch-api-link" href="api/classa3d_1_1Renderer.html">Renderer</a></strong>
-                </div>
-
-                <span>→</span>
-
-                <div>
-                    <small>Graphics API</small>
-                    <strong>OpenGL / WebGL</strong>
+                    <small>OGLRenderer</small>
+                    <strong>Draw calls</strong>
                 </div>
 
             </div>

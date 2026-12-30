@@ -11,14 +11,13 @@
 
 #include <memory>
 
+#include "a3d/physics/backend/bullet/BulletMotionState.h"
 #include "a3d/physics/proxy/PhysicsBodyProxy.h"
 
 class btCompoundShape;
 class btRigidBody;
 
 namespace a3d {
-
-class BulletMotionState;
 
 class BulletBodyProxy : public PhysicsBodyProxy {
 
@@ -126,20 +125,21 @@ public:
 private:
     // [Private Member Functions]
 
-    void                               calculateCenterOfMass();
-    void                               rebuildCenterOfMassOffsetShape();
-    void                               calculateMomentOfInertia();
-    void                               syncCcdSettings();
-    void                               syncRollingFrictionAnisotropy();
+    void                             calculateCenterOfMass();
+    void                             rebuildCenterOfMassOffsetShape();
+    void                             calculateMomentOfInertia();
+    void                             syncCcdSettings();
+    void                             syncRollingFrictionAnisotropy();
 
     // [Private Member Variables]
 
-    std::unique_ptr<BulletMotionState> _motionState;
-    std::unique_ptr<btCompoundShape>   _centerOfMassOffsetShape;
-    std::unique_ptr<btRigidBody>       _btBody;
-    bool                               _ccdEnabled;
-    float                              _ccdMotionThreshold;
-    float                              _ccdSweptSphereRadius;
+    // _btBody borrows the motion state and must be destroyed first.
+    BulletMotionState                _motionState;
+    std::unique_ptr<btCompoundShape> _centerOfMassOffsetShape;
+    std::unique_ptr<btRigidBody>     _btBody;
+    bool                             _ccdEnabled;
+    float                            _ccdMotionThreshold;
+    float                            _ccdSweptSphereRadius;
 };
 
 } // namespace a3d

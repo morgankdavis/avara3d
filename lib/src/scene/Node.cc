@@ -29,19 +29,19 @@ namespace a3d {
 // [Public Static Member Functions]
 
 shared_ptr<Node> Node::NamedNode(const string& name) {
-    return make_unique<Node>(name);
+    return make_shared<Node>(name);
 }
 
 shared_ptr<Node> Node::MeshNode(const shared_ptr<Mesh>& mesh) {
-    return make_unique<Node>(mesh);
+    return make_shared<Node>(mesh);
 }
 
 shared_ptr<Node> Node::LightNode(const shared_ptr<Light>& light) {
-    return make_unique<Node>(light);
+    return make_shared<Node>(light);
 }
 
 shared_ptr<Node> Node::CameraNode(const shared_ptr<Camera>& camera) {
-    return make_unique<Node>(camera);
+    return make_shared<Node>(camera);
 }
 
 // [Public Lifecycle Functions]
@@ -502,6 +502,10 @@ weak_ptr<Node> Node::parent() const {
 
 // [Internal Member Functions]
 
+span<const shared_ptr<Node>> Node::childrenView() const noexcept {
+    return _children;
+}
+
 void Node::attachedToParent(Node& parent) {
     log::t()("parent: {:p}", static_cast<void*>(&parent));
 
@@ -726,7 +730,7 @@ AABB Node::aabb(bool vertfit) const {
         out |= mesh()->worldAABB(worldTransform, vertfit);
     }
 
-    for (const auto& child : children()) {
+    for (const auto& child : _children) {
         out |= child->aabb(vertfit);
     }
 

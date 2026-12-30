@@ -16,6 +16,7 @@
 
 #include "a3d/Math.h"
 #include "a3d/scene/HitTestResult.h"
+#include "a3d/visual/VisualWorld.h"
 
 namespace a3d {
 
@@ -184,6 +185,7 @@ public:
         unsigned staticBodies {0};
         unsigned dynamicBodies {0};
         unsigned kinematicBodies {0};
+        unsigned sleepingBodies {0};
         unsigned primitiveShapes {0};
         unsigned boundingBoxShapes {0};
         unsigned convexHullShapes {0};
@@ -203,7 +205,7 @@ public:
 
     Inventory          inventory() const;
 
-    void               appendDebugLines(std::vector<Line>& out) const;
+    void               appendDebugLines(std::vector<Line>& out, VisualWorld::DebugOptions debugOptions) const;
 
     PhysicsWorldProxy* proxy() const;
 

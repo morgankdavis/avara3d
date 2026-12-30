@@ -8,6 +8,11 @@
 
 #include "Scratch.h"
 
+#include <format>
+#include <limits>
+#include <string>
+#include <string_view>
+
 #include "a3d/a3d.h"
 
 using namespace a3d;
@@ -35,7 +40,26 @@ namespace {
 // [Public Lifecycle Functions]
 
 Scratch::Scratch(int argc, char* argv[]):
-    Application(argc, argv, APP_LOG_LEVEL) {}
+    Application(argc, argv, APP_LOG_LEVEL),
+    _degreesPerSecond {30},
+    _reverse {false},
+    _bananaExpanded {true},
+    _panelScale {1.0f},
+    _panelMaxHeight {400},
+    _panelInteractive {true},
+    _random {42},
+    _plotStep {0},
+    _sine {},
+    _noise {},
+    _spikes {},
+    _steps {},
+    _markers {} {
+
+    // Start with a full history so the first frame exercises the entire plot.
+    for (size_t i = 0; i < _sine.size(); ++i) {
+        samplePlots();
+    }
+}
 
 Scratch::~Scratch() = default;
 
@@ -48,6 +72,8 @@ unique_ptr<Scene> Scratch::init() {
         _window->cursorCaptured(CAPTURE_CURSOR);
 
         auto visualWorld = make_unique<VisualWorld>(*_window);
+        visualWorld->statsPanelVisible(true);
+        visualWorld->debugOptions(VisualWorld::DebugOptions::ShowMeshBounds);
 
         visualWorld->background(Color(u8vec3 {109, 136, 164}));
 
@@ -93,7 +119,6 @@ unique_ptr<Scene> Scratch::init() {
 
         auto scene =
             make_unique<Scene>(std::move(visualWorld), std::move(physicsWorld), Window::InputContext());
-        scene->debugOptions(Scene::DebugOptions::ShowStatsOverlay | Scene::DebugOptions::ShowMeshBounds);
 
         auto groundNode = Node::NamedNode("Ground");
         groundNode->orientation(math::quaternion({1.0f, 0.0f, 0.0f}, radians(-90.0f)));
@@ -240,66 +265,29 @@ void Scratch::inputDidUpdate(Runner&                         runner,
         scene.visualWorld()->pointOfView(cameraNodes[2]);
     }
 
-    using DebugOptions = Scene::DebugOptions;
+    using DebugOptions = VisualWorld::DebugOptions;
+    auto& world = *scene.visualWorld();
 
     if (input.keyPressed(Key::F)) {
-        if (util::bitmask::contains(scene.debugOptions(), DebugOptions::ShowMeshWireframes)) {
-            scene.debugOptions(util::bitmask::remove(scene.debugOptions(), DebugOptions::ShowMeshWireframes));
-        }
-        else {
-            scene.debugOptions(util::bitmask::add(scene.debugOptions(), DebugOptions::ShowMeshWireframes));
-        }
+        world.debugOptions(world.debugOptions() ^ DebugOptions::ShowMeshWireframes);
     }
     if (input.keyPressed(Key::B)) {
-        if (util::bitmask::contains(scene.debugOptions(), DebugOptions::ShowMeshBounds)) {
-            scene.debugOptions(util::bitmask::remove(scene.debugOptions(), DebugOptions::ShowMeshBounds));
-        }
-        else {
-            scene.debugOptions(util::bitmask::add(scene.debugOptions(), DebugOptions::ShowMeshBounds));
-        }
+        world.debugOptions(world.debugOptions() ^ DebugOptions::ShowMeshBounds);
     }
     if (input.keyPressed(Key::I)) {
-        if (util::bitmask::contains(scene.debugOptions(), DebugOptions::ShowStatsOverlay)) {
-            scene.debugOptions(util::bitmask::remove(scene.debugOptions(), DebugOptions::ShowStatsOverlay));
-        }
-        else {
-            scene.debugOptions(util::bitmask::add(scene.debugOptions(), DebugOptions::ShowStatsOverlay));
-        }
+        world.statsPanelVisible(!world.statsPanelVisible());
     }
     if (input.keyPressed(Key::P)) {
-        if (util::bitmask::contains(scene.debugOptions(), DebugOptions::ShowPhysicsBounds)) {
-            scene.debugOptions(util::bitmask::remove(scene.debugOptions(), DebugOptions::ShowPhysicsBounds));
-        }
-        else {
-            scene.debugOptions(util::bitmask::add(scene.debugOptions(), DebugOptions::ShowPhysicsBounds));
-        }
+        world.debugOptions(world.debugOptions() ^ DebugOptions::ShowPhysicsBounds);
     }
     if (input.keyPressed(Key::G)) {
-        if (util::bitmask::contains(scene.debugOptions(), DebugOptions::ShowPhysicsWireframes)) {
-            scene.debugOptions(util::bitmask::remove(scene.debugOptions(),
-                                                     DebugOptions::ShowPhysicsWireframes));
-        }
-        else {
-            scene.debugOptions(util::bitmask::add(scene.debugOptions(), DebugOptions::ShowPhysicsWireframes));
-        }
+        world.debugOptions(world.debugOptions() ^ DebugOptions::ShowPhysicsWireframes);
     }
     if (input.keyPressed(Key::C)) {
-        if (util::bitmask::contains(scene.debugOptions(), DebugOptions::ShowPhysicsContactPoints)) {
-            scene.debugOptions(util::bitmask::remove(scene.debugOptions(),
-                                                     DebugOptions::ShowPhysicsContactPoints));
-        }
-        else {
-            scene.debugOptions(util::bitmask::add(scene.debugOptions(),
-                                                  DebugOptions::ShowPhysicsContactPoints));
-        }
+        world.debugOptions(world.debugOptions() ^ DebugOptions::ShowPhysicsContactPoints);
     }
     if (input.keyPressed(Key::N)) {
-        if (util::bitmask::contains(scene.debugOptions(), DebugOptions::ShowPhysicsNormals)) {
-            scene.debugOptions(util::bitmask::remove(scene.debugOptions(), DebugOptions::ShowPhysicsNormals));
-        }
-        else {
-            scene.debugOptions(util::bitmask::add(scene.debugOptions(), DebugOptions::ShowPhysicsNormals));
-        }
+        world.debugOptions(world.debugOptions() ^ DebugOptions::ShowPhysicsNormals);
     }
 
     if (input.keyPressed(Key::V)) {
@@ -321,12 +309,169 @@ void Scratch::inputDidUpdate(Runner&                         runner,
 
 void Scratch::sceneWillStep(Runner& runner, Scene& scene, const Scene::StepInfo& info) {
 
+    samplePlots();
+
     if (auto bananaNode = _bananaNode.lock()) {
-        // rotate the banana at 30 degrees per second
-        const float rotation = static_cast<float>(info.deltaTime) * radians(-30.0f);
+        const float speed = static_cast<float>(_reverse ? _degreesPerSecond : -_degreesPerSecond);
+        const float rotation = static_cast<float>(info.deltaTime) * radians(speed);
         const auto  rotationY = math::quaternion({0.0f, 1.0f, 0.0f}, rotation);
         bananaNode->orientation(rotationY * bananaNode->orientation());
     }
+}
+
+void Scratch::frameDidBegin(Runner& runner, Scene&, VisualWorld& world, const VisualWorld::RenderInfo& info) {
+
+    // Keep these controls available even when the main panel ignores input.
+    {
+        ui::Panel layout("scratch-layout", {.padding = {.bottom = 12.0f, .right = 12.0f},
+                                            .anchor = ui::Panel::Anchor::BottomRight,
+                                            .scale = 0.75f});
+        layout.section("main panel", {}, {.top = 0.0f, .bottom = 4.0f});
+
+        const auto scaleOption = [&](string_view label, float scale) {
+            if (layout.option(label, _panelScale == scale)) {
+                _panelScale = scale;
+            }
+        };
+        layout.segmentedRow(4);
+        scaleOption("0.75x", 0.75f);
+        scaleOption("1x", 1.0f);
+        scaleOption("1.25x", 1.25f);
+        scaleOption("1.5x", 1.5f);
+        layout.toggle("interactive", _panelInteractive, {.top = 4.0f});
+        layout.slider("max height", _panelMaxHeight, 120, 400);
+    }
+
+    // The bottom-right controls stay at a fixed scale as the main panel changes size.
+    constexpr float LAYOUT_SPACE {92.0f};
+    ui::Panel panel("scratch", {.padding = {.top = 12.0f, .bottom = LAYOUT_SPACE / _panelScale, .right = 12.0f},
+                                .scale = _panelScale,
+                                .interactive = _panelInteractive,
+                                .maxHeight = static_cast<float>(_panelMaxHeight)});
+
+    if (panel.section("plots", std::format("{} samples", _sine.size()), {.collapsible = true},
+                      {.top = 0.0f, .bottom = 2.0f})) {
+        const size_t oldest = _plotStep % _sine.size();
+        const size_t latest = oldest == 0 ? _sine.size() - 1 : oldest - 1;
+        const auto noise = math::is_finite(_noise[latest]) ? std::format("{:.2f}", _noise[latest]) : "--";
+
+        panel.indent();
+        panel.plot(_sine, {.label = "sine",
+                           .value = std::format("{:.2f}", _sine[latest]),
+                           .minimum = -1.0f,
+                           .maximum = 1.0f,
+                           .offset = oldest});
+        panel.plot(_noise, {.label = "noise", .value = noise, .height = 24.0f, .offset = oldest});
+        panel.plot(_spikes, {.label = "spikes",
+                             .value = std::format("{:.2f}", _spikes[latest]),
+                             .height = 24.0f,
+                             .minimum = 0.0f,
+                             .offset = oldest});
+        panel.plot(_steps, {.label = "steps",
+                            .value = std::format("{:.0f}", _steps[latest]),
+                            .height = 24.0f,
+                            .minimum = 0.0f,
+                            .maximum = 4.0f,
+                            .offset = oldest,
+                            .markers = _markers,
+                            .stepped = true});
+        panel.plot({}, {.label = "empty", .value = "unavailable", .height = 24.0f});
+        panel.unindent();
+    }
+
+    const bool paused = runner.simulationPaused();
+    const auto step = to_string(info.simulationStepCount);
+    if (panel.section("simulation", paused ? "paused" : "step " + step,
+                      {.uppercase = true, .collapsible = true})) {
+        panel.indent();
+        panel.value("step #", step);
+        panel.row(2);
+        if (panel.button(paused ? "Resume" : "Pause")) {
+            runner.simulationPaused(!paused);
+        }
+        if (panel.button("Step")) {
+            runner.simulationPaused(true);
+            runner.requestSimulationStep();
+        }
+        panel.text("Step pauses, then advances.", {.top = 2.0f, .bottom = 6.0f});
+
+        float scale = static_cast<float>(runner.timeScale());
+        if (panel.slider("time scale", scale, 0.1f, 2.0f, "%.2fx")) {
+            runner.timeScale(scale);
+        }
+        const auto preset = [&](string_view label, float value) {
+            if (panel.subOption(label, scale == value)) {
+                runner.timeScale(value);
+            }
+        };
+        panel.indent(8.0f);
+        panel.segmentedRow(4);
+        preset("0.25x", 0.25f);
+        preset("0.5x", 0.5f);
+        preset("1x", 1.0f);
+        preset("2x", 2.0f);
+        panel.unindent();
+        panel.unindent();
+    }
+
+    const auto speed = to_string(_degreesPerSecond) + " deg/s";
+    if (panel.section("banana", speed, _bananaExpanded)) {
+        panel.indent();
+        panel.segmentedRow(2);
+        if (panel.option("Forward", !_reverse)) {
+            _reverse = false;
+        }
+        if (panel.option("Reverse", _reverse)) {
+            _reverse = true;
+        }
+        panel.slider("speed", _degreesPerSecond, 1, 180, "%d deg/s");
+        panel.unindent();
+    }
+
+    using Debug = VisualWorld::DebugOptions;
+    const auto enabled = [&](Debug flag) {
+        return util::bitmask::contains(world.debugOptions(), flag);
+    };
+    bool stats = world.statsPanelVisible();
+    const int active = enabled(Debug::ShowMeshBounds) + enabled(Debug::ShowMeshWireframes) + stats;
+    if (panel.section("display", to_string(active) + " active",
+                      {.collapsible = true, .initiallyExpanded = false, .showSummaryWhenExpanded = true})) {
+        const auto debugToggle = [&](string_view label, Debug flag) {
+            bool checked = enabled(flag);
+            if (panel.toggle(label, checked)) {
+                const auto options = world.debugOptions();
+                world.debugOptions(checked ? util::bitmask::add(options, flag)
+                                           : util::bitmask::remove(options, flag));
+            }
+        };
+        panel.indent();
+        debugToggle("mesh bounds", Debug::ShowMeshBounds);
+        debugToggle("wireframe", Debug::ShowMeshWireframes);
+        if (panel.toggle("stats", stats)) {
+            world.statsPanelVisible(stats);
+        }
+        panel.unindent();
+    }
+
+    panel.spacer(8.0f);
+    const auto pointer = panel.hovered() ? "over panel" : "outside panel";
+    panel.value("pointer", _panelInteractive ? pointer : "ignored");
+}
+
+// [Private Member Functions]
+
+void Scratch::samplePlots() {
+
+    constexpr array<float, 8> STEPS {1, 2, 1, 0, 4, 2, 3, 1};
+    const size_t tick = _plotStep++;
+    const size_t i = tick % _sine.size();
+    const float noise = static_cast<float>(_random() % 1000) / 1000.0f;
+
+    _sine[i] = math::sin(math::TWO_PI * static_cast<float>(tick % 120) / 120.0f);
+    _noise[i] = tick % 96 < 10 ? numeric_limits<float>::quiet_NaN() : noise;
+    _spikes[i] = tick % 53 == 0 ? 1.0f : 0.1f + noise * 0.1f;
+    _steps[i] = STEPS[(tick / 15) % STEPS.size()];
+    _markers[i] = tick % 120 == 60 ? 1.0f : 0.0f;
 }
 
 } // namespace sandbox::scratch

@@ -9,9 +9,12 @@
 #ifndef AVARA3D_PROFILE_PROFILER_H
 #define AVARA3D_PROFILE_PROFILER_H
 
+#include <array>
 #include <chrono>
+#include <cstddef>
 #include <map>
 #include <string>
+#include <type_traits>
 
 namespace a3d {
 
@@ -22,18 +25,29 @@ public:
 
     enum class Tag {
         Frame,
-        EngineCpu,
-        RenderPrep,
+        Render,
+        RenderGather,
+        RenderAssemble,
+        RenderSort,
+        RenderResolve,
         RenderSubmit,
-        RenderGpu,
+        Panel,
         Present,
         Physics,
-        Application
+        RunnerUpdate,
+        InputDidUpdate,
+        SceneWillStep,
+        SceneDidStep,
+        FrameDidBegin,
+        ContactDidBegin,
+        ContactDidContinue,
+        ContactDidEnd,
+        Count ///< Number of timing tags. Keep this last.
     };
 
     // [Internal Lifecycle Functions]
 
-    Profiler() = default;
+    Profiler() noexcept(std::is_nothrow_default_constructible_v<decltype(_keyedSamples)>);
 
     Profiler(const Profiler&)            = delete;
     Profiler& operator=(const Profiler&) = delete;
@@ -50,15 +64,19 @@ public:
     // void                     subtract(Tag tag, std::chrono::nanoseconds ns); // ! untested
     // void                     subtract(const std::string& key, std::chrono::nanoseconds ns); // ! untested
 
-    std::chrono::nanoseconds time(Tag tag);
+    std::chrono::nanoseconds time(Tag tag) const;
     std::chrono::nanoseconds time(const std::string& key); // ! untested
 
     void                     reset();
 
 private:
+    // [Private Constants]
+
+    static constexpr std::size_t                    TAG_COUNT = static_cast<std::size_t>(Tag::Count);
+
     // [Private Member Variables]
 
-    std::map<Tag, std::chrono::nanoseconds>         _taggedSamples;
+    std::array<std::chrono::nanoseconds, TAG_COUNT> _taggedSamples;
     std::map<std::string, std::chrono::nanoseconds> _keyedSamples;
 };
 

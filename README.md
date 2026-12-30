@@ -9,10 +9,27 @@ Avara3D combines real-time rendering, rigid-body physics, and fixed-step simulat
 - A scene-oriented C++20 API
 - Fixed-step simulation with pause, single-step, and bounded catch-up
 - Rigid-body simulation via Bullet Physics with static, dynamic, and kinematic bodies and reusable collision shapes
-- OpenGL / WebGL rendering pipeline divided into scene gathering, draw packetization, and backend execution
+- OpenGL / WebGL rendering pipeline divided into scene gathering, render packetization, and backend execution
 - Separate subsystems for simulation, physics, rendering, input, and tooling
 - Native Linux, macOS, and Windows targets plus WebAssembly browser builds
 - Runtime statistics, CPU/GPU timing, memory usage, and debug visualization
+
+## SDK packages
+
+Each archive extracts to a directory named after the archive without its extension.
+Open `manifest.toml` in that directory to identify the SDK version, build, target
+architectures, compiler, minimum C++ standard and source revision. macOS packages
+list the deployment target when configured. Windows builds using the MSVC ABI
+also identify the C++ runtime library.
+
+Local CMake installs include the same manifest under
+`packaged/avara3d/<platform>/<configuration>/` in the build directory. Local builds
+use build number zero and the UTC install time. CI builds use the pipeline number
+and creation time. Source fields are empty when the corresponding Git information
+is unavailable.
+
+The download site publishes a separate `downloads.json` catalog and `SHA256SUMS`
+alongside each channel's archives.
 
 ## Building
 
@@ -116,6 +133,11 @@ cd avara3d
 cmake --preset debug -DCMAKE_C_COMPILER=clang-cl -DCMAKE_CXX_COMPILER=clang-cl
 cmake --build --preset debug
 ```
+
+Standalone Windows builds with MSVC or clang-cl default to the static runtime (`/MTd` for
+Debug, `/MT` otherwise). Use `/MT` when linking against the packaged Release `avara3d.lib`.
+To override the default, set `CMAKE_MSVC_RUNTIME_LIBRARY` when configuring the build.
+When added with `add_subdirectory`, A3D inherits the parent project's runtime selection.
 
 ### Web / Emscripten
 

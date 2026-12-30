@@ -33,7 +33,6 @@
 #include "a3d/physics/PhysicsWorld.h"
 #include "a3d/physics/shape/PhysicsShape.h"
 #include "a3d/physics/backend/bullet/BulletBodyProxy.h"
-#include "a3d/physics/backend/bullet/BulletDebugDrawer.h"
 #include "a3d/physics/backend/bullet/BulletUtilities.h"
 #include "a3d/profile/Profile.h"
 #include "a3d/scene/Node.h"
@@ -76,7 +75,7 @@ namespace {
 
     // [Private Non-Member Prototypes]
 
-    btIDebugDraw::DebugDrawModes BTDebugDrawModesForA3DDebugOptions(const Scene::DebugOptions& options);
+    btIDebugDraw::DebugDrawModes BTDebugDrawModesForA3DDebugOptions(VisualWorld::DebugOptions options);
     string                       BTDebugDrawModesString(btIDebugDraw::DebugDrawModes modes);
     int                          PickNumBTThreads(btITaskScheduler* scheduler);
 
@@ -133,19 +132,19 @@ BulletWorldProxy::BulletWorldProxy(PhysicsWorld& world):
         return btSqrt(body0->getFriction() * body1->getFriction());
     };
 
-//	_btScheduler = btGetOpenMPTaskScheduler();
-//	if (!_btScheduler) _btScheduler = btGetTBBTaskScheduler();
-//	if (!_btScheduler) _btScheduler = btGetPPLTaskScheduler();
-//	if (!_btScheduler) {
-//		_ownedScheduler.reset(btCreateDefaultTaskScheduler());
-//		_btScheduler = _ownedScheduler.get();
-//	}
-//
-//	_prevScheduler = btGetTaskScheduler();
-//	btSetTaskScheduler(_btScheduler);
-//
-//	const int numThreads = PickNumBTThreads(_btScheduler);
-//	_btScheduler->setNumThreads(numThreads);
+    //	_btScheduler = btGetOpenMPTaskScheduler();
+    //	if (!_btScheduler) _btScheduler = btGetTBBTaskScheduler();
+    //	if (!_btScheduler) _btScheduler = btGetPPLTaskScheduler();
+    //	if (!_btScheduler) {
+    //		_ownedScheduler.reset(btCreateDefaultTaskScheduler());
+    //		_btScheduler = _ownedScheduler.get();
+    //	}
+    //
+    //	_prevScheduler = btGetTaskScheduler();
+    //	btSetTaskScheduler(_btScheduler);
+    //
+    //	const int numThreads = PickNumBTThreads(_btScheduler);
+    //	_btScheduler->setNumThreads(numThreads);
 
     _prevScheduler = btGetTaskScheduler();
 
@@ -219,8 +218,7 @@ BulletWorldProxy::BulletWorldProxy(PhysicsWorld& world):
                                                            _btSolverPool.get(), _btSolverMt.get(),
                                                            _btCollisionConfiguration.get());
     _btWorld->setGravity(BTVector3FromA3DVec3(world.gravity()));
-    _btDebugDrawer = std::make_unique<BulletDebugDrawer>();
-    _btWorld->setDebugDrawer(_btDebugDrawer.get());
+    _btWorld->setDebugDrawer(&_btDebugDrawer);
 
     _debugLines.clear();
 }
@@ -718,10 +716,21 @@ PhysicsWorld::Inventory BulletWorldProxy::inventory() const {
 
     std::scoped_lock lock(_btMutex);
 
+    // Bullet also keeps kinematic bodies in its non-static list
+    unsigned sleepingBodies = 0;
+    const auto& bodies = _btWorld->getNonStaticRigidBodies();
+    for (int i = 0; i < bodies.size(); ++i) {
+        const auto* body = bodies[i];
+        if (!body->isStaticOrKinematicObject() && body->getActivationState() == ISLAND_SLEEPING) {
+            ++sleepingBodies;
+        }
+    }
+
     return {
         .staticBodies = _inventoryState.staticBodies,
         .dynamicBodies = _inventoryState.dynamicBodies,
         .kinematicBodies = _inventoryState.kinematicBodies,
+        .sleepingBodies = sleepingBodies,
         .primitiveShapes = static_cast<unsigned>(_inventoryState.primitiveShapeRefs.size()),
         .boundingBoxShapes = static_cast<unsigned>(_inventoryState.boundingBoxShapeRefs.size()),
         .convexHullShapes = static_cast<unsigned>(_inventoryState.convexHullShapeRefs.size()),
@@ -730,7 +739,7 @@ PhysicsWorld::Inventory BulletWorldProxy::inventory() const {
     };
 }
 
-void BulletWorldProxy::appendDebugLines(vector<Line>& out, Scene::DebugOptions debugOptions) {
+void BulletWorldProxy::appendDebugLines(vector<Line>& out, VisualWorld::DebugOptions debugOptions) {
 
     static constexpr float DEBUG_LINE_UPDATE_RATE = 30.0f;
 
@@ -741,7 +750,7 @@ void BulletWorldProxy::appendDebugLines(vector<Line>& out, Scene::DebugOptions d
     const auto debugMode = BTDebugDrawModesForA3DDebugOptions(debugOptions);
     // see note in BTDebugDrawModesForA3DDebugOptions()
     const bool showPhysicsFrames =
-        util::bitmask::contains(debugOptions, Scene::DebugOptions::ShowPhysicsFrames);
+        util::bitmask::contains(debugOptions, VisualWorld::DebugOptions::ShowPhysicsFrames);
     const auto now = chrono::steady_clock::now();
 
     const auto modeValue = static_cast<int>(debugMode) | (showPhysicsFrames ? btIDebugDraw::DBG_DrawFrames : 0);
@@ -757,8 +766,8 @@ void BulletWorldProxy::appendDebugLines(vector<Line>& out, Scene::DebugOptions d
     if (modeChanged || now >= _nextDebugLineUpdate) {
         std::scoped_lock lock(_btMutex);
 
-        _btDebugDrawer->setDebugMode(debugMode);
-        _btDebugDrawer->clear();
+        _btDebugDrawer.setDebugMode(debugMode);
+        _btDebugDrawer.clear();
 
         _btWorld->debugDrawWorld();
 
@@ -789,13 +798,13 @@ void BulletWorldProxy::appendDebugLines(vector<Line>& out, Scene::DebugOptions d
                         btMax(btScalar(0.0), aabbMax.z()) + margin.z(),
                     };
 
-                    _btDebugDrawer->drawFrame(body->getCenterOfMassTransform(), frameSize,
-                                              PHYSICS_DEBUG_FRAME_TIP_MARGIN);
+                    _btDebugDrawer.drawFrame(body->getCenterOfMassTransform(), frameSize,
+                                             PHYSICS_DEBUG_FRAME_TIP_MARGIN);
                 }
             }
         }
 
-        _debugLines = std::move(_btDebugDrawer->lines());
+        _debugLines = _btDebugDrawer.lines();
         _debugDrawMode = modeValue;
         _nextDebugLineUpdate = now + DEBUG_LINE_UPDATE_INTERVAL;
     }
@@ -1013,9 +1022,9 @@ namespace {
 
     // [Private Non-Member Functions]
 
-    btIDebugDraw::DebugDrawModes BTDebugDrawModesForA3DDebugOptions(const Scene::DebugOptions& options) {
+    btIDebugDraw::DebugDrawModes BTDebugDrawModesForA3DDebugOptions(VisualWorld::DebugOptions options) {
 
-        using DebugOptions = Scene::DebugOptions;
+        using DebugOptions = VisualWorld::DebugOptions;
 
         btIDebugDraw::DebugDrawModes btModes = btIDebugDraw::DBG_NoDebug;
 

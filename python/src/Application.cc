@@ -36,28 +36,15 @@ protected:
     }
 
     bool shouldContinue(const a3d::Scene& scene) override {
-        PYBIND11_OVERRIDE_NAME(
-                bool,
-                a3d::Application,
-                "should_continue",
-                shouldContinue,
-                std::cref(scene));
+        PYBIND11_OVERRIDE_NAME(bool, a3d::Application, "should_continue", shouldContinue, std::cref(scene));
     }
 
-    void frameDidBegin(
-        a3d::Runner&                         runner,
-        a3d::Scene&                          scene,
-        a3d::VisualWorld&                    visualWorld,
-        const a3d::VisualWorld::RenderInfo& info) override {
-        PYBIND11_OVERRIDE_NAME(
-                void,
-                a3d::Application,
-                "frame_did_begin",
-                frameDidBegin,
-                std::ref(runner),
-                std::ref(scene),
-                std::ref(visualWorld),
-                a3d::VisualWorld::RenderInfo {info});
+    void frameDidBegin(a3d::Runner&                        runner,
+                       a3d::Scene&                         scene,
+                       a3d::VisualWorld&                   visualWorld,
+                       const a3d::VisualWorld::RenderInfo& info) override {
+        PYBIND11_OVERRIDE_NAME(void, a3d::Application, "frame_did_begin", frameDidBegin, std::ref(runner),
+                               std::ref(scene), std::ref(visualWorld), a3d::VisualWorld::RenderInfo {info});
     }
 };
 

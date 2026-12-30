@@ -10,9 +10,9 @@
 #define AVARA3D_UTIL_FLOW_H
 
 #include <chrono>
+#include <cstddef>
 #include <cstdint>
 #include <functional>
-#include <memory>
 #include <mutex>
 #include <optional>
 #include <source_location>
@@ -40,20 +40,16 @@ inline std::size_t callsite_key(std::source_location loc) {
     return h;
 }
 
-// Per-(State type, TU) map keyed by callsite.
+// Entries are never erased, and rehashing preserves references to the stored states.
 template<class State, class... CtorArgs>
 State& state_for(std::source_location loc, CtorArgs&&... ctorArgs) {
-    static std::mutex                                              m;
-    static std::unordered_map<std::size_t, std::unique_ptr<State>> states;
+    static std::mutex                             m;
+    static std::unordered_map<std::size_t, State> states;
 
-    const std::size_t                                              key = callsite_key(loc);
+    const std::size_t                             key = callsite_key(loc);
 
-    std::lock_guard<std::mutex>                                    lock(m);
-    auto&                                                          ptr = states[key];
-    if (!ptr) {
-        ptr = std::make_unique<State>(std::forward<CtorArgs>(ctorArgs)...);
-    }
-    return *ptr;
+    std::lock_guard<std::mutex>                   lock(m);
+    return states.try_emplace(key, std::forward<CtorArgs>(ctorArgs)...).first->second;
 }
 
 template<class Clock>

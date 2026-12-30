@@ -9,6 +9,11 @@
 #ifndef AVARA3D_A3D_H
 #define AVARA3D_A3D_H
 
+/**
+ * @namespace a3d
+ * @brief Public C++ API of the Avara3D SDK.
+ */
+
 #include "a3d/Application.h"
 #include "a3d/Buffer.h"
 #include "a3d/BuildInfo.h"
@@ -59,12 +64,16 @@
 #include "a3d/physics/shape/primitive/FinitePlanePhysicsShape.h"
 #include "a3d/physics/shape/primitive/InfinitePlanePhysicsShape.h"
 #include "a3d/physics/shape/primitive/SpherePhysicsShape.h"
+#include "a3d/profile/FrameStats.h"
+#include "a3d/render/RendererCapabilities.h"
+#include "a3d/render/RendererInfo.h"
 #include "a3d/render/context/RenderContext.h"
 #include "a3d/render/context/Window.h"
 #include "a3d/scene/HitTestResult.h"
 #include "a3d/scene/Node.h"
 #include "a3d/scene/Scene.h"
 #include "a3d/ui/Panel.h"
+#include "a3d/ui/Section.h"
 #include "a3d/util/Bitmask.h"
 #include "a3d/util/Chrono.h"
 #include "a3d/util/Enum.h"
@@ -78,6 +87,7 @@
 #include "a3d/visual/Atmosphere.h"
 #include "a3d/visual/Fog.h"
 #include "a3d/visual/Ground.h"
+#include "a3d/visual/StatsPanel.h"
 #include "a3d/visual/Surface.h"
 #include "a3d/visual/VisualWorld.h"
 #include "a3d/visual/camera/Camera.h"

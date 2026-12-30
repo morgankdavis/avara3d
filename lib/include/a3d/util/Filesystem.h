@@ -14,13 +14,13 @@
 #include <optional>
 #include <string>
 
+#include "a3d/Font.h"
 #include "a3d/mesh/Mesh.h"
 #include "a3d/scene/Scene.h"
 
 namespace a3d {
 
 class CubeImage;
-class Font;
 class Image;
 
 } // namespace a3d
@@ -61,7 +61,8 @@ std::unique_ptr<Image>               ImageAt(const std::filesystem::path& resour
  *
  * Face filenames append _x_pos, _x_neg, _y_pos, _y_neg, _z_pos, or _z_neg before the extension.
  *
- * @throws std::invalid_argument if a face cannot be loaded or the face formats are incompatible.
+ * @throws std::invalid_argument if a face is missing or the face dimensions or pixel sizes differ.
+ * @throws std::runtime_error if a face file cannot be read or decoded.
  */
 std::unique_ptr<CubeImage>           CubeImageAt(const std::filesystem::path& baseFilename);
 
@@ -99,12 +100,14 @@ std::optional<std::string>           TextAt(const std::filesystem::path& resourc
 // [Font]
 
 /**
- * @brief Loads a font resource; returns nullptr if not found.
+ * @brief Loads a font resource or returns std::nullopt if the file is missing.
  *
  * Relative paths are searched beneath the `fonts` directory of A3D's resource locations; absolute paths are
  * loaded directly.
+ *
+ * @throws std::runtime_error if the file is found but cannot be opened, sized, or read.
  */
-std::unique_ptr<Font>                FontAt(const std::filesystem::path& resourcePath);
+std::optional<Font>                  FontAt(const std::filesystem::path& resourcePath);
 
 // [Auxiliary]
 

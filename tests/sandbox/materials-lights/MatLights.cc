@@ -61,6 +61,7 @@ unique_ptr<Scene> MatLights::init() {
         _window->cursorCaptured(CAPTURE_CURSOR);
 
         auto visualWorld = make_unique<VisualWorld>(*_window);
+        visualWorld->statsPanelVisible(true);
         visualWorld->fog(Fog {
             .color = Color::LightGray(),
             .startDistance = 500.0f,
@@ -78,9 +79,8 @@ unique_ptr<Scene> MatLights::init() {
 
         scene->visualWorld(std::move(visualWorld));
         scene->inputContext(std::move(Window::InputContext()));
-        scene->debugOptions(Scene::DebugOptions::ShowStatsOverlay);
 
-        auto ambientLight = make_shared<AmbientLight>(Color(0.2f));
+        auto ambientLight = make_shared<AmbientLight>(Color(0.05f));
         ambientLight->name("ambient");
         auto ambientLightNode = Node::LightNode(ambientLight);
         scene->rootNode()->addChild(ambientLightNode);
@@ -161,6 +161,26 @@ void MatLights::inputDidUpdate(Runner&                         runner,
         log::app::i()("TREE:\n{}", util::string::Tree(*(scene.rootNode())));
     }
 
+    const bool maskLeaves = input->keyPressed(Key::Seven);
+    const bool blendLeaves = input->keyPressed(Key::Eight);
+    const bool fadeLeaves = input->keyPressed(Key::Nine);
+
+    if (maskLeaves || blendLeaves || fadeLeaves) {
+        for (const auto& node : scene.rootNode()->children(true)) {
+            const auto& mesh = node->mesh();
+            if (!mesh) {
+                continue;
+            }
+
+            for (auto& material : mesh->materials()) {
+                if (material.name() == "leaves") {
+                    material.alphaMode(maskLeaves ? Material::AlphaMode::Mask : Material::AlphaMode::Blend);
+                    material.diffuseTextureFactor(Color {1.0f, 1.0f, 1.0f, fadeLeaves ? 0.35f : 1.0f});
+                }
+            }
+        }
+    }
+
     using FilterMode = Sampler::FilterMode;
     const bool nearestPressed = input->keyPressed(Key::One);
     const bool linearPressed = input->keyPressed(Key::Two);
@@ -198,33 +218,19 @@ void MatLights::inputDidUpdate(Runner&                         runner,
         SetAllMaxAnisotropy(16, scene);
     }
 
-    using DebugOptions = Scene::DebugOptions;
+    using DebugOptions = VisualWorld::DebugOptions;
+    auto& world = *scene.visualWorld();
 
     if (input->keyPressed(Key::F)) {
-        if (util::bitmask::contains(scene.debugOptions(), DebugOptions::ShowMeshWireframes)) {
-            scene.debugOptions(util::bitmask::remove(scene.debugOptions(), DebugOptions::ShowMeshWireframes));
-        }
-        else {
-            scene.debugOptions(util::bitmask::add(scene.debugOptions(), DebugOptions::ShowMeshWireframes));
-        }
+        world.debugOptions(world.debugOptions() ^ DebugOptions::ShowMeshWireframes);
     }
 
     if (input->keyPressed(Key::B)) {
-        if (util::bitmask::contains(scene.debugOptions(), DebugOptions::ShowMeshBounds)) {
-            scene.debugOptions(util::bitmask::remove(scene.debugOptions(), DebugOptions::ShowMeshBounds));
-        }
-        else {
-            scene.debugOptions(util::bitmask::add(scene.debugOptions(), DebugOptions::ShowMeshBounds));
-        }
+        world.debugOptions(world.debugOptions() ^ DebugOptions::ShowMeshBounds);
     }
 
     if (input->keyPressed(Key::I)) {
-        if (util::bitmask::contains(scene.debugOptions(), DebugOptions::ShowStatsOverlay)) {
-            scene.debugOptions(util::bitmask::remove(scene.debugOptions(), DebugOptions::ShowStatsOverlay));
-        }
-        else {
-            scene.debugOptions(util::bitmask::add(scene.debugOptions(), DebugOptions::ShowStatsOverlay));
-        }
+        world.statsPanelVisible(!world.statsPanelVisible());
     }
 
     if (input->keyPressed(Key::V)) {

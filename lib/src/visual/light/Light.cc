@@ -21,35 +21,35 @@ namespace a3d {
 
 // [Public Static Member Functions]
 
-shared_ptr<AmbientLight> Light::Ambient() {
+unique_ptr<AmbientLight> Light::Ambient() {
     return make_unique<a3d::AmbientLight>();
 }
 
-shared_ptr<AmbientLight> Light::Ambient(const Color& color) {
+unique_ptr<AmbientLight> Light::Ambient(const Color& color) {
     return make_unique<a3d::AmbientLight>(color);
 }
 
-shared_ptr<DirectionalLight> Light::Directional() {
+unique_ptr<DirectionalLight> Light::Directional() {
     return make_unique<a3d::DirectionalLight>();
 }
 
-shared_ptr<DirectionalLight> Light::Directional(const Color& color) {
+unique_ptr<DirectionalLight> Light::Directional(const Color& color) {
     return make_unique<a3d::DirectionalLight>(color);
 }
 
-shared_ptr<PointLight> Light::Point() {
+unique_ptr<PointLight> Light::Point() {
     return make_unique<a3d::PointLight>();
 }
 
-shared_ptr<PointLight> Light::Point(const Color& color) {
+unique_ptr<PointLight> Light::Point(const Color& color) {
     return make_unique<a3d::PointLight>(color);
 }
 
-shared_ptr<SpotLight> Light::Spot() {
+unique_ptr<SpotLight> Light::Spot() {
     return make_unique<a3d::SpotLight>();
 }
 
-shared_ptr<SpotLight> Light::Spot(const Color& color) {
+unique_ptr<SpotLight> Light::Spot(const Color& color) {
     return make_unique<a3d::SpotLight>(color);
 }
 
@@ -77,6 +77,8 @@ Light::Light(const string& name, const Color& color):
     _name = name;
     _color = color;
 }
+
+// [Public Lifecycle Functions]
 
 Light::~Light() {
 

@@ -9,8 +9,8 @@
 #ifndef AVARA3D_MESH_MESHELEMENT_H
 #define AVARA3D_MESH_MESHELEMENT_H
 
-#include <climits>
 #include <cstddef>
+#include <cstdint>
 #include <memory>
 #include <span>
 #include <vector>
@@ -21,7 +21,6 @@
 #include "a3d/mesh/IndexFormats.h"
 #include "a3d/mesh/PrimitiveTopology.h"
 #include "a3d/mesh/VertexLayout.h"
-#include "a3d/util/Bitmask.h"
 
 namespace a3d {
 
@@ -31,7 +30,6 @@ class Node;
 class GLSLProgram;
 class Renderer;
 class RenderContext;
-class RenderItem;
 
 /**
  * @brief Owns the vertex and optional index data for one mesh primitive.
@@ -39,6 +37,9 @@ class RenderItem;
  * MeshElement corresponds roughly to what many 3D APIs call a "submesh" or "mesh
  * primitive." SceneKit calls the analogous concept a "geometry element," while
  * glTF uses the term "mesh primitive."
+ *
+ * Geometry is immutable after construction. To change the geometry, construct
+ * a new MeshElement.
  */
 class MeshElement {
 
@@ -70,17 +71,32 @@ public:
                 IndexFormat                indexFormat,
                 std::span<const std::byte> indexBytes,
                 uint32_t                   indexCount);
+
+    /**
+     * @brief Creates a transformed copy of an existing MeshElement.
+     *
+     * Positions are transformed by @p transform. Normals, when present, are
+     * transformed by the inverse transpose of its linear part and normalized.
+     * Zero normals remain zero.
+     *
+     * All other vertex attributes, index data and primitive topology are copied
+     * unchanged. Local bounds are recomputed from the transformed positions.
+     * A reflection reverses triangle winding.
+     *
+     * @param source mesh element to copy.
+     * @param transform affine transformation to apply to the copied geometry.
+     * @pre The linear part of @p transform must be invertible if the source
+     *      contains vertex normals.
+     */
+    MeshElement(const MeshElement& source, const math::mat4& transform);
+
     virtual ~MeshElement();
 
-    // [Internal Types]
+    MeshElement(const MeshElement&)            = delete;
+    MeshElement& operator=(const MeshElement&) = delete;
 
-    enum class DirtyMask : uint32_t {
-        None       = 0,
-        VertexData = 1 << 0,
-        IndexData  = 1 << 1,
-        // AABB?
-        All = UINT_MAX
-    };
+    MeshElement(MeshElement&&)            = delete;
+    MeshElement& operator=(MeshElement&&) = delete;
 
     // [Internal Member Functions]
 
@@ -100,24 +116,20 @@ public:
     math::vec3                 localExtent() const;
     math::vec3                 worldExtent(const math::mat4& worldTransform) const;
 
-    void                       beginBuild(VertexLayout      layout,
-                                          uint16_t          vertexStride,
-                                          PrimitiveTopology topology,
-                                          IndexFormat       indexFormat,
-                                          uint32_t          reserveVerts   = 0,
-                                          uint32_t          reserveIndices = 0);
-    void                       appendVertexBytes(const void* vertexBytes);
-    void                       appendIndex(uint32_t idx);
-    void                       appendTriangle(uint32_t a, uint32_t b, uint32_t c);
-    void                       endBuild(bool recomputeAABB = true);
-
-    void                       burnTransform(const math::mat4& transform, bool normals);
-
-    DirtyMask                  dirtyMask() const;
-    void                       dirtyMask(DirtyMask mask);
-
 protected:
     // [Protected Member Functions]
+
+    // TODO: Mmve geometry construction into MeshSource or MeshBuilder
+    void beginBuild(VertexLayout      layout,
+                    uint16_t          vertexStride,
+                    PrimitiveTopology topology,
+                    IndexFormat       indexFormat,
+                    uint32_t          reserveVerts   = 0,
+                    uint32_t          reserveIndices = 0);
+    void appendVertexBytes(const void* vertexBytes);
+    void appendIndex(uint32_t idx);
+    void appendTriangle(uint32_t a, uint32_t b, uint32_t c);
+    void endBuild();
 
     void genLocalAABB();
 
@@ -136,15 +148,8 @@ protected:
     std::vector<std::byte> _indexData;
     uint32_t               _indexCount;
     AABB                   _localAABB;
-    DirtyMask              _dirtyMask;
 };
 
-namespace util::bitmask {
-
-    template<>
-    struct enable_ops<MeshElement::DirtyMask> : std::true_type {};
-
-} // namespace util::bitmask
 } // namespace a3d
 
 #endif // AVARA3D_MESH_MESHELEMENT_H

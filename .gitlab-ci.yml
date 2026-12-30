@@ -5,12 +5,21 @@ stages:
 variables:
     EMSDK_ROOT: "/home/gitlab/.emsdk-6.0.3"
 
+    # GitLab uses the same name for the ZIP and its single top-level directory.
+    A3D_LINUX_DEBUG: "avara3d-linux-x86_64-debug-${CI_COMMIT_REF_SLUG}-${CI_PIPELINE_IID}"
+    A3D_LINUX_RELEASE: "avara3d-linux-x86_64-release-${CI_COMMIT_REF_SLUG}-${CI_PIPELINE_IID}"
+    A3D_MACOS_DEBUG: "avara3d-macos-universal-debug-${CI_COMMIT_REF_SLUG}-${CI_PIPELINE_IID}"
+    A3D_MACOS_RELEASE: "avara3d-macos-universal-release-${CI_COMMIT_REF_SLUG}-${CI_PIPELINE_IID}"
+    A3D_WINDOWS_DEBUG: "avara3d-windows-x86_64-debug-${CI_COMMIT_REF_SLUG}-${CI_PIPELINE_IID}"
+    A3D_WINDOWS_RELEASE: "avara3d-windows-x86_64-release-${CI_COMMIT_REF_SLUG}-${CI_PIPELINE_IID}"
+    A3D_WEB_DEBUG: "avara3d-web-wasm32-debug-${CI_COMMIT_REF_SLUG}-${CI_PIPELINE_IID}"
+    A3D_WEB_RELEASE: "avara3d-web-wasm32-release-${CI_COMMIT_REF_SLUG}-${CI_PIPELINE_IID}"
+
 linux-debug:
     stage: build
     tags:
         - ubuntu-23
     except:
-        - testing
         - stable
     script:
         - echo "Starting Linux debug build..."
@@ -29,13 +38,13 @@ linux-debug:
         - /usr/bin/cmake --build . --target install -j4
         - /usr/bin/cmake --build . --target a3d-tests -j4
         - /usr/bin/ctest --output-on-failure
-        - mv packaged/avara3d ../
+        - mv packaged/avara3d/linux/debug "../${A3D_LINUX_DEBUG}"
         - echo "Linux debug build complete."
     artifacts:
-        name: "avara3d-linux-debug-${CI_COMMIT_BRANCH}-${CI_PIPELINE_IID}"
+        name: "${A3D_LINUX_DEBUG}"
         expose_as: "linux-debug"
         paths:
-            - avara3d
+            - "${A3D_LINUX_DEBUG}/"
         expire_in: 2 days
 
 macos-debug:
@@ -43,7 +52,6 @@ macos-debug:
     tags:
         - macos-15
     except:
-        - testing
         - stable
     script:
         - echo "Starting macOS debug build..."
@@ -59,7 +67,7 @@ macos-debug:
             -DGITLAB_CI_PIPELINE_IID="${CI_PIPELINE_IID}"
             ..
         - /usr/local/bin/cmake --build . --target install -j4
-        - mv packaged/avara3d ../
+        - mv packaged/avara3d/macos/debug "../${A3D_MACOS_DEBUG}"
         - cd ..
         - mkdir gitlab-build-tests
         - cd gitlab-build-tests
@@ -77,10 +85,10 @@ macos-debug:
         - cd ..
         - echo "macOS debug build complete."
     artifacts:
-        name: "avara3d-macos-debug-${CI_COMMIT_BRANCH}-${CI_PIPELINE_IID}"
+        name: "${A3D_MACOS_DEBUG}"
         expose_as: "macos-debug"
         paths:
-            - avara3d
+            - "${A3D_MACOS_DEBUG}/"
         expire_in: 2 days
 
 windows-debug:
@@ -88,7 +96,6 @@ windows-debug:
     tags:
         - windows-10
     except:
-        - testing
         - stable
     script:
         - echo "Starting Windows debug build..."
@@ -96,6 +103,7 @@ windows-debug:
         - cd gitlab-build
         - cmake
             -DCMAKE_PREFIX_PATH="C:/Qt/6.10.1/msvc2022_64;C:/Users/gitlab/vcpkg/installed/x64-windows"
+            -DCatch2_DIR="C:/Users/gitlab/vcpkg/installed/x64-windows-static/share/catch2"
             -DCMAKE_BUILD_TYPE="Debug"
             -DA3D_BUILD_AUTOMATED_TESTS=ON
             -DA3D_BUILD_SANDBOX_TESTS=ON
@@ -106,13 +114,13 @@ windows-debug:
         - cmake --build . --config Debug --target install --parallel 8
         - cmake --build . --config Debug --target a3d-tests --parallel 8
         - ctest -C Debug --output-on-failure
-        - mv packaged/avara3d ../
+        - mv packaged/avara3d/windows/debug "../${A3D_WINDOWS_DEBUG}"
         - echo "Windows debug build complete."
     artifacts:
-        name: "avara3d-windows-debug-${CI_COMMIT_BRANCH}-${CI_PIPELINE_IID}"
+        name: "${A3D_WINDOWS_DEBUG}"
         expose_as: "windows-debug"
         paths:
-            - avara3d
+            - "${A3D_WINDOWS_DEBUG}/"
         expire_in: 2 days
 
 web-debug:
@@ -120,7 +128,6 @@ web-debug:
     tags:
         - ubuntu-23
     except:
-        - testing
         - stable
     script:
         - echo "Starting Web debug build..."
@@ -142,13 +149,13 @@ web-debug:
             -DGITLAB_CI_PIPELINE_IID="${CI_PIPELINE_IID}"
             ..
         - /usr/bin/cmake --build . --target install -j4
-        - mv packaged/avara3d ../
+        - mv packaged/avara3d/web/debug "../${A3D_WEB_DEBUG}"
         - echo "Web debug build complete."
     artifacts:
-        name: "avara3d-web-debug-${CI_COMMIT_BRANCH}-${CI_PIPELINE_IID}"
+        name: "${A3D_WEB_DEBUG}"
         expose_as: "web-debug"
         paths:
-            - avara3d
+            - "${A3D_WEB_DEBUG}/"
         expire_in: 2 days
 
 linux-release:
@@ -156,7 +163,6 @@ linux-release:
     tags:
         - ubuntu-23
     only:
-        - testing
         - stable
     script:
         - echo "Starting Linux release build..."
@@ -175,13 +181,13 @@ linux-release:
         - /usr/bin/cmake --build . --target install -j4
         - /usr/bin/cmake --build . --target a3d-tests -j4
         - /usr/bin/ctest --output-on-failure
-        - mv packaged/avara3d ../
+        - mv packaged/avara3d/linux/release "../${A3D_LINUX_RELEASE}"
         - echo "Linux release build complete."
     artifacts:
-        name: "avara3d-linux-release-${CI_COMMIT_BRANCH}-${CI_PIPELINE_IID}"
+        name: "${A3D_LINUX_RELEASE}"
         expose_as: "linux-release"
         paths:
-            - avara3d
+            - "${A3D_LINUX_RELEASE}/"
         expire_in: 1 week
 
 macos-release:
@@ -189,9 +195,8 @@ macos-release:
     tags:
         - macos-15
     only:
-        - testing
         - stable
-    script:
+    script: &macos-release-script
         - echo "Starting macOS release build..."
         - mkdir gitlab-build
         - cd gitlab-build
@@ -205,7 +210,7 @@ macos-release:
             -DGITLAB_CI_PIPELINE_IID="${CI_PIPELINE_IID}"
             ..
         - /usr/local/bin/cmake --build . --target install -j4
-        - mv packaged/avara3d ../
+        - mv packaged/avara3d/macos/release "../${A3D_MACOS_RELEASE}"
         - cd ..
         - mkdir gitlab-build-tests
         - cd gitlab-build-tests
@@ -223,10 +228,10 @@ macos-release:
         - cd ..
         - echo "macOS release build complete."
     artifacts:
-        name: "avara3d-macos-release-${CI_COMMIT_BRANCH}-${CI_PIPELINE_IID}"
+        name: "${A3D_MACOS_RELEASE}"
         expose_as: "macos-release"
         paths:
-            - avara3d
+            - "${A3D_MACOS_RELEASE}/"
         expire_in: 1 week
 
 windows-release:
@@ -234,7 +239,6 @@ windows-release:
     tags:
         - windows-10
     only:
-        - testing
         - stable
     script:
         - echo "Starting Windows release build..."
@@ -243,6 +247,7 @@ windows-release:
         - cmake
             -DCMAKE_BUILD_TYPE="Release"
             -DCMAKE_PREFIX_PATH="C:/Users/gitlab/vcpkg/installed/x64-windows"
+            -DCatch2_DIR="C:/Users/gitlab/vcpkg/installed/x64-windows-static/share/catch2"
             -DA3D_BUILD_AUTOMATED_TESTS=ON
             -DA3D_BUILD_SANDBOX_TESTS=ON
             -T"ClangCL"
@@ -252,13 +257,13 @@ windows-release:
         - cmake --build . --config Release --target install --parallel 8
         - cmake --build . --config Release --target a3d-tests --parallel 8
         - ctest -C Release --output-on-failure
-        - mv packaged/avara3d ../
+        - mv packaged/avara3d/windows/release "../${A3D_WINDOWS_RELEASE}"
         - echo "Windows release build complete."
     artifacts:
-        name: "avara3d-windows-release-${CI_COMMIT_BRANCH}-${CI_PIPELINE_IID}"
+        name: "${A3D_WINDOWS_RELEASE}"
         expose_as: "windows-release"
         paths:
-            - avara3d
+            - "${A3D_WINDOWS_RELEASE}/"
         expire_in: 1 week
 
 web-release:
@@ -266,7 +271,6 @@ web-release:
     tags:
         - ubuntu-23
     only:
-        - testing
         - stable
     script:
         - echo "Starting Web release build..."
@@ -288,19 +292,21 @@ web-release:
             -DGITLAB_CI_PIPELINE_IID="${CI_PIPELINE_IID}"
             ..
         - /usr/bin/cmake --build . --target install -j4
-        - mv packaged/avara3d ../
+        - mv packaged/avara3d/web/release "../${A3D_WEB_RELEASE}"
         - echo "Web release build complete."
     artifacts:
-        name: "avara3d-web-release-${CI_COMMIT_BRANCH}-${CI_PIPELINE_IID}"
+        name: "${A3D_WEB_RELEASE}"
         expose_as: "web-release"
         paths:
-            - avara3d
+            - "${A3D_WEB_RELEASE}/"
         expire_in: 1 week
 
 linux-release-manual:
     stage: build
     tags:
         - ubuntu-23
+    except:
+        - stable
     when: manual
     script:
         - echo "Starting Linux release build..."
@@ -319,49 +325,37 @@ linux-release-manual:
         - /usr/bin/cmake --build . --target install -j4
         - /usr/bin/cmake --build . --target a3d-tests -j4
         - /usr/bin/ctest --output-on-failure
-        - mv packaged/avara3d ../
+        - mv packaged/avara3d/linux/release "../${A3D_LINUX_RELEASE}"
         - cd ../
         - echo "Linux release build complete."
     artifacts:
-        name: "avara3d-linux-release-${CI_COMMIT_BRANCH}-${CI_PIPELINE_IID}"
+        name: "${A3D_LINUX_RELEASE}"
         expose_as: "linux-release"
         paths:
-            - avara3d
-        expire_in: 2 days
+            - "${A3D_LINUX_RELEASE}/"
+        expire_in: 2 weeks
 
 macos-release-manual:
     stage: build
     tags:
         - macos-15
+    except:
+        - stable
     when: manual
-    script:
-        - echo "Starting macOS release build..."
-        - mkdir gitlab-build
-        - cd gitlab-build
-        - /usr/local/bin/cmake
-            -DCMAKE_BUILD_TYPE="Release"
-            -DA3D_BUILD_AUTOMATED_TESTS=ON
-            -DA3D_BUILD_SANDBOX_TESTS=ON
-            -G"Ninja"
-            -DGITLAB_CI_PIPELINE_CREATED_AT="${CI_PIPELINE_CREATED_AT}"
-            -DGITLAB_CI_PIPELINE_IID="${CI_PIPELINE_IID}"
-            ..
-        - /usr/local/bin/cmake --build . --target install -j4
-        - /usr/local/bin/cmake --build . --target a3d-tests -j4
-        - /usr/local/bin/ctest --output-on-failure
-        - mv packaged/avara3d ../
-        - echo "macOS release build complete."
+    script: *macos-release-script
     artifacts:
-        name: "avara3d-macos-release-${CI_COMMIT_BRANCH}-${CI_PIPELINE_IID}"
+        name: "${A3D_MACOS_RELEASE}"
         expose_as: "macos-release"
         paths:
-            - avara3d
-        expire_in: 2 days
+            - "${A3D_MACOS_RELEASE}/"
+        expire_in: 2 weeks
 
 windows-release-manual:
     stage: build
     tags:
         - windows-10
+    except:
+        - stable
     when: manual
     script:
         - echo "Starting Windows release build..."
@@ -370,6 +364,7 @@ windows-release-manual:
         - cmake
             -DCMAKE_BUILD_TYPE="Release"
             -DCMAKE_PREFIX_PATH="C:/Users/gitlab/vcpkg/installed/x64-windows"
+            -DCatch2_DIR="C:/Users/gitlab/vcpkg/installed/x64-windows-static/share/catch2"
             -DA3D_BUILD_AUTOMATED_TESTS=ON
             -DA3D_BUILD_SANDBOX_TESTS=ON
             -T"ClangCL"
@@ -379,19 +374,21 @@ windows-release-manual:
         - cmake --build . --config Release --target install -j8
         - cmake --build . --config Release --target a3d-tests -j8
         - ctest -C Release --output-on-failure
-        - mv packaged/avara3d ../
+        - mv packaged/avara3d/windows/release "../${A3D_WINDOWS_RELEASE}"
         - echo "Windows release build complete."
     artifacts:
-        name: "avara3d-windows-release-${CI_COMMIT_BRANCH}-${CI_PIPELINE_IID}"
+        name: "${A3D_WINDOWS_RELEASE}"
         expose_as: "windows-release"
         paths:
-            - avara3d
-        expire_in: 2 days
+            - "${A3D_WINDOWS_RELEASE}/"
+        expire_in: 2 weeks
 
 web-release-manual:
     stage: build
     tags:
         - ubuntu-23
+    except:
+        - stable
     when: manual
     script:
         - echo "Starting Web release build..."
@@ -413,17 +410,14 @@ web-release-manual:
             -DGITLAB_CI_PIPELINE_IID="${CI_PIPELINE_IID}"
             ..
         - /usr/bin/cmake --build . --target install -j4
-        - mv packaged/avara3d ../
-        - cd ../
-        - tar -czf
-            "avara3d-web-release-${CI_COMMIT_BRANCH}-${CI_PIPELINE_IID}.tgz"
-            avara3d
+        - mv packaged/avara3d/web/release "../${A3D_WEB_RELEASE}"
         - echo "Web release build complete."
     artifacts:
+        name: "${A3D_WEB_RELEASE}"
         expose_as: "web-release"
         paths:
-            - avara3d-web-release-${CI_COMMIT_BRANCH}-${CI_PIPELINE_IID}.tgz
-        expire_in: 2 days
+            - "${A3D_WEB_RELEASE}/"
+        expire_in: 2 weeks
 
 documentation:
     stage: build
@@ -484,15 +478,15 @@ documentation:
             chmod 644 "${SSH_KNOWN_HOSTS}"
 
             rm -rf build-website
-            web_demo_dir=""
+            web_demo_dir="${A3D_WEB_RELEASE}/demos/janus"
 
-            if [[ -f avara3d/web/release/demos/janus/janus.js &&
-                  -f avara3d/web/release/demos/janus/janus.wasm &&
-                  -f avara3d/web/release/demos/janus/janus.data ]]; then
+            if [[ -f "${web_demo_dir}/janus.js" &&
+                  -f "${web_demo_dir}/janus.wasm" &&
+                  -f "${web_demo_dir}/janus.data" ]]; then
                 echo
                 echo "Using WebAssembly release artifact from web-release..."
-                web_demo_dir="avara3d/web/release/demos/janus"
             else
+                web_demo_dir=""
                 echo
                 echo "No web-release artifact available; building fresh WebAssembly release..."
                 source "${EMSDK_ROOT}/emsdk_env.sh"
@@ -640,15 +634,15 @@ website-publish-localstaging:
             : "${A3D_R2_PREFIX:?A3D_R2_PREFIX is not set}"
 
             rm -rf build-website build-pages
-            web_demo_dir=""
+            web_demo_dir="${A3D_WEB_RELEASE}/demos/janus"
 
-            if [[ -f avara3d/web/release/demos/janus/janus.js &&
-                  -f avara3d/web/release/demos/janus/janus.wasm &&
-                  -f avara3d/web/release/demos/janus/janus.data ]]; then
+            if [[ -f "${web_demo_dir}/janus.js" &&
+                  -f "${web_demo_dir}/janus.wasm" &&
+                  -f "${web_demo_dir}/janus.data" ]]; then
                 echo
                 echo "Using WebAssembly release artifact from web-release..."
-                web_demo_dir="avara3d/web/release/demos/janus"
             else
+                web_demo_dir=""
                 echo
                 echo "No web-release artifact available; building fresh WebAssembly release..."
                 source "${EMSDK_ROOT}/emsdk_env.sh"
@@ -842,52 +836,6 @@ website-publish-production:
             allow_failure: true
         -   when: never
 
-website-restore-production-redirect:
-    stage: deploy
-    tags:
-        - ubuntu-23
-    needs: [ ]
-    resource_group: avara3d-website-deployment
-    script:
-        - |
-            set -euo pipefail
-
-            : "${CLOUDFLARE_ACCOUNT_ID:?CLOUDFLARE_ACCOUNT_ID is not set}"
-            : "${CLOUDFLARE_API_TOKEN:?CLOUDFLARE_API_TOKEN is not set}"
-
-            source "${EMSDK_ROOT}/emsdk_env.sh"
-
-            rm -rf build-production-redirect
-            mkdir -p build-production-redirect
-
-            cat > build-production-redirect/index.html <<'EOF'
-            <!DOCTYPE html>
-            <html>
-              <head>
-                <meta http-equiv="refresh" content="1; url='https://gitlab.mkd.net/a3d/avara3d'" />
-              </head>
-              <body>
-                <p>Going to GitLab...</p>
-              </body>
-            </html>
-            EOF
-
-            npx --yes wrangler@4.125.0 pages deploy \
-                build-production-redirect \
-                --project-name=avara3d \
-                --branch=main \
-                --commit-dirty=true
-
-            echo "Production redirect deployed successfully."
-    environment:
-        name: production
-        url: https://avara3d.net/
-    rules:
-        -   if: '$CI_COMMIT_BRANCH == "testing" || $CI_COMMIT_BRANCH == "stable"'
-            when: manual
-            allow_failure: true
-        -   when: never
-
 .website-downloads-publish:
     stage: deploy
     tags:
@@ -943,27 +891,26 @@ website-restore-production-redirect:
 
             echo
             echo "Verifying downloaded build artifacts..."
-            test -d avara3d/linux/release
-            test -d avara3d/macos/release
-            test -d avara3d/windows/release
+            test -d "${A3D_LINUX_RELEASE}"
+            test -d "${A3D_MACOS_RELEASE}"
+            test -d "${A3D_WINDOWS_RELEASE}"
 
             echo
             echo "Assembling public downloads bundle..."
             rm -rf build-downloads
+            A3D_DOWNLOAD_LINUX_DIR="${A3D_LINUX_RELEASE}" \
+            A3D_DOWNLOAD_MACOS_DIR="${A3D_MACOS_RELEASE}" \
+            A3D_DOWNLOAD_WINDOWS_DIR="${A3D_WINDOWS_RELEASE}" \
             A3D_DOWNLOAD_OUTPUT_DIR=build-downloads \
                 ./tools/website/assemble-downloads.sh
 
-            linux_package="build-downloads/avara3d-linux-x86_64-${A3D_DOWNLOAD_CHANNEL}-${CI_PIPELINE_IID}.tar.gz"
-            macos_package="build-downloads/avara3d-macos-universal-${A3D_DOWNLOAD_CHANNEL}-${CI_PIPELINE_IID}.zip"
-            windows_package="build-downloads/avara3d-windows-x86_64-${A3D_DOWNLOAD_CHANNEL}-${CI_PIPELINE_IID}.zip"
-
-            test -f "${linux_package}"
-            test -f "${macos_package}"
-            test -f "${windows_package}"
-            test -f build-downloads/manifest.json
+            test -f "build-downloads/${A3D_LINUX_RELEASE}.tar.gz"
+            test -f "build-downloads/${A3D_MACOS_RELEASE}.zip"
+            test -f "build-downloads/${A3D_WINDOWS_RELEASE}.zip"
+            test -f build-downloads/downloads.json
             test -f build-downloads/SHA256SUMS
             test "$(wc -l < build-downloads/SHA256SUMS)" -eq 3
-            python3 -m json.tool build-downloads/manifest.json >/dev/null
+            python3 -m json.tool build-downloads/downloads.json >/dev/null
 
             echo
             echo "Downloads bundle:"
@@ -1004,7 +951,7 @@ website-restore-production-redirect:
                 -o UserKnownHostsFile="${SSH_KNOWN_HOSTS}" \
                 "${LOCALSTAGING_DEPLOY_USER}@${LOCALSTAGING_DEPLOY_HOST}" \
                 "cd '${remote_channel_dir}' &&
-                 test -f manifest.json &&
+                 test -f downloads.json &&
                  test -f SHA256SUMS &&
                  sha256sum -c SHA256SUMS"
 
@@ -1060,27 +1007,26 @@ website-restore-production-redirect:
 
             echo
             echo "Verifying downloaded build artifacts..."
-            test -d avara3d/linux/release
-            test -d avara3d/macos/release
-            test -d avara3d/windows/release
+            test -d "${A3D_LINUX_RELEASE}"
+            test -d "${A3D_MACOS_RELEASE}"
+            test -d "${A3D_WINDOWS_RELEASE}"
 
             echo
             echo "Assembling public downloads bundle..."
             rm -rf build-downloads
+            A3D_DOWNLOAD_LINUX_DIR="${A3D_LINUX_RELEASE}" \
+            A3D_DOWNLOAD_MACOS_DIR="${A3D_MACOS_RELEASE}" \
+            A3D_DOWNLOAD_WINDOWS_DIR="${A3D_WINDOWS_RELEASE}" \
             A3D_DOWNLOAD_OUTPUT_DIR=build-downloads \
                 ./tools/website/assemble-downloads.sh
 
-            linux_package="build-downloads/avara3d-linux-x86_64-${A3D_DOWNLOAD_CHANNEL}-${CI_PIPELINE_IID}.tar.gz"
-            macos_package="build-downloads/avara3d-macos-universal-${A3D_DOWNLOAD_CHANNEL}-${CI_PIPELINE_IID}.zip"
-            windows_package="build-downloads/avara3d-windows-x86_64-${A3D_DOWNLOAD_CHANNEL}-${CI_PIPELINE_IID}.zip"
-
-            test -f "${linux_package}"
-            test -f "${macos_package}"
-            test -f "${windows_package}"
-            test -f build-downloads/manifest.json
+            test -f "build-downloads/${A3D_LINUX_RELEASE}.tar.gz"
+            test -f "build-downloads/${A3D_MACOS_RELEASE}.zip"
+            test -f "build-downloads/${A3D_WINDOWS_RELEASE}.zip"
+            test -f build-downloads/downloads.json
             test -f build-downloads/SHA256SUMS
             test "$(wc -l < build-downloads/SHA256SUMS)" -eq 3
-            python3 -m json.tool build-downloads/manifest.json >/dev/null
+            python3 -m json.tool build-downloads/downloads.json >/dev/null
 
             echo
             echo "Downloads bundle:"
@@ -1129,7 +1075,7 @@ website-restore-production-redirect:
 
             public_base="https://cdn.avara3d.net/${A3D_R2_PREFIX}/downloads/${A3D_DOWNLOAD_CHANNEL}"
 
-            curl -fsS "${public_base}/manifest.json" \
+            curl -fsS "${public_base}/downloads.json" \
                 | python3 -m json.tool \
                 >/dev/null
 
@@ -1158,6 +1104,13 @@ website-downloads-publish-stable-localstaging:
 
 website-downloads-publish-testing-localstaging:
     extends: .website-downloads-publish
+    needs: &preview-release-needs
+        -   job: linux-release-manual
+            artifacts: true
+        -   job: macos-release-manual
+            artifacts: true
+        -   job: windows-release-manual
+            artifacts: true
     variables:
         A3D_DOWNLOAD_CHANNEL: testing
         A3D_DOWNLOAD_DESTINATION: localstaging
@@ -1189,6 +1142,7 @@ website-downloads-publish-stable-staging:
 
 website-downloads-publish-testing-staging:
     extends: .website-downloads-publish-cloudflare
+    needs: *preview-release-needs
     variables:
         A3D_DOWNLOAD_CHANNEL: testing
         A3D_R2_PREFIX: staging
@@ -1219,6 +1173,7 @@ website-downloads-publish-stable-production:
 
 website-downloads-publish-testing-production:
     extends: .website-downloads-publish-cloudflare
+    needs: *preview-release-needs
     variables:
         A3D_DOWNLOAD_CHANNEL: testing
         A3D_R2_PREFIX: production

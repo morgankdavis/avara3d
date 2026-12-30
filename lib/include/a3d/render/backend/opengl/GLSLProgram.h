@@ -11,10 +11,12 @@
 #ifndef AVARA3D_RENDER_BACKEND_OPENGL_GLSLPROGRAM_H
 #define AVARA3D_RENDER_BACKEND_OPENGL_GLSLPROGRAM_H
 
-#include <map>
+#include <cstddef>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 
 #include "a3d/Math.h"
@@ -59,7 +61,6 @@ public:
     void               setUniform(const char* name, unsigned val);
     void               setUniform(const char* name, float val);
 
-    // void               bindUniformBlock(const char* name, unsigned location);
     void               setUniformBlockBinding(const char* blockName, unsigned bindingPoint);
 
     void               bindTexture(const char*     name,
@@ -76,24 +77,35 @@ public:
     bool               isLinked() const;
 
 private:
+    // [Private Types]
+
+    struct UniformNameHash {
+        using is_transparent = void;
+
+        std::size_t operator()(std::string_view name) const noexcept;
+    };
+
+    using UniformLocationCache = std::unordered_map<std::string, int, UniformNameHash, std::equal_to<>>;
+
     // [Private Member Functions]
 
-    std::optional<std::string>           shaderSource(const std::string& name, ShaderType type);
-    void                                 prepare();
-    bool                                 compile(const std::string& source, ShaderType type);
-    int                                  getUniformLocation(const char* name);
-    void                                 glID(unsigned glID);
-    void                                 isLinked(bool isLinked);
+    std::optional<std::string> shaderSource(const std::string& name, ShaderType type);
+    void                       prepare();
+    bool                       compile(const std::string& source, ShaderType type);
+    void                       cacheUniformLocations();
+    int                        getUniformLocation(const char* name) const;
+    void                       glID(unsigned glID);
+    void                       isLinked(bool isLinked);
 
     // [Private Member Variables]
 
-    std::string                          _name;
-    unsigned                             _glID;
-    bool                                 _isLinked;
-    std::optional<std::string>           _logString;
-    std::string                          _vertexShaderSource;
-    std::string                          _fragmentShaderSource;
-    std::unordered_map<std::string, int> _uniformLocationCache;
+    std::string                _name;
+    unsigned                   _glID;
+    bool                       _isLinked;
+    std::optional<std::string> _logString;
+    std::string                _vertexShaderSource;
+    std::string                _fragmentShaderSource;
+    UniformLocationCache       _uniformLocationCache;
 };
 
 } // namespace a3d
