@@ -177,7 +177,7 @@ std::unique_ptr<Scene> App::init() {
         // configure the camera controller
 
         _cameraNode = scene->rootNode()->childNamed("camera");
-        _cameraNode->camera()->contrast(0.6f);
+        _cameraNode->camera()->contrast(0.75f);
         ConfigureCameraController(_cameraController, *_cameraNode);
         scene->visualWorld()->pointOfView(_cameraNode);
 
@@ -748,6 +748,20 @@ namespace {
 
             auto physNode = root.childNamed("armillary_sphere.phys", true);
             auto shape = PhysicsShape::ConcavePolyhedronShape(physNode->mesh());
+            auto body = PhysicsBody::StaticBody(shape);
+
+            body->friction(STONE_FRICTION);
+            body->restitution(STONE_RESTITUTION);
+
+            node->physicsBody(std::move(body));
+
+            hoverIgnores.push_back(node);
+        }
+
+        if (auto node = root.childNamed("athlete")) {
+
+            auto physNode = root.childNamed("athlete.phys", true);
+            auto shape = PhysicsShape::ConvexHullShape(physNode->mesh());
             auto body = PhysicsBody::StaticBody(shape);
 
             body->friction(STONE_FRICTION);
