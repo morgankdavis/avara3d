@@ -338,6 +338,7 @@ kbd {
     position: relative;
     min-width: 0;
     aspect-ratio: 5 / 3;
+    place-self: stretch;
     overflow: hidden;
     border-right: none;
     border-radius: calc(var(--radius) - 1px) 0 0 calc(var(--radius) - 1px);
