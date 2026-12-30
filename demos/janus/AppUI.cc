@@ -30,26 +30,20 @@ namespace {
 
     // [Private Constants]
 
-    constexpr float PANEL_MIN_WIDTH {560.0f};
-    constexpr float PANEL_MIN_SCALE_WIDTH {948.0f};
-    constexpr float PANEL_MAX_SCALE_WIDTH {1280.0f};
-    constexpr float PANEL_MIN_SCALE {0.8f};
-    constexpr float PANEL_MAX_SCALE {1.0f};
+    constexpr unsigned FULL_PANEL_MIN_WIDTH {560};
+    constexpr float    PANEL_WIDTH_AT_80_PERCENT {948.0f};
 
     // [Private Non-Member Functions]
 
-    void UpdatePanelLayout(VisualWorld& visualWorld, float width) {
+    float PanelScale(float width) {
 
-        const float scale = math::remap_01(PANEL_MIN_SCALE_WIDTH, PANEL_MAX_SCALE_WIDTH, PANEL_MIN_SCALE,
-                                           PANEL_MAX_SCALE, width);
-
-        if (visualWorld.statsPanelConfig().scale != scale) {
-            auto config = visualWorld.statsPanelConfig();
-            config.scale = scale;
-            visualWorld.statsPanelConfig(config);
+        if (width < FULL_PANEL_MIN_WIDTH) {
+            return math::remap_01(320.0f, FULL_PANEL_MIN_WIDTH - 1, 0.6f, 0.7f, width);
         }
-
-        visualWorld.statsPanelVisible(width >= PANEL_MIN_WIDTH);
+        if (width < PANEL_WIDTH_AT_80_PERCENT) {
+            return math::remap_01(FULL_PANEL_MIN_WIDTH, PANEL_WIDTH_AT_80_PERCENT, 0.7f, 0.8f, width);
+        }
+        return math::remap_01(PANEL_WIDTH_AT_80_PERCENT, 1280.0f, 0.8f, 1.0f, width);
     }
 
     auto DynamicLightNodes(const Scene& scene) {
@@ -149,27 +143,30 @@ bool App::drawPanel() {
     auto& visualWorld = *scene.visualWorld();
 
     const auto width = _window->viewportLogicalSize().x;
+    const bool compact = width < FULL_PANEL_MIN_WIDTH;
     if (_lastPanelViewportWidth != width) {
-        UpdatePanelLayout(visualWorld, static_cast<float>(width));
+        const float scale = PanelScale(static_cast<float>(width));
+        if (visualWorld.statsPanelConfig().scale != scale) {
+            auto config = visualWorld.statsPanelConfig();
+            config.scale = scale;
+            visualWorld.statsPanelConfig(config);
+        }
+        visualWorld.statsPanelVisible(!compact);
         _lastPanelViewportWidth = width;
     }
 
-    if (!visualWorld.statsPanelVisible()) {
-        return false;
-    }
-
-    auto& runner = App::runner();
-    auto& physicsWorld = *scene.physicsWorld();
-    auto& input = static_cast<DesktopInputContext&>(*scene.inputContext());
-
-    ui::Panel panel("controls", {.width = PANEL_WIDTH,
-                                 .padding = {.top = 12.0f, .bottom = 12.0f, .right = 12.0f},
-                                 .scale = visualWorld.statsPanelConfig().scale});
+    // keep the full panel's scroll position separate from the compact tabs
+    const char* id = compact ? "actions" : "controls";
+    ui::Panel panel(id, {.width = PANEL_WIDTH,
+                         .padding = {.top = 12.0f, .bottom = 12.0f, .right = 12.0f},
+                         .scale = visualWorld.statsPanelConfig().scale});
 
     // -- action --
 
-    panel.section("action", {.bold = true}, {.top = 0.0f, .bottom = 12.0f});
-    panel.indent();
+    if (!compact) {
+        panel.section("action", {.bold = true}, {.top = 0.0f, .bottom = 12.0f});
+        panel.indent();
+    }
 
     panel.beginTabs(3);
     if (panel.tab("Drop", _action == Action::Drop)) {
@@ -219,7 +216,14 @@ bool App::drawPanel() {
             break;
     }
     panel.endTabs();
+    if (compact) {
+        return panel.hovered();
+    }
     panel.unindent();
+
+    auto& runner = App::runner();
+    auto& physicsWorld = *scene.physicsWorld();
+    auto& input = static_cast<DesktopInputContext&>(*scene.inputContext());
 
     // -- simulation --
 
