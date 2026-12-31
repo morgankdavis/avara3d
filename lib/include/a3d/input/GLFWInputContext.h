@@ -2,7 +2,7 @@
 //  GLFWInputContext.h
 //  avara3d
 //
-//  Created by Morgan Davis on 4/16/2024.
+//  Created by Morgan Davis on 4/16/24.
 //  Copyright © 2026 Morgan K Davis. All rights reserved.
 //
 

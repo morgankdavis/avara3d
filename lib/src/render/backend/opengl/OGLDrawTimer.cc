@@ -1,5 +1,5 @@
 //
-//  OpenGLDrawTimer.cc
+//  OGLDrawTimer.cc
 //  avara3d
 //
 //  Created by Morgan Davis on 12/24/25.

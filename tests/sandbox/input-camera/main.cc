@@ -1,5 +1,5 @@
 //
-//  main.cpp
+//  main.cc
 //  input-camera
 //
 //  Created by Morgan Davis on 7/17/26.

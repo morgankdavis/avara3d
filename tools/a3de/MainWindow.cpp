@@ -2,7 +2,7 @@
 //  MainWindow.cpp
 //  avara3d
 //
-//  Created by Morgan Davis on 12/2/2025.
+//  Created by Morgan Davis on 12/2/25.
 //  Copyright © 2026 Morgan K Davis. All rights reserved.
 //
 

@@ -1,5 +1,5 @@
 //
-//  main.cpp
+//  main.cc
 //  materials-lights
 //
 //  Created by Morgan Davis on 7/17/26.

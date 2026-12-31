@@ -2,6 +2,9 @@
 //  OGLMemoryTracker.h
 //  avara3d
 //
+//  Created by Morgan Davis on 8/17/26.
+//  Copyright © 2026 Morgan K Davis. All rights reserved.
+//
 
 #ifndef AVARA3D_RENDER_BACKEND_OPENGL_OGLMEMORYTRACKER_H
 #define AVARA3D_RENDER_BACKEND_OPENGL_OGLMEMORYTRACKER_H
