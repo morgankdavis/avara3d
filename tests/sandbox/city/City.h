@@ -1,5 +1,10 @@
+//
 //  City.h
 //  city
+//
+//  Created by Morgan Davis on 12/27/26.
+//  Copyright © 2026 Morgan K Davis. All rights reserved.
+//
 
 #ifndef AVARA3D_TEST_SANDBOX_CITY_CITY_H
 #define AVARA3D_TEST_SANDBOX_CITY_CITY_H
