@@ -143,7 +143,7 @@ std::unique_ptr<Scene> App::init() {
         // configure the environment nodes
 
         auto environmentRoot = scene->rootNode()->childNamed("environment");
-        for (const auto hoverIgnoreNode : ConfigureEnvironmentNodes(*environmentRoot)) {
+        for (const auto& hoverIgnoreNode : ConfigureEnvironmentNodes(*environmentRoot)) {
             _pickIgnores.push_back({.node = hoverIgnoreNode, .purposes = PickPurpose::Hover});
         }
 
