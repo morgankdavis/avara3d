@@ -4,6 +4,8 @@ stages:
     - website-build
     - website-deploy
     - build
+    - downloads-request
+    - downloads-build
     - deploy
 
 variables:
@@ -175,9 +177,12 @@ linux-release:
     stage: build
     tags:
         - ubuntu-23
-    only:
-        - stable
-    script:
+    rules: &release-rules
+        -   if: '$CI_COMMIT_BRANCH == "stable"'
+        -   if: '$CI_COMMIT_BRANCH || $CI_COMMIT_TAG'
+            when: manual
+            allow_failure: true
+    script: &linux-release-script
         - echo "Starting Linux release build..."
         - mkdir gitlab-build
         - cd gitlab-build
@@ -196,20 +201,22 @@ linux-release:
         - /usr/bin/ctest --output-on-failure
         - mv packaged/avara3d/linux/release "../${A3D_LINUX_RELEASE}"
         - echo "Linux release build complete."
+        - echo "A3D_LINUX_RELEASE_JOB=$CI_JOB_ID" > "$CI_PROJECT_DIR/linux-release.env"
     artifacts:
         name: "${A3D_LINUX_RELEASE}"
         expose_as: "linux-release"
         paths:
             - "${A3D_LINUX_RELEASE}/"
-        expire_in: 1 week
+        reports:
+            dotenv: linux-release.env
+        expire_in: 2 weeks
 
 macos-release:
     needs: []
     stage: build
     tags:
         - macos-15
-    only:
-        - stable
+    rules: *release-rules
     script: &macos-release-script
         - echo "Starting macOS release build..."
         - mkdir gitlab-build
@@ -241,12 +248,15 @@ macos-release:
         - /usr/local/bin/ctest --output-on-failure
         - cd ..
         - echo "macOS release build complete."
+        - echo "A3D_MACOS_RELEASE_JOB=$CI_JOB_ID" > "$CI_PROJECT_DIR/macos-release.env"
     artifacts:
         name: "${A3D_MACOS_RELEASE}"
         expose_as: "macos-release"
         paths:
             - "${A3D_MACOS_RELEASE}/"
-        expire_in: 1 week
+        reports:
+            dotenv: macos-release.env
+        expire_in: 2 weeks
 
 windows-release:
     needs: []
@@ -254,9 +264,8 @@ windows-release:
     tags:
         - windows-10
     variables: *windows-build-variables
-    only:
-        - stable
-    script:
+    rules: *release-rules
+    script: &windows-release-script
         - echo "Starting Windows release build..."
         - mkdir gitlab-build
         - cd gitlab-build
@@ -275,141 +284,21 @@ windows-release:
         - ctest -C Release --output-on-failure
         - mv packaged/avara3d/windows/release "../${A3D_WINDOWS_RELEASE}"
         - echo "Windows release build complete."
+        - Set-Content -Path "$env:CI_PROJECT_DIR/windows-release.env" -Value "A3D_WINDOWS_RELEASE_JOB=$env:CI_JOB_ID" -Encoding ASCII
     artifacts:
         name: "${A3D_WINDOWS_RELEASE}"
         expose_as: "windows-release"
         paths:
             - "${A3D_WINDOWS_RELEASE}/"
-        expire_in: 1 week
+        reports:
+            dotenv: windows-release.env
+        expire_in: 2 weeks
 
 web-release:
     stage: website-build
     tags:
         - ubuntu-23
-    only:
-        - stable
-    script:
-        - echo "Starting Web release build..."
-        - source "${EMSDK_ROOT}/emsdk_env.sh"
-        - export EM_CACHE="/home/gitlab-runner/.cache/emscripten-6.0.3"
-        - emcc --version
-        - mkdir gitlab-build
-        - cd gitlab-build
-        - emcmake /usr/bin/cmake
-            -DCMAKE_BUILD_TYPE="Release"
-            -DA3D_BUILD_EDITOR=OFF
-            -DA3D_BUILD_AUTOMATED_TESTS=OFF
-            -DA3D_BUILD_SANDBOX_TESTS=ON
-            -DA3D_BUILD_DEMOS=ON
-            -DA3D_BUILD_DOCUMENTATION=OFF
-            -DA3D_WEB_GENERATE_HTML=OFF
-            -G"Ninja"
-            -DGITLAB_CI_PIPELINE_CREATED_AT="${CI_PIPELINE_CREATED_AT}"
-            -DGITLAB_CI_PIPELINE_IID="${CI_PIPELINE_IID}"
-            ..
-        - /usr/bin/cmake --build . --target install -j4
-        - mv packaged/avara3d/web/release "../${A3D_WEB_RELEASE}"
-        - echo "Web release build complete."
-    artifacts:
-        name: "${A3D_WEB_RELEASE}"
-        expose_as: "web-release"
-        paths:
-            - "${A3D_WEB_RELEASE}/"
-        expire_in: 1 week
-
-linux-release-manual:
-    needs: []
-    stage: build
-    tags:
-        - ubuntu-23
-    except:
-        - stable
-    when: manual
-    script:
-        - echo "Starting Linux release build..."
-        - mkdir gitlab-build
-        - cd gitlab-build
-        - /usr/bin/cmake
-            -DCMAKE_BUILD_TYPE="Release"
-            -DA3D_BUILD_AUTOMATED_TESTS=ON
-            -DA3D_BUILD_SANDBOX_TESTS=ON
-            -G"Ninja"
-            -DCMAKE_C_COMPILER=/usr/bin/clang
-            -DCMAKE_CXX_COMPILER=/usr/bin/clang++
-            -DGITLAB_CI_PIPELINE_CREATED_AT="${CI_PIPELINE_CREATED_AT}"
-            -DGITLAB_CI_PIPELINE_IID="${CI_PIPELINE_IID}"
-            ..
-        - /usr/bin/cmake --build . --target install -j4
-        - /usr/bin/cmake --build . --target a3d-tests -j4
-        - /usr/bin/ctest --output-on-failure
-        - mv packaged/avara3d/linux/release "../${A3D_LINUX_RELEASE}"
-        - cd ../
-        - echo "Linux release build complete."
-    artifacts:
-        name: "${A3D_LINUX_RELEASE}"
-        expose_as: "linux-release"
-        paths:
-            - "${A3D_LINUX_RELEASE}/"
-        expire_in: 2 weeks
-
-macos-release-manual:
-    needs: []
-    stage: build
-    tags:
-        - macos-15
-    except:
-        - stable
-    when: manual
-    script: *macos-release-script
-    artifacts:
-        name: "${A3D_MACOS_RELEASE}"
-        expose_as: "macos-release"
-        paths:
-            - "${A3D_MACOS_RELEASE}/"
-        expire_in: 2 weeks
-
-windows-release-manual:
-    needs: []
-    stage: build
-    tags:
-        - windows-10
-    variables: *windows-build-variables
-    except:
-        - stable
-    when: manual
-    script:
-        - echo "Starting Windows release build..."
-        - mkdir gitlab-build
-        - cd gitlab-build
-        - cmake
-            -DCMAKE_BUILD_TYPE="Release"
-            -DCMAKE_PREFIX_PATH="C:/Users/gitlab/vcpkg/installed/x64-windows"
-            -DCatch2_DIR="C:/Users/gitlab/vcpkg/installed/x64-windows-static/share/catch2"
-            -DA3D_BUILD_AUTOMATED_TESTS=ON
-            -DA3D_BUILD_SANDBOX_TESTS=ON
-            -T"ClangCL"
-            -DGITLAB_CI_PIPELINE_CREATED_AT="${CI_PIPELINE_CREATED_AT}"
-            -DGITLAB_CI_PIPELINE_IID="${CI_PIPELINE_IID}"
-            ..
-        - cmake --build . --config Release --target install -j8
-        - cmake --build . --config Release --target a3d-tests -j8
-        - ctest -C Release --output-on-failure
-        - mv packaged/avara3d/windows/release "../${A3D_WINDOWS_RELEASE}"
-        - echo "Windows release build complete."
-    artifacts:
-        name: "${A3D_WINDOWS_RELEASE}"
-        expose_as: "windows-release"
-        paths:
-            - "${A3D_WINDOWS_RELEASE}/"
-        expire_in: 2 weeks
-
-web-release-manual:
-    stage: website-build
-    tags:
-        - ubuntu-23
-    except:
-        - stable
-    when: manual
+    rules: *release-rules
     script:
         - echo "Starting Web release build..."
         - source "${EMSDK_ROOT}/emsdk_env.sh"
@@ -1110,29 +999,6 @@ website-downloads-publish-stable-localstaging:
         -   when: never
 
 
-website-downloads-publish-testing-localstaging:
-    extends: .website-downloads-publish
-    needs: &preview-release-needs
-        -   job: linux-release-manual
-            artifacts: true
-        -   job: macos-release-manual
-            artifacts: true
-        -   job: windows-release-manual
-            artifacts: true
-    variables:
-        A3D_DOWNLOAD_CHANNEL: testing
-        A3D_DOWNLOAD_DESTINATION: localstaging
-        A3D_DEPLOY_PATH: /var/www/localstaging.avara3d.net/html
-    environment:
-        name: downloads/testing/localstaging
-        url: https://localstaging.avara3d.net/downloads.html
-    rules:
-        -   if: '$CI_COMMIT_BRANCH == "testing"'
-            when: manual
-            allow_failure: true
-        -   when: never
-
-
 website-downloads-publish-stable-staging:
     extends: .website-downloads-publish-cloudflare
     variables:
@@ -1143,22 +1009,6 @@ website-downloads-publish-stable-staging:
         url: https://staging.avara3d.net/downloads.html
     rules:
         -   if: '$CI_COMMIT_BRANCH == "stable"'
-            when: manual
-            allow_failure: true
-        -   when: never
-
-
-website-downloads-publish-testing-staging:
-    extends: .website-downloads-publish-cloudflare
-    needs: *preview-release-needs
-    variables:
-        A3D_DOWNLOAD_CHANNEL: testing
-        A3D_R2_PREFIX: staging
-    environment:
-        name: downloads/testing/staging
-        url: https://staging.avara3d.net/downloads.html
-    rules:
-        -   if: '$CI_COMMIT_BRANCH == "testing"'
             when: manual
             allow_failure: true
         -   when: never
@@ -1179,17 +1029,187 @@ website-downloads-publish-stable-production:
         -   when: never
 
 
+# The request sees any completed releases without requiring users to play them.
+.downloads-request:
+    stage: downloads-request
+    tags:
+        - ubuntu-23
+    dependencies:
+        - linux-release
+        - macos-release
+        - windows-release
+    rules:
+        -   if: '$CI_COMMIT_BRANCH == "testing"'
+            when: manual
+            allow_failure: true
+    script:
+        - python3 tools/website/prepare-downloads.py plan
+    artifacts:
+        paths:
+            - downloads-request/
+        expire_in: 2 weeks
+
+.downloads-build:
+    stage: downloads-build
+    rules: &downloads-testing-rules
+        -   if: '$CI_COMMIT_BRANCH == "testing"'
+
+.downloads-linux:
+    extends: .downloads-build
+    tags:
+        - ubuntu-23
+    script: *linux-release-script
+    before_script:
+        - test -f downloads-request/request
+        - |
+            if [[ -f downloads-request/linux ]]; then
+                echo "Using the existing Linux release"
+                mkdir "${A3D_LINUX_RELEASE}"
+                exit 0
+            fi
+    artifacts:
+        paths:
+            - "${A3D_LINUX_RELEASE}/"
+        expire_in: 2 weeks
+
+.downloads-macos:
+    extends: .downloads-build
+    tags:
+        - macos-15
+    script: *macos-release-script
+    before_script:
+        - test -f downloads-request/request
+        - |
+            if [[ -f downloads-request/macos ]]; then
+                echo "Using the existing macOS release"
+                mkdir "${A3D_MACOS_RELEASE}"
+                exit 0
+            fi
+    artifacts:
+        paths:
+            - "${A3D_MACOS_RELEASE}/"
+        expire_in: 2 weeks
+
+.downloads-windows:
+    extends: .downloads-build
+    tags:
+        - windows-10
+    variables: *windows-build-variables
+    script: *windows-release-script
+    before_script:
+        - if (!(Test-Path downloads-request/request)) { throw "Missing downloads request" }
+        - |
+            if (Test-Path downloads-request/windows) {
+                Write-Output "Using the existing Windows release"
+                New-Item -ItemType Directory -Path $env:A3D_WINDOWS_RELEASE
+                exit 0
+            }
+    artifacts:
+        paths:
+            - "${A3D_WINDOWS_RELEASE}/"
+        expire_in: 2 weeks
+
+.downloads-testing:
+    rules: *downloads-testing-rules
+    before_script:
+        - python3 tools/website/prepare-downloads.py prepare
+
+
+website-downloads-publish-testing-localstaging:
+    extends: .downloads-request
+    environment:
+        name: downloads/testing/localstaging
+        action: prepare
+
+downloads-localstaging-linux:
+    extends: .downloads-linux
+    needs: [website-downloads-publish-testing-localstaging]
+
+downloads-localstaging-macos:
+    extends: .downloads-macos
+    needs: [website-downloads-publish-testing-localstaging]
+
+downloads-localstaging-windows:
+    extends: .downloads-windows
+    needs: [website-downloads-publish-testing-localstaging]
+
+downloads-localstaging-publish:
+    extends: [.website-downloads-publish, .downloads-testing]
+    needs:
+        - website-downloads-publish-testing-localstaging
+        - downloads-localstaging-linux
+        - downloads-localstaging-macos
+        - downloads-localstaging-windows
+    variables:
+        A3D_DOWNLOAD_CHANNEL: testing
+        A3D_DOWNLOAD_DESTINATION: localstaging
+        A3D_DEPLOY_PATH: /var/www/localstaging.avara3d.net/html
+    environment:
+        name: downloads/testing/localstaging
+        url: https://localstaging.avara3d.net/downloads.html
+
+
+website-downloads-publish-testing-staging:
+    extends: .downloads-request
+    environment:
+        name: downloads/testing/staging
+        action: prepare
+
+downloads-staging-linux:
+    extends: .downloads-linux
+    needs: [website-downloads-publish-testing-staging]
+
+downloads-staging-macos:
+    extends: .downloads-macos
+    needs: [website-downloads-publish-testing-staging]
+
+downloads-staging-windows:
+    extends: .downloads-windows
+    needs: [website-downloads-publish-testing-staging]
+
+downloads-staging-publish:
+    extends: [.website-downloads-publish-cloudflare, .downloads-testing]
+    needs:
+        - website-downloads-publish-testing-staging
+        - downloads-staging-linux
+        - downloads-staging-macos
+        - downloads-staging-windows
+    variables:
+        A3D_DOWNLOAD_CHANNEL: testing
+        A3D_R2_PREFIX: staging
+    environment:
+        name: downloads/testing/staging
+        url: https://staging.avara3d.net/downloads.html
+
+
 website-downloads-publish-testing-production:
-    extends: .website-downloads-publish-cloudflare
-    needs: *preview-release-needs
+    extends: .downloads-request
+    environment:
+        name: downloads/testing/production
+        action: prepare
+
+downloads-production-linux:
+    extends: .downloads-linux
+    needs: [website-downloads-publish-testing-production]
+
+downloads-production-macos:
+    extends: .downloads-macos
+    needs: [website-downloads-publish-testing-production]
+
+downloads-production-windows:
+    extends: .downloads-windows
+    needs: [website-downloads-publish-testing-production]
+
+downloads-production-publish:
+    extends: [.website-downloads-publish-cloudflare, .downloads-testing]
+    needs:
+        - website-downloads-publish-testing-production
+        - downloads-production-linux
+        - downloads-production-macos
+        - downloads-production-windows
     variables:
         A3D_DOWNLOAD_CHANNEL: testing
         A3D_R2_PREFIX: production
     environment:
         name: downloads/testing/production
         url: https://avara3d.net/downloads.html
-    rules:
-        -   if: '$CI_COMMIT_BRANCH == "testing"'
-            when: manual
-            allow_failure: true
-        -   when: never
