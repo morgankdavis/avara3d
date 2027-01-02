@@ -17,8 +17,8 @@ namespace a3d {
  * @brief Configuration types for the built-in runtime statistics panel.
  *
  * Configure the panel with VisualWorld::statsPanelConfig() and show or hide it
- * independently with VisualWorld::statsPanelVisible(). The default layout has
- * seven collapsed sections. Add Section::Kind::Debug to include the controls.
+ * independently with VisualWorld::statsPanelVisible(). All sections are
+ * included and collapsed by default.
  *
  * @code
  * using Kind = a3d::StatsPanel::Section::Kind;
@@ -44,7 +44,8 @@ struct StatsPanel {
             Application,  ///< Application callback times.
             GPUResources, ///< Graphics memory and GPU resource counts.
             Scene,        ///< Scene graph, meshes, lights and cameras.
-            System,       ///< Platform, graphics device and display settings.
+            Display,      ///< Viewport, framebuffer, render size, MSAA and VSync.
+            System,       ///< Platform, architecture and graphics device.
             Debug         ///< Interactive lighting and debug visualization controls.
         };
 
@@ -82,7 +83,7 @@ struct StatsPanel {
         std::vector<Section> sections {
             {Section::Kind::Simulation},  {Section::Kind::Rendering},    {Section::Kind::Physics},
             {Section::Kind::Application}, {Section::Kind::GPUResources}, {Section::Kind::Scene},
-            {Section::Kind::System},      {Section::Kind::Debug},
+            {Section::Kind::Display},     {Section::Kind::System},       {Section::Kind::Debug},
         };
     };
 };
