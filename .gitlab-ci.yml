@@ -1,4 +1,8 @@
+# Website deploys fetch the available website-build artifacts. A skipped manual
+# release is fine. Independent builds start immediately with needs: [].
 stages:
+    - website-build
+    - website-deploy
     - build
     - deploy
 
@@ -16,6 +20,7 @@ variables:
     A3D_WEB_RELEASE: "avara3d-web-wasm32-release-${CI_COMMIT_REF_SLUG}-${CI_PIPELINE_IID}"
 
 linux-debug:
+    needs: []
     stage: build
     tags:
         - ubuntu-23
@@ -48,6 +53,7 @@ linux-debug:
         expire_in: 2 days
 
 macos-debug:
+    needs: []
     stage: build
     tags:
         - macos-15
@@ -92,9 +98,14 @@ macos-debug:
         expire_in: 2 days
 
 windows-debug:
+    needs: []
     stage: build
     tags:
         - windows-10
+    variables: &windows-build-variables
+        # Retry transient checkout locks and release MSBuild workers when the build finishes.
+        GET_SOURCES_ATTEMPTS: "3"
+        MSBUILDDISABLENODEREUSE: "1"
     except:
         - stable
     script:
@@ -124,6 +135,7 @@ windows-debug:
         expire_in: 2 days
 
 web-debug:
+    needs: []
     stage: build
     tags:
         - ubuntu-23
@@ -159,6 +171,7 @@ web-debug:
         expire_in: 2 days
 
 linux-release:
+    needs: []
     stage: build
     tags:
         - ubuntu-23
@@ -191,6 +204,7 @@ linux-release:
         expire_in: 1 week
 
 macos-release:
+    needs: []
     stage: build
     tags:
         - macos-15
@@ -235,9 +249,11 @@ macos-release:
         expire_in: 1 week
 
 windows-release:
+    needs: []
     stage: build
     tags:
         - windows-10
+    variables: *windows-build-variables
     only:
         - stable
     script:
@@ -267,7 +283,7 @@ windows-release:
         expire_in: 1 week
 
 web-release:
-    stage: build
+    stage: website-build
     tags:
         - ubuntu-23
     only:
@@ -302,6 +318,7 @@ web-release:
         expire_in: 1 week
 
 linux-release-manual:
+    needs: []
     stage: build
     tags:
         - ubuntu-23
@@ -336,6 +353,7 @@ linux-release-manual:
         expire_in: 2 weeks
 
 macos-release-manual:
+    needs: []
     stage: build
     tags:
         - macos-15
@@ -351,9 +369,11 @@ macos-release-manual:
         expire_in: 2 weeks
 
 windows-release-manual:
+    needs: []
     stage: build
     tags:
         - windows-10
+    variables: *windows-build-variables
     except:
         - stable
     when: manual
@@ -384,7 +404,7 @@ windows-release-manual:
         expire_in: 2 weeks
 
 web-release-manual:
-    stage: build
+    stage: website-build
     tags:
         - ubuntu-23
     except:
@@ -420,7 +440,7 @@ web-release-manual:
         expire_in: 2 weeks
 
 documentation:
-    stage: build
+    stage: website-build
     tags:
         - ubuntu-23
     script:
@@ -451,15 +471,9 @@ documentation:
         expire_in: 1 week
 
 .website-publish:
-    stage: deploy
+    stage: website-deploy
     tags:
         - ubuntu-23
-    needs:
-        -   job: documentation
-            artifacts: true
-        -   job: web-release
-            artifacts: true
-            optional: true
     # never allow two website deployments to run simultaneously.
     resource_group: avara3d-website-deployment
     script:
@@ -484,11 +498,11 @@ documentation:
                   -f "${web_demo_dir}/janus.wasm" &&
                   -f "${web_demo_dir}/janus.data" ]]; then
                 echo
-                echo "Using WebAssembly release artifact from web-release..."
+                echo "Using WebAssembly release artifact from ${web_demo_dir}"
             else
                 web_demo_dir=""
                 echo
-                echo "No web-release artifact available; building fresh WebAssembly release..."
+                echo "No complete WebAssembly release artifact available. Building Janus..."
                 source "${EMSDK_ROOT}/emsdk_env.sh"
                 export EM_CACHE="/home/gitlab-runner/.cache/emscripten-6.0.3"
                 emcc --version
@@ -607,15 +621,9 @@ website-publish-localstaging:
         -   when: never
 
 .website-publish-cloudflare:
-    stage: deploy
+    stage: website-deploy
     tags:
         - ubuntu-23
-    needs:
-        -   job: documentation
-            artifacts: true
-        -   job: web-release
-            artifacts: true
-            optional: true
     resource_group: avara3d-website-deployment
     script:
         - |
@@ -647,11 +655,11 @@ website-publish-localstaging:
                   -f "${web_demo_dir}/janus.wasm" &&
                   -f "${web_demo_dir}/janus.data" ]]; then
                 echo
-                echo "Using WebAssembly release artifact from web-release..."
+                echo "Using WebAssembly release artifact from ${web_demo_dir}"
             else
                 web_demo_dir=""
                 echo
-                echo "No web-release artifact available; building fresh WebAssembly release..."
+                echo "No complete WebAssembly release artifact available. Building Janus..."
                 export EM_CACHE="/home/gitlab-runner/.cache/emscripten-6.0.3"
                 emcc --version
                 rm -rf gitlab-build-website
