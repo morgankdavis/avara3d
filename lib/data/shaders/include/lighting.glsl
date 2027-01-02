@@ -56,8 +56,11 @@ vec3 CalcDirectionalLighting(vec3 Kd, vec3 Ks, vec3 surfacePositionEye, vec3 sur
         // therefore the surface-to-light direction is its inverse.
         vec3 surfaceToLightDir_eye = -light.direction_eye;
 
-        float dotDiffuse =
-        max(dot(surfaceToLightDir_eye, surfaceNormalEye), 0.0);
+        float dotDiffuse = max(dot(surfaceToLightDir_eye, surfaceNormalEye), 0.0);
+        // prevent specular highlights from lights behind the surface
+        if (dotDiffuse <= 0.0) {
+            continue;
+        }
 
         Id = L * Kd * dotDiffuse;
 

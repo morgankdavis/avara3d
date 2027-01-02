@@ -673,17 +673,17 @@ namespace {
 
     Ground CreateGround() {
 
-        auto gridMinor = Ground::Procedural::GridComponent {.color = Color {0.1f},
-                                                            .spacing = 1.0f,
-                                                            .lineWidthPixels = 1.0f,
-                                                            .reliefStrength = -0.125f};
+        auto gridMajor = Ground::Procedural::GridComponent {.color = Color {0.125f},
+                                                    .spacing = 10.0f,
+                                                    .lineWidthPixels = 1.0f,
+                                                    .reliefStrength = -0.125f};
 
-        auto gridMajor = Ground::Procedural::GridComponent {.color = Color {0.15f},
-                                                            .spacing = 10.0f,
-                                                            .lineWidthPixels = 1.0f,
-                                                            .reliefStrength = -0.125f};
+        auto gridMinor = Ground::Procedural::GridComponent {.color = Color {0.07f},
+                                                    .spacing = 1.0f,
+                                                    .lineWidthPixels = 1.0f,
+                                                    .reliefStrength = -0.125f};
 
-        auto grid = Ground::Procedural::Grid {.color = Color {.065f},
+        auto grid = Ground::Procedural::Grid {.color = Color {.035f},
                                               .minor = gridMinor,
                                               .major = gridMajor,
                                               .specularIntensity = 0.05f,
@@ -704,7 +704,8 @@ namespace {
 
     Atmosphere CreateAtmosphere() {
 
-        auto atmosphericHaze = Atmosphere::Haze {.color = {0.04f, 0.0425f, 0.045f, 0.05f}, .density = 0.5f};
+        // auto atmosphericHaze = Atmosphere::Haze {.color = {0.04f, 0.0425f, 0.045f, 0.05f}, .density = 0.5f};
+        auto atmosphericHaze = Atmosphere::Haze {.color = {0.035f, 0.0375f, 0.04f, 0.05f}, .density = 0.5f};
 
         auto limbGlow = Atmosphere::LimbGlow {.color = {0.20f, 0.28f, 0.48f, 0.04f}, .intensity = 0.1f};
 
