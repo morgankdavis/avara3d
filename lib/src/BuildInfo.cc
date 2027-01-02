@@ -39,7 +39,7 @@ string BuildInfo::TypeString(Type type) {
         case Type::Release:
             return "Release";
         case Type::RelWithDebInfo:
-            return "RelWithDebInfo";
+            return "Profile";
         case Type::MinSizeRel:
             return "MinSizeRel";
         case Type::Unknown:

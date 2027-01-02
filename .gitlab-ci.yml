@@ -11,6 +11,9 @@ stages:
 variables:
     EMSDK_ROOT: "/home/gitlab/.emsdk-6.0.3"
 
+    # Shared Debug and Profile build scripts package API docs only for Profile.
+    A3D_NATIVE_DOCS: "OFF"
+
     # GitLab uses the same name for the ZIP and its single top-level directory.
     A3D_LINUX_RELEASE: "avara3d-linux-x86_64-release-${CI_COMMIT_REF_SLUG}-${CI_PIPELINE_IID}"
     A3D_MACOS_RELEASE: "avara3d-macos-universal-release-${CI_COMMIT_REF_SLUG}-${CI_PIPELINE_IID}"
@@ -44,6 +47,9 @@ variables:
     variables:
         A3D_BUILD_TYPE: "RelWithDebInfo"
         A3D_CONFIG_DIR: "relwithdebinfo"
+        A3D_NATIVE_DOCS: "ON"
+    artifacts:
+        expire_in: 2 weeks
 
 .linux-build:
     tags:
@@ -58,7 +64,7 @@ variables:
             -DCMAKE_BUILD_TYPE="${A3D_BUILD_TYPE}"
             -DA3D_BUILD_AUTOMATED_TESTS=ON
             -DA3D_BUILD_SANDBOX_TESTS=ON
-            -DA3D_BUILD_DOCUMENTATION=OFF
+            -DA3D_BUILD_DOCUMENTATION="${A3D_NATIVE_DOCS}"
             -G"Ninja"
             -DCMAKE_C_COMPILER=/usr/bin/clang
             -DCMAKE_CXX_COMPILER=/usr/bin/clang++
@@ -94,13 +100,22 @@ linux-profile:
             -DCMAKE_BUILD_TYPE="${A3D_BUILD_TYPE}"
             -DA3D_BUILD_AUTOMATED_TESTS=OFF
             -DA3D_BUILD_SANDBOX_TESTS=ON
-            -DA3D_BUILD_DOCUMENTATION=OFF
+            -DA3D_BUILD_DOCUMENTATION="${A3D_NATIVE_DOCS}"
             -DA3D_MACOS_UNIVERSAL=ON
             -G"Ninja"
             -DGITLAB_CI_PIPELINE_CREATED_AT="${CI_PIPELINE_CREATED_AT}"
             -DGITLAB_CI_PIPELINE_IID="${CI_PIPELINE_IID}"
             ..
         - /usr/local/bin/cmake --build . --target install -j4
+        - |
+            if [[ "${A3D_BUILD_TYPE}" == "RelWithDebInfo" ]]; then
+                # Collect debug information while the universal build's object files are available.
+                for dir in "packaged/avara3d/macos/${A3D_CONFIG_DIR}/demos/"*/; do
+                    demo="${dir%/}"
+                    executable="${demo}/${demo##*/}"
+                    xcrun dsymutil "${executable}" -o "${executable}.dSYM"
+                done
+            fi
         - mv "packaged/avara3d/macos/${A3D_CONFIG_DIR}" "../${A3D_PACKAGE}"
         - cd ..
         - mkdir gitlab-build-tests
@@ -151,7 +166,7 @@ macos-profile:
             -DCMAKE_BUILD_TYPE="$env:A3D_BUILD_TYPE"
             -DA3D_BUILD_AUTOMATED_TESTS=ON
             -DA3D_BUILD_SANDBOX_TESTS=ON
-            -DA3D_BUILD_DOCUMENTATION=OFF
+            -DA3D_BUILD_DOCUMENTATION="$env:A3D_NATIVE_DOCS"
             -T"ClangCL"
             -DGITLAB_CI_PIPELINE_CREATED_AT="${CI_PIPELINE_CREATED_AT}"
             -DGITLAB_CI_PIPELINE_IID="${CI_PIPELINE_IID}"
@@ -708,17 +723,24 @@ website-publish-production:
     stage: downloads-deploy
     tags:
         - ubuntu-23
-    needs: [linux-release, macos-release, windows-release]
     resource_group: avara3d-downloads-deployment
     before_script:
         - |
             set -euo pipefail
-            for package in "${A3D_LINUX_RELEASE}" "${A3D_MACOS_RELEASE}" "${A3D_WINDOWS_RELEASE}"; do
-                if [[ ! -d "${package}" || -z "$(find "${package}" -type f -size +0c -print -quit)" ]]; then
-                    echo "Missing or empty release artifact: ${package}" >&2
-                    exit 1
-                fi
-            done
+            if [[ "${A3D_DOWNLOAD_CHANNEL}" != "${CI_COMMIT_BRANCH}" ]]; then
+                echo "Download channel does not match this branch." >&2
+                exit 1
+            fi
+
+            echo "Assembling public downloads bundle..."
+            rm -rf build-downloads
+            A3D_DOWNLOAD_ARTIFACTS_DIR="${CI_PROJECT_DIR}" \
+            A3D_DOWNLOAD_OUTPUT_DIR=build-downloads \
+                ./tools/website/assemble-downloads.sh
+
+            test "$(wc -l < build-downloads/SHA256SUMS)" -eq 3
+            (cd build-downloads && sha256sum -c SHA256SUMS)
+            python3 -m json.tool build-downloads/downloads.json >/dev/null
 
 .website-downloads-publish:
     extends: .downloads-deploy
@@ -760,23 +782,6 @@ website-publish-production:
             test -f "${SSH_KNOWN_HOSTS}"
             chmod 600 "${SSH_PRIVATE_KEY}"
             chmod 644 "${SSH_KNOWN_HOSTS}"
-
-            echo
-            echo "Assembling public downloads bundle..."
-            rm -rf build-downloads
-            A3D_DOWNLOAD_LINUX_DIR="${A3D_LINUX_RELEASE}" \
-            A3D_DOWNLOAD_MACOS_DIR="${A3D_MACOS_RELEASE}" \
-            A3D_DOWNLOAD_WINDOWS_DIR="${A3D_WINDOWS_RELEASE}" \
-            A3D_DOWNLOAD_OUTPUT_DIR=build-downloads \
-                ./tools/website/assemble-downloads.sh
-
-            test -f "build-downloads/${A3D_LINUX_RELEASE}.tar.gz"
-            test -f "build-downloads/${A3D_MACOS_RELEASE}.zip"
-            test -f "build-downloads/${A3D_WINDOWS_RELEASE}.zip"
-            test -f build-downloads/downloads.json
-            test -f build-downloads/SHA256SUMS
-            test "$(wc -l < build-downloads/SHA256SUMS)" -eq 3
-            python3 -m json.tool build-downloads/downloads.json >/dev/null
 
             echo
             echo "Downloads bundle:"
@@ -862,23 +867,6 @@ website-publish-production:
             esac
 
             echo
-            echo "Assembling public downloads bundle..."
-            rm -rf build-downloads
-            A3D_DOWNLOAD_LINUX_DIR="${A3D_LINUX_RELEASE}" \
-            A3D_DOWNLOAD_MACOS_DIR="${A3D_MACOS_RELEASE}" \
-            A3D_DOWNLOAD_WINDOWS_DIR="${A3D_WINDOWS_RELEASE}" \
-            A3D_DOWNLOAD_OUTPUT_DIR=build-downloads \
-                ./tools/website/assemble-downloads.sh
-
-            test -f "build-downloads/${A3D_LINUX_RELEASE}.tar.gz"
-            test -f "build-downloads/${A3D_MACOS_RELEASE}.zip"
-            test -f "build-downloads/${A3D_WINDOWS_RELEASE}.zip"
-            test -f build-downloads/downloads.json
-            test -f build-downloads/SHA256SUMS
-            test "$(wc -l < build-downloads/SHA256SUMS)" -eq 3
-            python3 -m json.tool build-downloads/downloads.json >/dev/null
-
-            echo
             echo "Downloads bundle:"
             ls -lh build-downloads
 
@@ -945,6 +933,7 @@ website-downloads-publish-stable-localstaging:
     environment:
         name: downloads/stable/localstaging
         url: https://localstaging.avara3d.net/downloads.html
+    needs: &release-downloads [linux-release, macos-release, windows-release]
     rules:
         -   if: '$CI_COMMIT_BRANCH == "stable"'
             when: manual
@@ -960,6 +949,7 @@ website-downloads-publish-stable-staging:
     environment:
         name: downloads/stable/staging
         url: https://staging.avara3d.net/downloads.html
+    needs: *release-downloads
     rules:
         -   if: '$CI_COMMIT_BRANCH == "stable"'
             when: manual
@@ -975,6 +965,7 @@ website-downloads-publish-stable-production:
     environment:
         name: downloads/stable/production
         url: https://avara3d.net/downloads.html
+    needs: *release-downloads
     rules:
         -   if: '$CI_COMMIT_BRANCH == "stable"'
             when: manual
@@ -991,6 +982,7 @@ website-downloads-publish-testing-localstaging:
     environment:
         name: downloads/testing/localstaging
         url: https://localstaging.avara3d.net/downloads.html
+    needs: &profile-downloads [linux-profile, macos-profile, windows-profile]
     rules:
         -   if: '$CI_COMMIT_BRANCH == "testing"'
             when: manual
@@ -1006,6 +998,7 @@ website-downloads-publish-testing-staging:
     environment:
         name: downloads/testing/staging
         url: https://staging.avara3d.net/downloads.html
+    needs: *profile-downloads
     rules:
         -   if: '$CI_COMMIT_BRANCH == "testing"'
             when: manual
@@ -1021,6 +1014,7 @@ website-downloads-publish-testing-production:
     environment:
         name: downloads/testing/production
         url: https://avara3d.net/downloads.html
+    needs: *profile-downloads
     rules:
         -   if: '$CI_COMMIT_BRANCH == "testing"'
             when: manual

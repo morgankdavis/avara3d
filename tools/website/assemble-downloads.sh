@@ -17,12 +17,23 @@ absolute_from_repo() {
 
 CHANNEL="${A3D_DOWNLOAD_CHANNEL:-${CI_COMMIT_BRANCH:-}}"
 
+PIPELINE_IID="${CI_PIPELINE_IID:-local}"
+
+# Archive roots follow the CI package names. CMake uses relwithdebinfo for Profile.
 case "${CHANNEL}" in
     stable)
         PUBLIC_LABEL="Stable"
+        CONFIG_DIR="release"
+        LINUX_ROOT="${A3D_LINUX_RELEASE:-avara3d-linux-x86_64-release-${CHANNEL}-${PIPELINE_IID}}"
+        MACOS_ROOT="${A3D_MACOS_RELEASE:-avara3d-macos-universal-release-${CHANNEL}-${PIPELINE_IID}}"
+        WINDOWS_ROOT="${A3D_WINDOWS_RELEASE:-avara3d-windows-x86_64-release-${CHANNEL}-${PIPELINE_IID}}"
         ;;
     testing)
         PUBLIC_LABEL="Preview"
+        CONFIG_DIR="relwithdebinfo"
+        LINUX_ROOT="avara3d-linux-x86_64-profile-${CHANNEL}-${PIPELINE_IID}"
+        MACOS_ROOT="avara3d-macos-universal-profile-${CHANNEL}-${PIPELINE_IID}"
+        WINDOWS_ROOT="avara3d-windows-x86_64-profile-${CHANNEL}-${PIPELINE_IID}"
         ;;
     *)
         printf 'error: A3D_DOWNLOAD_CHANNEL must be stable or testing\n' >&2
@@ -30,20 +41,23 @@ case "${CHANNEL}" in
         ;;
 esac
 
-LINUX_INPUT_DIR="$(
-    absolute_from_repo \
-        "${A3D_DOWNLOAD_LINUX_DIR:-avara3d/linux/release}"
-)"
+for root in "${LINUX_ROOT}" "${MACOS_ROOT}" "${WINDOWS_ROOT}"; do
+    if [[ ! "${root}" =~ ^avara3d-[a-zA-Z0-9._-]+$ ]]; then
+        printf 'error: invalid package directory name: %s\n' "${root}" >&2
+        exit 1
+    fi
+done
 
-MACOS_INPUT_DIR="$(
-    absolute_from_repo \
-        "${A3D_DOWNLOAD_MACOS_DIR:-avara3d/macos/release}"
-)"
-
-WINDOWS_INPUT_DIR="$(
-    absolute_from_repo \
-        "${A3D_DOWNLOAD_WINDOWS_DIR:-avara3d/windows/release}"
-)"
+if [[ -n "${A3D_DOWNLOAD_ARTIFACTS_DIR:-}" ]]; then
+    # CI must consume the three artifacts from this pipeline, even if local builds exist.
+    LINUX_INPUT_DIR="${A3D_DOWNLOAD_ARTIFACTS_DIR}/${LINUX_ROOT}"
+    MACOS_INPUT_DIR="${A3D_DOWNLOAD_ARTIFACTS_DIR}/${MACOS_ROOT}"
+    WINDOWS_INPUT_DIR="${A3D_DOWNLOAD_ARTIFACTS_DIR}/${WINDOWS_ROOT}"
+else
+    LINUX_INPUT_DIR="$(absolute_from_repo "${A3D_DOWNLOAD_LINUX_DIR:-avara3d/linux/${CONFIG_DIR}}")"
+    MACOS_INPUT_DIR="$(absolute_from_repo "${A3D_DOWNLOAD_MACOS_DIR:-avara3d/macos/${CONFIG_DIR}}")"
+    WINDOWS_INPUT_DIR="$(absolute_from_repo "${A3D_DOWNLOAD_WINDOWS_DIR:-avara3d/windows/${CONFIG_DIR}}")"
+fi
 
 OUTPUT_DIR="$(
     absolute_from_repo \
@@ -70,14 +84,25 @@ for input_dir in \
         "${MACOS_INPUT_DIR}" \
         "${WINDOWS_INPUT_DIR}"; do
 
-    if [[ ! -d "${input_dir}" ]]; then
-        printf 'error: release input directory not found: %s\n' \
-            "${input_dir}" >&2
+    if [[ ! -d "${input_dir}" || -z "$(find "${input_dir}" -type f -size +0c -print -quit)" ]]; then
+        printf 'error: missing or empty package directory: %s\n' "${input_dir}" >&2
         exit 1
     fi
-done
 
-PIPELINE_IID="${CI_PIPELINE_IID:-local}"
+    if [[ -n "${A3D_DOWNLOAD_ARTIFACTS_DIR:-}" || -f "${input_dir}/manifest.toml" ]]; then
+        if ! grep -Eq "^type = \"${CONFIG_DIR}\"[[:space:]]*$" "${input_dir}/manifest.toml"; then
+            printf 'error: expected a %s package in %s\n' "${CONFIG_DIR}" "${input_dir}" >&2
+            exit 1
+        fi
+    fi
+
+    for file in "${input_dir}"/docs/api/{index.html,doxygen-awesome.css,avara3d.css}; do
+        if [[ ! -f "${file}" || ! -s "${file}" ]]; then
+            printf 'error: missing or empty API documentation file: %s\n' "${file}" >&2
+            exit 1
+        fi
+    done
+done
 
 FULL_COMMIT="$(
     if [[ -n "${CI_COMMIT_SHA:-}" ]]; then
@@ -99,18 +124,6 @@ SHORT_COMMIT="$(
 
 BRANCH="${CI_COMMIT_BRANCH:-${CHANNEL}}"
 BUILD_TIME="${CI_PIPELINE_CREATED_AT:-$(date -u +'%Y-%m-%dT%H:%M:%SZ')}"
-
-# Use the GitLab artifact names as archive roots. Local builds use the same convention.
-LINUX_ROOT="${A3D_LINUX_RELEASE:-avara3d-linux-x86_64-release-${CHANNEL}-${PIPELINE_IID}}"
-MACOS_ROOT="${A3D_MACOS_RELEASE:-avara3d-macos-universal-release-${CHANNEL}-${PIPELINE_IID}}"
-WINDOWS_ROOT="${A3D_WINDOWS_RELEASE:-avara3d-windows-x86_64-release-${CHANNEL}-${PIPELINE_IID}}"
-
-for root in "${LINUX_ROOT}" "${MACOS_ROOT}" "${WINDOWS_ROOT}"; do
-    if [[ ! "${root}" =~ ^avara3d-[a-zA-Z0-9._-]+$ ]]; then
-        printf 'error: invalid package directory name: %s\n' "${root}" >&2
-        exit 1
-    fi
-done
 
 LINUX_FILENAME="${LINUX_ROOT}.tar.gz"
 MACOS_FILENAME="${MACOS_ROOT}.zip"
