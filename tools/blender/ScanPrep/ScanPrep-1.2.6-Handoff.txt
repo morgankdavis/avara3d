@@ -1,0 +1,1616 @@
+https://chatgpt.com/g/g-p-695f5b2c4aec8191b975562a3a885c0d-a3d/c/6b36803f-0500-83e8-9b04-16ec46155d85
+
+
+SCANPREP  /  A3D
+Workflow, implementation and maintenance notes
+Release 1.2.6  |  2027-01-01  |  UTF-8 plain text
+
+START HERE
+
+Keep this file beside scanprep_studio-1.2.6.zip. For the next change, give the
+maintainer both files and the exact Blender version. For a bug, add the full error and
+the smallest available .blend that still shows it. A failed bake is most useful with
+the live render and its master still present. The ZIP contains the Python source. For
+a quick maintenance review, read 02 and 04, then the relevant feature section and the
+regression checklist in 13. For WebP, see 01, 07 and 09. Section 10 covers future work. The
+first place to check for different behavior in a later release is its
+blender_manifest.toml and the corresponding source.
+
+ScanPrep prepares one static, textured scan at a time. It joins matching scan
+boundaries, optionally denoises the dense surface, previews a triangle budget and can
+bake the dense surface onto a portable, lower-resolution object. For Janus, append
+only the baked object into the final scene. Keep the high-resolution working file for
+future changes.
+
+    Raw pieces -> Clean Mesh -> high-resolution master
+    Master -> Preview Denoise -> orient and refine the same master
+    Master -> Create Render Mesh -> live _Render with two modifiers
+    Evaluated master + evaluated _Render -> _Baked with packed images
+    _Baked -> Append into Janus.blend -> full-scene glTF export
+
+New in 1.2.6
+
+Choose PNG or WebP independently for base color and normal maps in Render Mesh.
+PNG remains the default. For Janus delivery, choose WebP at 90% for base color
+and 100% for normals. ScanPrep packs the encoded files during the bake. You can
+append the result without saving images separately or installing another tool.
+An existing _Baked object and its textures remain unchanged. The glTF shortcut
+still opens Blender's exporter. A persistent export cache remains a proposal.
+
+CONTENTS                                                                   LINE
+[01]  Using ScanPrep from import through Janus.blend                         58
+[02]  Which object to edit, what names matter, and how to retry             204
+[03]  What each normal control does and why UV0 is shared                   253
+[04]  Source map, persisted state and compatibility                         292
+[05]  Cleaning and stitching                                                391
+[06]  Denoising, simplification and the two vertex-normal routes            462
+[07]  Baking internals and failure behavior                                 552
+[08]  Inspection, validation and common failure modes                       720
+[09]  glTF export, duplicate WebPs and the cost of repeating an export      804
+[10]  Proposed incremental WebP export — design only                        952
+[11]  Janus scene budgets and evidence                                     1009
+[12]  Why the workflow evolved and what changed in each release            1111
+[13]  Build, test and release procedure                                    1197
+[14]  Source references and further reading                                1315
+[15]  Runnable Blender smoke test                                          1521
+
+
+[01]  Using ScanPrep from import through Janus.blend
+====================================================
+
+Installation and scope
+
+Install the intact ZIP through Edit > Preferences > Get Extensions > top-right menu >
+Install from Disk. Enable ScanPrep. Disable the earlier standalone ScanPrep Denoise
+extension if present. In the 3D Viewport press N, open ScanPrep and work in Object
+Mode unless editing geometry. A mesh must be selected and active for the render
+controls.
+
+The project workstation was reported as Blender 5.3.1. The manifest supports Blender
+4.3.0 and later. The headless tests documented here ran in 4.3.2. Check Blender's own
+version and the glTF add-on version separately when investigating an export. See
+sections 13 and 14.
+
+1. Import and clean                    1. Cleaned.blend
+
+Import the original model normally. Select the mesh pieces of ONE scan. Select the
+part whose origin you want last so it becomes active. Exclude the default cube and
+neighboring objects. Use Clean Mesh > Analyze if the join is uncertain. For a first
+pass keep Stitch exact seams and Hide original meshes enabled. Leave Recalculate
+winding and Fill small holes off. Click Clean Mesh.
+
+The new _Master is active. Review Last cleanup and Inspect Edges. Rename the object
+and mesh data as desired. Check each original material in Material Preview. Fix pink
+or missing photos before baking. File > External Data > Find Missing Files can help
+locate missing originals. Verify the right files were matched, particularly if
+different scans reuse filenames.
+
+Rename materials and image data-blocks as needed. A Blender image's display name and
+its source filepath can differ. File > External Data > Pack Resources packs available
+files now. Automatically Pack Resources includes them on save. Save As the first
+checkpoint. The original meshes remain in this working file and can still share
+materials with the master.
+
+2. Denoise                             2. Denoised.blend
+
+Select the cleaned, triangulated master. Click Preview Denoise. Start at two passes,
+Sigma 25 degrees and Max movement 35%. Strength 0 shows the base. Strength 1 shows the
+full computed displacement. Compare under moving light and check edges, lettering,
+hair and chisel marks. Reduce strength if important details soften.
+
+For the project's checkpoint workflow, choose the strength to keep, hover over the
+ScanPrep Denoise modifier in the Modifiers tab and press Ctrl+A in Object Mode. The
+modifier menu's Apply command does the same thing. Ctrl+A over the viewport opens
+transform commands instead. Save As the second checkpoint. A live preview is also
+supported. Create Render Mesh uses the evaluated viewport result, including the
+current strength. Applying denoise a second time would filter the surface again.
+
+3. Orient                              3. Oriented.blend
+
+Orient the high-resolution master, establish its scale and origin, and save. Do this
+before creating the live copy. Both inputs to the bake must coincide. If one was
+reoriented independently, return through Edit Master and Update Render Mesh to realign
+them.
+
+4. Refine as needed                    4. Refined.blend
+
+Remove unwanted ground, bisect, cap, extrude or reshape the master in Blender. This
+stage is manual. Inspect Face Orientation, intentional openings, material assignment
+and UVs on newly created surfaces. A new cap may need an assigned color or UV work
+because the original scan never photographed it. Triangulate new polygons before
+running the denoiser. Refresh a live denoise preview after geometry edits. Save. Skip
+this file if no refinement was needed.
+
+5. Decimate and bake                   5. Rendered 40k 1024.blend, for example
+
+Open the latest high-resolution checkpoint. Select the denoised, oriented and, if
+applicable, refined object ONCE. There is no second source picker. The active mesh
+supplies the master. In ScanPrep > Render Mesh set these controls for the usual Janus
+workflow.
+
+    Target triangles                           desired count, e.g. 40000
+    Transfer high-resolution normals           on
+    Generate normal map                        on
+    Regenerate UVs and rebake base color        on
+    Base color                                 choose size, then PNG or WebP
+    Normal                                     choose size, then PNG or WebP
+    Enable normal in material                  on for inspection
+    Extrusion                                  0 for automatic
+
+Texture choices for a new bake
+
+Select the format directly under each resolution. WebP reveals a Quality slider
+for that map. The values below are starting points for the Janus workflow.
+
+    Map          Color space   Channels                       WebP quality
+    Base color   sRGB          RGB, RGBA for linked opacity      90%
+    Normal       Non-Color     RGB                              100%
+
+Use PNG if you plan further color matching. For final delivery, select WebP after
+you have settled on the source appearance. At exactly 100% Blender uses lossless
+WebP. At lower qualities, compression may change the directions stored in normals.
+ScanPrep flags this in the panel. Even at 100%, WebP can discard hidden RGB where
+alpha is zero. Choose PNG to preserve those values. Constant material opacity stays
+on the shader. With UV regeneration off, only the normal map settings appear and
+the original base color is preserved.
+
+The live _Render mesh has the same format choices. Changing them affects the next
+bake. You do not need to clean or decimate again just to rebake from that live mesh.
+For an already finished Janus scene, keep the existing bakes. If you want to
+convert those textures without rebaking, see the manual workflow in section 09.
+
+Click Create Render Mesh. A large scan can keep Blender busy for a long time. The
+operator creates the live _Render first. Leave its Decimate and Data Transfer
+modifiers in place. With automatic baking enabled, success normally selects a separate
+_Baked. Verify the panel reports a baked triangle count, both expected dimensions and
+packed status. Check warnings. Blender may append .001 or another suffix to a name.
+
+To try several budgets quickly, leave Generate normal map off initially. On the live
+object type a new target and press Enter. Compare Validate Render Mesh results. Choose
+the final target, set the map sizes, then click Bake Base Color and Normal. This
+produces the same kind of snapshot as automatic baking. Decimation and baking can be
+separate actions. The chosen low surface must stay consistent with its bake.
+
+Select the baked result in Material Preview. Toggle Disable Normal Map and Enable
+Normal Map without moving wires. Compare at the closest intended camera distance and
+under grazing light. In the filename convention above, 40k denotes the approximate
+triangle count and 1024 the square normal-map side. Record base color separately if
+needed. Retain the master, live and baked versions in the working file.
+
+6. Assemble and export                 Janus.blend
+
+In the final scene use File > Append, browse into the rendered .blend, open Object and
+choose only the intended baked object. Look for the name you gave the result. Move,
+rotate and uniformly scale it for placement. The bake does not require applying
+location or scale afterward. Verify origins, transforms and collision alignment. Check
+shading and tangents after mirrors or nonuniform changes.
+
+Do not decimate, remesh, re-unwrap, change the triangle diagonals or recalculate the
+shading normals on the delivery object without planning a rebake. For a different
+triangle budget, go back to the working file and bake a new snapshot. A texture resize
+with the same UVs is a sampling change. It does not require new geometry. Prefer a new
+bake at delivery size or downsample once from a retained larger source. Filter tangent
+normals as linear data and renormalize the vectors where supported. Confirm the
+resized image is packed or saved and survives a reload. Check the exported pixel
+dimensions.
+
+Rename final objects to match the consuming application. ScanPrep itself tolerates
+object renaming. The Janus application looks up specific node names and expects a
+particular hierarchy. Preserve the collision and transient groups when replacing the
+visible objects. Export the whole intended scene through Blender's File > Export >
+glTF 2.0 dialog. The ScanPrep shortcut is for one selected mesh.
+
+
+[02]  Which object to edit, what names matter, and how to retry
+===============================================================
+
+The four roles
+
+    _Master    Dense working geometry. Clean creates it, but a suitably
+               prepared local mesh can serve as a master without cleaning.
+    _Render    Editable budget. A snapshot of the master's evaluated geometry
+               plus live native modifiers. Keep it in the working file.
+    _Baked     Portable result. Evaluated low geometry, private materials and
+               packed image data. This is the asset to append into Janus.
+    _Export    Optional frozen vertex-normal transfer with a 60-degree test.
+               It produces no new texture. It is a separate route.
+
+Names are conveniences. The working links are ID properties, references to Blender
+objects, persistent modifier IDs, material node tags and a family key. Avoid renaming
+the UV layer on an existing bake without updating its dependent nodes and metadata.
+Keep the managed stack and its source intact. A duplicate that copies custom
+properties can create ambiguous links.
+
+    Action                                Effect
+    Edit Master                           Return to the dense source, carrying
+                                          live target, transfer and bake options.
+    Update Render Mesh                    Rebuild live base and transform from
+                                          the master. Direct base edits are lost.
+                                          May auto-bake a new snapshot.
+    Show Existing Render                  Switch visibility only. No refresh.
+    Back to Live Render Mesh              Hide the frozen result and return to
+                                          the linked live mesh when available.
+    Bake Base Color and Normal            Make a new snapshot at the current
+                                          target using one regenerated UV set.
+    Bake Normal Map                       Use the existing render UV layout.
+    Unlink Render Mesh                    Stop managing that live object. Both
+                                          objects and remaining modifiers stay.
+
+A changed live target never updates an older bake. An appended _Baked normally has no
+Back button because its family has no live member in the destination. This is
+intentional. If a modifier was manually applied or removed, use Show Existing Render
+if necessary, Unlink Render Mesh, then create a new live copy from the retained
+master. A remaining Data Transfer modifier can still reference the source after
+unlinking.
+
+If only _Render appears, check whether Generate normal map was enabled. Then select
+_Render and read Last bake failed under Render Mesh. Copy the full message before
+closing the file. The detailed error is transient. Correct the cause and use the live
+bake button. If the master changed, use Edit Master and Update Render Mesh first.
+There is no need to repeat import and cleanup for a texture-size change.
+
+
+[03]  What each normal control does and why UV0 is shared
+=========================================================
+
+Three independent operations matter.
+
+    Denoising changes vertex positions on the dense scan.
+    Transfer high-resolution normals changes low-mesh shading normals.
+    Generate normal map encodes additional detail in a tangent-space texture.
+
+Vertex-normal transfer works even when the engine ignores normal maps. A texture can
+change how light responds within triangles. Neither shading method replaces missing
+geometry, silhouettes, deep recesses or parallax. Use the final low mesh's UVs,
+triangle layout and shading basis when encoding its tangent-space map. The dense
+master supplies the sampled surface. Baking from only the decimated mesh cannot
+recover surface detail already discarded.
+
+Base color and normal map can use the same texture coordinates even at different
+resolutions. In regenerated mode the new copy has a single UVMap, exported as
+TEXCOORD_0. Two UV Map nodes pointing to the same layer are two readers of the same
+coordinates. There is no UV1 requirement for normals. A future lightmap could use a
+separate layout if the engine and tools require it.
+
+    UVMap -> sRGB base image -> Principled BSDF / Base Color
+    UVMap -> Non-Color normal image -> Normal Map (Tangent, same UVMap)
+          -> Principled BSDF / Normal
+    Principled BSDF -> Material Output / Surface
+
+The texture uses the OpenGL positive-Y convention. Keep normal data linear. The color
+atlas is separate from the normal atlas. Eight source photographs can feed one color
+image and one normal image shared across several output materials. Slots and glTF
+primitives can remain separate. Atlas count alone does not determine draw calls.
+
+The shipping check is the shader link and exported material. Strength 0 on a connected
+Normal Map node can still export a texture reference. ScanPrep's toggle changes the
+link. With the map disabled, the packed image remains available in the .blend. The
+glTF exporter should omit the disconnected branch when unused assets are disabled.
+Check the actual glTF as described in section 09.
+
+
+[04]  Source map, persisted state and compatibility
+===================================================
+
+All paths in sections 04–08 are relative to the root of the 1.2.6 ZIP. Use function
+names when lines drift. The ZIP is a Blender extension, ID scanprep_studio, licensed
+GPL-3.0-or-later. It contains 15 Python files plus README.txt, blender_manifest.toml
+and LICENSE. Blender supplies bpy, bmesh, mathutils, NumPy, the viewport GPU modules
+and Cycles. No pip install, server or standalone CLI is required for the extension.
+
+__init__.py registers cleanup, denoising, render, validate, inspect_edges, finish and
+normal_map in that order and unregisters them in reverse. The other eight Python files
+are helpers. Several imports live inside functions to avoid circular imports. Keep
+dependency direction in mind before moving imports. Avoid running a large mesh
+evaluation, filter or bake inside a panel draw callback.
+
+Operator index. Prefix each suffix below with bpy.ops.object.scanprep_.
+For example, bpy.ops.object.scanprep_create_render() acts on the active mesh.
+
+    cleanup.py        analyze, clean
+    denoising.py      preview, remove_preview
+    render.py         create_render, edit_master, refresh_render, show_render,
+                      unlink_render
+    validate.py       validate
+    inspect_edges.py  inspect_edges, clear_edges
+    finish.py         freeze, back_to_live
+    normal_map.py     bake, toggle_map
+
+Other code paths
+
+    filter.py         NumPy geometry helpers, adjacency, denoise solver
+    topology.py       exact seam plan, weld checks, bounded hole repair
+    bake.py           projections, PNG/WebP packing, selection and rollback
+    bake_geometry.py  zero-area face removal and corner-normal restoration
+    bake_uv.py        temporary UV projection, island repair and validation
+    base_color.py     source shading extraction, emission and alpha passes
+    bake_material.py  private graphs, UV connections, image and toggle roles
+
+Blender RNA settings and new-object defaults
+
+    Scene.sp_cleanup           stitch True, hide_sources True, orient False,
+                               fill False, fill_limit 0.01, max_edges 12
+    Scene.sp_edge_overlay      visibility per category, xray False
+    Object.scanprep_filter     passes 2, sigma 25.0, limit 35.0 (percent)
+    Object.scanprep_render     target 70000, transfer True, source, live,
+                               base_count, collapse_id, normals_id, last_render
+    Object.scanprep_bake       generate False, new_uv True, enable False,
+                               color_resolution '2048', resolution '1024',
+                               color_format 'PNG', normal_format 'PNG',
+                               color_quality 90, normal_quality 100,
+                               extrusion 0.0, last_error transient
+    Object.scanprep_validation samples 50000, reach 2.0, show_misses False
+
+The format enum codes are PNG = 0 and WEBP = 1. Both quality fields are integers
+from 1 through 100. Zero would ask Blender for its default quality. Switching to
+PNG hides the slider and preserves its value. normal_map.copy_options copies the
+four properties along with resolution, UV, extrusion, generation and enable state.
+Create and Update copy master settings to the live mesh. Edit Master copies them
+back. Objects saved by 1.2.5 lack the new fields and inherit the PNG defaults.
+
+Property names are part of the saved .blend format. In normal_map.py, _SIZES drives
+both enum menus. The Python identifiers are strings, the visible choices are sorted by
+size and Blender stores explicit integer codes. The codes intentionally appear out of
+order.
+
+    Pixel side     512   1024   2048   3072   4096   5120   6144   7168   8192
+    Stored code      4      0      1      8      2      5      6      7      3
+
+Assign a new, unused integer for a future option. Never reuse an old one or renumber
+by menu order. Update the tooltip estimate, documentation, save/reopen tests and
+large-bake warning as needed. Both menus can be set independently.
+
+Object identity and data ownership
+
+    Master     sp_master, sp_side, sp_cleanup_report (JSON). The render
+               operator accepts an ordinary local mesh too. last_render is
+               a string hint. partner() validates the object and source,
+               then searches by source if the nonempty hint is stale.
+    Live       sp_render. scanprep_render.source is a Blender object pointer.
+               getmod() matches modifier type and persistent_uid. Keep each
+               ID in sync when replacing a modifier. Decimate and transfer
+               use collapse_id and normals_id respectively.
+    Baked      sp_final and sp_baked. sp_bake_uv, sp_bake_triangles,
+               sp_bake_extrusion, sp_bake_transfer, sp_bake_family and, when
+               applicable, sp_bake_color, sp_bake_zero_area, sp_bake_warning.
+               The UUID in sp_bake_family is shared with the live object.
+               find_live() requires exactly one matching live in this scene.
+               No owning pointer pulls the high-resolution working set into
+               the destination when appending just the baked object.
+    Export     sp_final, sp_transferred, sp_fallback. This older route stores
+               scanprep_render.live as a direct pointer back to the live mesh.
+    Material   scanprep_bake_node tags on nodes identify the roles base_color,
+               image (normal image), normal (Normal Map node) and previous
+               (reroute for a parked earlier connection).
+
+These relationships matter more than suffixes. Keep ID properties, material tags and
+the non-owning baked family lookup compatible when adding features. Duplicating a live
+object by hand can duplicate the family ID and prevent unambiguous navigation.
+
+
+[05]  Cleaning and stitching
+============================
+
+Entry points are cleanup.py _inputs, _Part, _geometry, _populate, clean and
+execute_scan. Analyze runs _geometry and reports the planned join without creating a
+mesh. It does not perform winding repair, hole filling or all attribute-copy checks.
+
+Input and coordinate policy
+
+Use selected local mesh parts with no modifiers, vertex groups or shape keys. Avoid
+zero scale and non-finite positions. Nonmeshes are ignored. The active selected mesh
+goes first. The new master is unparented and starts at the active part's world-space
+origin. Each part's positions are transformed by matrix_world relative to that origin.
+The code reverses triangle-corner order for negative-determinant transforms. Loop
+triangles retain source polygon and corner indices. Empty triangles are discarded,
+referenced indices compacted and smooth shading rebuilt. No simplification occurs
+here.
+
+Faces refer to materials by data-block identity. Named loop UVs are carried across
+separately from vertex positions, with exact readback checks. Align active render UV
+names across chunks. The union of UV layer names is limited to eight. A missing layer
+on one part contributes zero UVs. Named colors become float corner colors with white
+for missing values. Original split normals, arbitrary attributes, creases, parenting
+and rigging are outside this reconstruction. Materials and images can still be shared
+with hidden originals. Copy them before edits if independence matters.
+
+Why exact edges, and what changed for Evora
+
+UV seams often duplicate geometric vertices so adjacent triangles can have different
+UVs. If the two sides are separate boundaries, Collapse can move them separately and
+leave cracks. ScanPrep joins the positions while retaining UVs per face corner. A
+general Merge by Distance could join nearby fingers, folds or unrelated surfaces.
+
+filter.adjacency groups directed half-edges by unordered vertex index pairs.
+topology.py _candidates groups exactly coincident boundary positions after
+transformation, considers other touched edge incidences too, and accepts unambiguous
+pairs with two open edges running in opposite directions. It excludes back-to-back
+triangle copies and point-only contacts. It cannot infer design intent or bridge
+arbitrary gaps, mismatched subdivisions or nearly matching floating-point coordinates.
+
+_plan and _join_pairs build trial vertex groups. _conflicts looks for distinct,
+unapproved edges that the combined weld would collapse onto one edge. The plan drops
+affected seam pairs and rebuilds from approved pairs only. stitch requires unchanged
+winding-conflict and 3-or-more-face edge counts. The boundary count must fall by
+exactly two per accepted seam pair. If verification fails it retains the unstitched
+indices, sets stitch_fallback and warns. This protects the rest of the cleanup work.
+
+Older versions could abort with "Ambiguous edge matches" on Evora. In 1.2.3 and later,
+try the same raw selection with stitching enabled. Review seam_pairs,
+skipped_seam_pairs, merged, boundary_after, same_after and multi_after. Compare an
+unstitched pass if necessary. Disabling stitching still joins the objects, removes
+loose and zero-area geometry and rebuilds shading. It leaves the coincident edge
+splits in place.
+
+Optional repairs
+
+Recalculate winding uses BMesh and guards face count and topology metrics. Verify
+orientation on open or disconnected shells. Fill small holes considers simple
+degree-two rim components without unsafe vertices. Both the 3D bounding-box diagonal
+limit in scene units and edge count must pass. The accepted rim must meet additional
+tests including a single surrounding material, coherent adjacent normals and inward
+circulation. BMesh fills then triangulates. A patch needs n-2 positive-area triangles
+with valid orientation and continuous manifold edges. See topology.py rim_groups,
+patch and _patch.
+
+A missing patch with no photo coverage still needs manual color inspection.
+Intentional small openings can satisfy the test. A tunnel through a closed shell has
+no open rim to fill. Neither the stitch checks nor the patch checks certify a
+watertight, intersection-free solid.
+
+
+[06]  Denoising, simplification and the two vertex-normal routes
+================================================================
+
+Denoise calculation
+
+filter.py denoise is a local bilateral face-normal filter with a damped point-to-plane
+update. The papers in section 14 give background. This is a compact project
+implementation. denoising.py reads local-space base vertices and triangle indices
+through NumPy and Blender foreach_get. It requires a local, single-user triangulated
+base without shape keys. Denoise the master. Use Update Preview after any base edit,
+including same-count vertex moves.
+
+Let A_i be the cross product of two sides of triangle i, n_i its unit direction and
+c_i its centroid. For each compatible edge neighbor j, compute the following weight,
+with sigma converted from degrees to radians.
+
+    w_ij = exp((clamp(dot(n_i,n_j), -1, 1) - 1)
+               / (2 * (1 - cos(sigma))))
+    m_i  = normalize(A_i + sum_j(w_ij * A_j))
+
+For a vertex v, accumulate the incident face contributions m_i times dot(m_i, c_i -
+v), weighted by |A_i|. Take 0.65 times their weighted mean as one simultaneous Jacobi
+step. Positions are recomputed each pass. A smaller sigma suppresses smoothing across
+stronger normal changes.
+
+Boundary, inconsistent-winding and 3-or-more-face edge endpoints stay fixed. Clamp
+total displacement from the original position to limit/100 times the original median
+triangle side length. The default is 0.35 times that median over the entire solve. A
+proposed triangle failing dot(A_old,A_new) > 0.05 * |A_old|^2 causes all its vertices
+to revert for that step. The code allows eight checks before reporting a stall. Check
+the source for degeneracy if this happens.
+
+Preview mechanism
+
+The base mesh holds scanprep_denoise_delta, a FLOAT_VECTOR attribute on POINT. The
+node group and mesh carry scanprep_denoise_v1. The first Geometry Nodes modifier reads
+the offset, multiplies by clamped Strength, applies Set Position and strips that
+attribute from the evaluated geometry. Changing Strength is cheap. Changing sigma,
+limit or passes requires Update Preview. The solver starts from the unmodified base
+each time. Remove Preview removes the managed modifier and cache. Applying the
+modifier commits the current blend.
+
+The group records strength_id, sp_points, sp_faces, sp_passes, sp_sigma, sp_limit,
+sp_pinned, sp_side and sp_shift. Count and presence checks cannot detect every stale
+field. The UI tries RNA modifier input properties first, then the legacy ID-property
+socket path on older Blender versions, with a Modifiers-tab fallback. Preserve this
+compatibility if changing the node graph.
+
+Creating the live mesh
+
+render.py make_snapshot reads the dependency graph, creates an independent mesh with
+preserve_all_data_layers, handles object-linked material slots, removes the denoise
+cache from the copy and records the evaluated world matrix. The visible preview
+influences this snapshot. The underlying high-resolution live base stays fixed until
+Update Render Mesh. Data Transfer continues to sample the current master. Editing the
+master therefore requires refreshing the base.
+
+The configure function initializes or updates the managed settings. The live stack
+order is significant.
+
+    1. DECIMATE, COLLAPSE, triangulation enabled
+       base_count = loop count - 2 * polygon count
+       ratio = min(1, target / base_count)
+       Collapse approximates the requested count. Check the evaluated result.
+
+    2. DATA_TRANSFER, source = master, object transforms enabled
+       Transfer corner CUSTOM_NORMAL by POLYINTERP_NEAREST, full REPLACE.
+       Initial distance limit = twice sp_side, or a sampled edge median
+       fallback, with a small positive floor. The distance is editable.
+       The checkbox controls viewport and render visibility together.
+
+The target callback updates Decimate and invalidates inspection data. Dragging a large
+target can cause repeated expensive evaluations. Type the number instead. The master
+is hidden by the local eye and excluded from rendering while the live copy is shown.
+Keep both objects available in the same view layer. Excluding the collection or
+restricting the master can break the dependency.
+
+The optional 60-degree comparison
+
+finish.py project builds a BVH of the evaluated master. For each low vertex it finds a
+nearby point within the transfer radius and interpolates smooth source vertex normals
+with barycentric weights. It accepts a finite, compatible estimate when the direction
+dot product exceeds 0.5 and the minimum barycentric weight exceeds -0.001. Otherwise
+it retains the low vertex normal. It writes custom split normals from the resulting
+vertices and records counts on _Export. Master and live transforms must agree. Use
+this alternative for comparison when nearest-face transfer crosses thin shells. The
+standard live modifier does not have the angle gate. The texture bake is a different
+operation.
+
+
+[07]  Baking internals and failure behavior
+===========================================
+
+Call flow
+
+    render.py create / refresh
+      -> normal_map.after_render -> _run when generate is enabled
+    normal_map.py manual bake on _Render
+      -> _run directly, regardless of the automatic setting
+    Both routes
+      -> bake.bake -> preflight, snapshots and source checks
+      -> bake_geometry.remove_zero_area
+      -> base_color.prepare_sources when regenerating UVs
+      -> bake_uv.prepare -> bake_material.prepare
+      -> optional color and opacity passes -> tangent normal pass
+      -> pack, optionally connect, record metadata, select output, clean up
+
+Preflight and the two surfaces
+
+bake.py _preflight checks the master, view layer, local live mesh, Cycles
+availability, material override and managed modifiers. An enabled transfer must follow
+Decimate and point to the correct source. _check_source compares the evaluated master
+to the UNDECIMATED live base. Positions and loop vertex indices must match exactly.
+World matrices must agree within NumPy allclose tolerances of 2e-6 relative and
+absolute, with a finite nonsingular transform. Regeneration also checks that material
+slots agree. These checks can detect changed geometry at the same triangle count. They
+do not compare every possible material or UV edit.
+
+The target is a detached snapshot of the evaluated low surface. It must consist of
+triangles. Both temporary surfaces are translated together toward the origin for
+projection precision. The original world matrix is restored on the finished object.
+
+Why the Janus 614-face failure needed two fixes
+
+A collapsed 2D UV triangle can correspond to a valid, very small 3D triangle. A
+triangle with zero 3D area has no surface to unwrap. Distinguish these before
+increasing the triangle budget or applying an arbitrary area tolerance.
+
+bake_geometry.py remove_zero_area computes cross products in float64 and deletes only
+triangles whose three cross-product components are exactly zero. A temporary integer
+CORNER layer tracks surviving corners through BMesh deletion. The code checks the
+exact survivor set and vertex coordinates, then restores corresponding shading normals
+if they changed. A zero vector lets Blender calculate a missing normal. This happens
+on the detached target before any color fallback copy. Every pass must use the same
+triangles and loop order.
+
+A partial removal records sp_bake_zero_area and a warning. An entirely degenerate
+target fails. The master and live base remain untouched. The result may have fewer
+triangles than the preview. Check caps and seams because removal can expose coincident
+open edges. This step does not fill holes or weld new seams.
+
+UV modes in bake_uv.py
+
+Regeneration on. Remove all UV layers on the output only and create UVMap. Scale a
+temporary proxy by a power of two using ldexp until its longest local span is in
+[64,128). This avoids absolute projection thresholds on tiny imported units. Run Smart
+UV Project at 45 degrees. Detect overlaps using the available Blender BMesh selection
+API. _repair_islands lays problematic triangles flat from the longest edge and the 3D
+dot and cross products. It estimates scale from intact UV and surface area. Pack
+rotating, scalable AABB islands, retest overlap, verify loop order and transfer only
+UV coordinates back. Restore UV selection sync and remove the proxy.
+
+Regeneration off. Use the render-active UV layer, falling back to the active layer.
+Keep the original UV sets and materials on private copies. Bake the normal map only.
+The chosen layer must already be usable in one tile. Multiple materials with
+independent 0–1 islands can overlap when treated as a single target. Turn regeneration
+on to resolve that case if the shaders are supported.
+
+Layout and acceptance rules
+
+    S = min(base side, normal side) for shared UVs, else normal side
+    Requested padding = max(2, S // 1024) / S
+    Actual spacing = min(requested padding, 0.28 / sqrt(triangle count))
+    Bake margin for each image = max(2, its own side // 1024) pixels
+
+Warn if generated spacing falls below 95% of the requested padding. Coordinates must
+be finite and within one unit tile with 1e-6 tolerance. Reject summed absolute area
+over 1.00001 or below 1e-10. Count UV areas at or below 1e-15 as flat. Existing UVs
+reject any flagged overlap or collapse. Generated layouts fail if max(overlap count,
+flat count) exceeds max(2, 0.005 * triangle count). Smaller residual counts produce a
+warning. Summed area below 5% warns too. These diagnostics are heuristics. Inspect
+seams at distance and folds up close even on success.
+
+Color and normal passes
+
+bake.py _cycles temporarily selects Cycles CPU with one sample and restores the prior
+engine, device and sample count. _project bakes internally with the low destination
+active and the high source selected for projection. Automatic cage extrusion is 0.003
+times the longest target dimension. Maximum ray distance is twice the extrusion.
+Margin type is EXTEND. Increase extrusion cautiously for missed areas and reduce it
+for bleed from opposite surfaces.
+
+base_color.py and bake_material.py operate on private material copies. Pin original
+implicit texture coordinates to the original render UV. Recognize common Principled,
+Diffuse, Emission and glTF transparent/unlit arrangements. Trace color and alpha
+inputs for missing images and UV names. Emission transfer captures the original color
+graph without scene lights. Lighting already present in a photograph remains there.
+
+If fewer than eight original UV slots are occupied, the fallback mesh retains the old
+low UVs for sampling and receives the new UVs for writing. First fill the new color
+atlas from this low copy. Then project the dense master's color over hits with
+clearing disabled. This helps cover missed rays. If every old slot is occupied the
+fallback is skipped with a warning. Linked opacity gets a separate linear emission
+mask merged into the alpha channel. Constant opacity stays a shader value.
+
+Regenerated target graphs use a Principled shader and an sRGB color image. This can
+change the appearance of an originally unlit asset. The code rejects detected linked
+inputs it cannot transfer safely, including roughness, metallic, recognized occlusion,
+displacement and volume. Old bump and tangent maps do not supply geometry detail to
+the new normal. For a complex unsupported shader, use a suitable simplified working
+copy or keep the existing UVs and material setup.
+
+Clear the temporary high mesh's materials before the NORMAL pass. Bake TANGENT space
+with POS_X, POS_Y, POS_Z into a Non-Color image. Both generated images use byte
+buffers and names from the live base plus _BaseColor or _Normal. Blender can add
+suffixes to keep them unique. All output slots share the atlas pair. ScanPrep makes
+one private material copy per distinct source material.
+
+How bake._pack embeds WebP in 1.2.6
+
+    1. Finish both color passes and merge any opacity mask before encoding color.
+       Encode the normal image only after the tangent bake. The optional material
+       switch still controls the normal link independently of the storage format.
+
+    2. For PNG, call image.pack() directly on the newly baked buffer as in 1.2.5.
+       Blender packs a dirty non-float image as PNG. Selecting a different file
+       format alone cannot convert that packed data.
+
+    3. For WebP, create a private TemporaryDirectory inside bpy.app.tempdir. Set
+       image.file_format to WEBP and image.filepath_raw to the temporary path.
+       Call image.save(quality=...) on the generated image. This uses Blender's
+       encoder without a render view transform or changes to scene output settings.
+       ScanPrep uses the channel layout established during image creation.
+
+    4. Check the RIFF and WEBP identifiers. Reload while the encoded file exists
+       so the preview reflects the actual compression. Pack from that file and
+       check packed size, FILE source and clean state. Clear image.filepath_raw
+       and image.packed_files[0].filepath so no temporary path remains. The
+       temporary directory is removed on exit. No sidecar encoder is required.
+
+    5. Missing WebP support, unwritable temporary storage or an invalid output
+       invokes the usual bake rollback. Check Last bake failed, correct the issue
+       or choose PNG, then retry from the live mesh. The extension declares file
+       access in its manifest for this temporary encoding step.
+
+Toggle and rollback
+
+bake_material.set_enabled first validates the graphs, then alters the final link. It
+can park an earlier normal connection on a tagged reroute and restore it on disable.
+This mainly matters when preserving an existing graph. It requires a compatible
+Principled output. A map may be packed even if enabling it produced a warning. The
+toggle affects every user of the baked materials. is_enabled reports true if it finds
+a connected managed branch, so inspect all slots if graphs were hand-edited.
+
+bake.bake uses finally blocks to discard temporary objects, meshes and unused
+temporary materials and restore the cursor. On failure it removes incomplete outputs
+where unused and restores the original selection, active object and live visibility.
+normal_map._run saves last_error on the live settings. Automatic failure returns
+FINISHED with a warning to preserve the newly created or updated live object as
+undoable work. A manual failure returns CANCELLED and reports an error. Python callers
+can receive a RuntimeError. A FINISHED result alone does not prove a bake succeeded.
+Check sp_baked, images, UVs and warnings.
+
+draw_result warns on modifiers, changed triangle count or a missing recorded UV name.
+It cannot detect all in-place geometry or UV changes. Keep the working file and rebake
+deliberately.
+
+
+[08]  Inspection, validation and common failure modes
+=====================================================
+
+Inspect Edges and Validate Render Mesh answer different questions.
+
+Inspect Active Mesh uses the active evaluated object. Analyze can consider seams
+across different selected parts before they are joined. Turn on viewport overlays, run
+Inspect Active Mesh and use Refresh Overlay after edits. Show through mesh is
+optional. Red marks remaining open edges, green safe matching pairs, orange
+inconsistent winding, purple 3+ incident faces and yellow zero-area triangles. Display
+is limited to 150,000 line segments per category. Counts describe the full inspection.
+Clear Overlay frees the cached display. See inspect_edges.py inspect, draw_edges and
+register.
+
+Validate Render Mesh is for the live object with its linked master. validate.py
+measure transforms both evaluated meshes to a common frame centered near the master.
+It deterministically samples up to 50,000 master triangle centers by default, without
+replacement using seed 42, or all if fewer. The upper setting is 1,000,000. It skips
+invalid samples and builds a BVH over nondegenerate low triangles. _nearest_hits casts
+along both directions of the source geometric normal, with a small ray offset, and
+keeps the nearest hit. Reach defaults to two sampled median triangle sides in each
+direction.
+
+The report gives actual counts, coverage, misses, hit distances including p95,
+boundaries, degenerate faces, corner-normal checks where available, material slot
+changes and UV changes. At matching material slots, compare the master's active UV
+centroid to barycentrically interpolated low UVs on the corresponding layer. A
+nonfinite shift or distance over 0.01 is flagged. Seams and wrapping can cause valid
+discontinuities. Show misses draws up to 20,000 red points.
+
+A miss may be a shifted surface, a crack or a short search range. A hit may be a
+neighboring shell. These samples weight triangles equally and do not measure visible
+area or count holes. Compare budgets with the same settings. Inspect unlit color,
+solid shading, grazing light and the silhouette. If a defect disappears with backface
+culling disabled, investigate winding, mirrored transforms and open surfaces before
+filling anything.
+
+Both diagnostics cache temporary results. Signatures cover object and mesh IDs,
+counts, transforms and selected modifier settings. In-place edits can evade these
+checks. Recompute after edits. The modules clear transient state on load, undo and
+redo and remove draw handlers on unregister. Background tests do not exercise
+interactive GPU overlays.
+
+Troubleshooting by symptom
+
+    Only the live object exists
+        Read section 02. Keep the live stack, fix the error and bake again.
+        An automatic failure can still finish the creation operator.
+
+    The master changed, or the transforms no longer match
+        Use Edit Master. Refresh denoising if applicable and choose Update
+        Render Mesh. Show Existing Render skips the rebuild.
+
+    Ambiguous edge matches or many open seams
+        Check the release first. Review the safe plan in section 05. Inspect
+        boundaries before raising fill limits or welding near neighbors.
+
+    Overlap and collapsed counts both 614
+        Those groups may refer to the same triangles. Janus reported 614
+        with zero 3D area. Use 1.2.2 or later. Check the baked cut edge and
+        the master. If the intended cap is absent, repair its geometry.
+
+    Pink, dark or stretched color
+        Check source photos, named UVs, source material slots and new faces.
+        Inspect the old and new atlases separately. Try color without lighting.
+        For unsupported linked maps, review section 07 before regenerating.
+
+    Black lines, gaps or detail copied from the opposite shell
+        Compare transfer off/on, then texture off/on. Check the distance
+        limit, extrusion and incoming tangents separately. Test a modest
+        extrusion change in each direction. Inspect both sides of thin parts.
+
+    Toggle has no visible effect
+        Check Material Preview with directional lighting, the active object,
+        tagged Normal Map chain and each Principled output. Check the actual
+        renderer's material support. Solid view can hide the texture effect.
+
+    Large scans appear stalled or exhaust memory
+        Save the working file first. Try a smaller bake or validate a sample.
+        A dense master, live base, evaluated copies, BMesh, BVH, NumPy arrays
+        and separate bake buffers can coexist. Blender's RAM use during
+        preparation is different from the final GPU texture allocation.
+
+
+[09]  glTF export, duplicate WebPs and the cost of repeating an export
+======================================================================
+
+What ScanPrep controls
+
+render.py export_button invokes Blender's export_scene.gltf dialog for a single
+selected mesh. It requests use_selection, export_apply, export_texcoords and
+export_normals, and turns animations off where available. On a baked result it also
+disables export_unused_images and export_unused_textures and requests tangents
+according to bake_material.is_enabled(). Check the resulting dialog, especially after
+changing exporter versions or loading saved presets. Export-time Apply Modifiers
+evaluates the stack for the file. Manually applying ScanPrep's live modifiers would
+break the editing workflow.
+
+Use GLB for a compact handoff with embedded images. The Janus project uses glTF
+Separate with a .gltf, binary data and a textures directory. For the full scene
+preserve the intended camera, lights, object names, hierarchy and collision objects.
+Check that full-resolution sources, working duplicates and older bakes have not
+accidentally been included. Use a clean staging folder first.
+
+Using packed maps for Janus
+
+Leave Keep Original off for packed images. In Data > Material, choose Images >
+Automatic to retain a mixture of PNG and WebP. Leave Create Compressed Images and
+fallback creation off for a single output per texture. Choose WebP Format when
+every image should be WebP. A clean packed WebP with the original channels can
+pass through byte-for-byte. Setting the exporter's quality has no effect on such
+a copy. A PNG in the same export must be encoded for WebP output. A shader setup
+that needs channel assembly can also force conversion. The exporter can still
+write output files again even when it reuses all encoded data.
+
+Existing packed images and filenames
+
+The upgrade leaves previous snapshots alone. To convert a finished image, keep
+a lossless master. In Blender's Image Editor choose the existing image from the
+dropdown, then Image > Save As. Choose WebP, the appropriate channels, color space
+and quality from section 01. Leave Copy and Save As Render off. Use a separate
+working folder and give each image its own filename. Once finished, use File >
+External Data > Pack Resources and save a new blend file. The image data-block
+keeps its connections. Preserve alpha on masks, including Janus teapot_spec.webp,
+which already uses WebP and stores its specular strength in alpha.
+
+A packed filepath can differ from the image name. Current-directory unpacking
+can overwrite files when different sources share a basename such as base.webp.
+For old assets, start with an intact packed copy. In the Outliner's Data API,
+expand Images > image name > Packed Files > the entry. For ordinary single images
+with unique names, clear that entry's filepath to let Blender derive the filename
+from the image name and encoded format. Unpack into a fresh folder and check the
+results before repacking. The two top-level File Name fields share the same path.
+Repacking from disk normally fills in paths again. Unique basenames are sufficient.
+
+What to inspect in glTF JSON
+
+    mesh.primitives[*].material -> materials[index]
+    pbrMetallicRoughness.baseColorTexture.index -> textures[index]
+    normalTexture.index -> textures[index] when the map is enabled
+    texture.source or texture.extensions.EXT_texture_webp.source
+        -> images[index].uri or an embedded bufferView
+
+Check every material and primitive. A missing texture-info texCoord field defaults to
+zero. The shared mode should use TEXCOORD_0 for both. Check NORMAL and, for a
+connected normal map, TANGENT where requested. The .gltf file can have several texture
+objects using the same image. Count distinct image sources before inferring disk or
+GPU duplication. Open the exported scene in a fresh file and in A3D.
+
+Duplicate armillary images
+
+A reported export contained both armillary_sphere_base.webp and
+armillary_sphere_base-1.webp, and likewise for norm. The exporter resolves duplicate
+desired filenames during a single export by allocating suffixes. It can derive a stem
+from the common PNG/JPEG filepath even when image data-block names differ. Old files
+can also remain in a reused output directory. Merely exporting twice to the same path
+does not force a -1 suffix.
+
+At stable commit 832200d7 the visible armillary_sphere used material
+sundial-350k_Material_u1_v1.001 and armillary_sphere.phys used the .002 version.
+Texture indices 9 and 12 shared normal image 9. Texture indices 10 and 13 shared base
+image 10. The stable file has one pair of images. A replacement visible mesh with new
+images while the collision copy retains the old images is a plausible reason for the
+new duplicates. The screenshot alone cannot prove it.
+
+Export to an empty directory. Search the new .gltf for both stems and trace each image
+index through textures and materials back to mesh primitives. Also check Unused
+Textures & Images. If a collision-only object carries the old material, select that
+.phys mesh in Object Mode and remove its material slots with the minus button in
+Material Properties. Verify mesh data is independent first. Keep its geometry, name
+and place in the hierarchy. The stable Janus code builds the armillary collision shape
+from its mesh. Re-export and verify the new file before deleting any old assets.
+
+Why repeated WebP exports take so long
+
+Source checked against Khronos glTF Blender I/O 5.3.43, the generator recorded by the
+stable Janus asset. See section 14 for a pinned source tree. The behavior below
+describes ordinary separate exports with simple image nodes.
+
+    Packed PNG -> WebP output
+        Blender reads the source and encodes WebP again on each export.
+        An existing destination WebP is not a cache input.
+
+    Clean file-backed WebP -> WebP output
+        The exporter can reuse matching source bytes from disk or packed
+        data for a simple unchanged image. Emitted files are still rewritten.
+        Repacking channels, dirty pixels or a format change can force encoding.
+
+    Keep Original with real external source files
+        The exporter can reference the original relative paths directly.
+        This bypasses normal output copies. Those files must exist and travel
+        with the scene. A missing original path can drop an image even if
+        Blender can display the packed pixels.
+
+    Images = None
+        Omits texture data and can remove texture references. This is not
+        a way to keep the old material links while updating just geometry.
+
+The image-gather code chooses an output representation and calls encode() for separate
+images. __encode_from_image checks eligible clean source bytes and their file
+signatures. The conversion path saves a temporary image with the selected quality.
+finalize_images opens each emitted destination in binary write mode. Export-local
+caches are cleared. A camera-only change can therefore trigger expensive conversions
+again. Repeated exports from unchanged packed PNGs do not compound WebP losses because
+each pass starts with the same source.
+
+Measured example from the export investigation
+
+Blender 4.3.2, a small two-material test asset with two 3072-square packed PNGs
+reimported from GLB, separate glTF, quality 85, animations off. A diagnostic wrapper
+counted calls to the temp-image encoder. The times apply to this fixture. Evora needs
+a separate measurement.
+
+    Configuration                             Seconds   WebP encodes
+    PNG sources, WebP export                    2.560         4
+    Same inputs and destination, second export  2.284         4
+    Automatic with the original PNGs            0.015         0
+    Images disabled                             0.009         0
+    External WebP sources, WebP export          0.103         0
+    External WebPs, Automatic + Keep Original   0.014         0
+
+Both PNG-to-WebP runs produced the same bytes in the two output files and changed both
+modification times. The encoder call count can exceed the file count. The external
+WebP pass also changed both times. Keep Original with valid external WebPs left those
+timestamps alone.
+
+Recommended iteration loop
+
+Choose Automatic while testing a mix of PNG and WebP assets if your runtime can
+read both. Use the Janus WebP settings above for release exports. Keep the source
+photos and editable masters. Re-encode from the master when changing quality.
+
+[10]  Proposed incremental WebP export — design only
+====================================================
+
+Status as of 1.2.6. ScanPrep now creates packed WebPs at bake time. This avoids
+many repeat encodes in ordinary Blender exports. A separate cache that would skip
+writing unchanged files remains a design proposal. No new exporter, cache, output
+directory watcher or glTF postprocessor ships in this extension.
+
+Goal. Allow repeated full Janus exports after camera, light, placement or physics
+edits to reuse unchanged compressed texture bytes and avoid touching unchanged texture
+files. Always regenerate affected glTF scene and mesh data. Keep normal toggles and
+texture references correct.
+
+A practical first experiment
+
+1. Profile the actual Janus file twice without changes. Record Blender and exporter
+   versions, settings, scene and texture times, material and image counts, encoded
+   bytes, image dimensions and destination modification times. Separate conversion
+   from glTF assembly, geometry processing and disk I/O.
+
+2. Identify an interception point before expensive encoding. A late hook that sees
+   only already-encoded bytes can save disk writes but leaves the main CPU cost
+   intact. Verify the precise API on the installed exporter. Prefer a supported
+   extension hook or an opt-in staging workflow. Do not silently patch the user's
+   Blender installation.
+
+3. For a first version, limit reuse to simple direct image textures. Fall back to
+   Blender for unrecognized graphs, packed channels, UDIMs, generated/dirty sources
+   without a reliable content identity, and untested output variants. If using a
+   separate conversion step, stage a complete automatic-format export, convert only
+   changed sources, then deliberately update image URIs, MIME types, EXT_texture_webp
+   source indices, fallback rules and extensionsUsed/Required as appropriate. This
+   trades PNG I/O for fewer WebP conversions.
+
+4. Key entries by actual input content and necessary conversion settings. Include
+   dimensions, interpretation as color or data, alpha, source channels and
+   transformations, codec, quality, encoder/exporter version and a cache schema
+   version. Packed images may have no trustworthy path or modification time. Neither
+   filename nor Blender object name alone is a valid key. Normal and color images can
+   have the same dimensions but require different treatment.
+
+5. Separate content identity from the final filename mapping. Support reused images,
+   distinct same-name images, renamed assets, optional fallback formats and missing
+   destinations. Keep the cache outside the shipped asset tree. Write into a staging
+   location, validate links and sizes, and publish only complete results. Preserve the
+   previous usable output on failure. Never delete unrelated files. Expose a rebuild
+   option and counts for reused, encoded and written images.
+
+6. Acceptance cases. A second unchanged export and a camera-only edit should cause no
+   new eligible encodes or texture writes. A single replaced image invalidates only
+   its affected outputs. A quality change invalidates affected conversions. Test dirty
+   and packed data, color-space changes, missing files, cancelled jobs, duplicate
+   basenames and normal off/on. Compare against a clean export in Blender and A3D.
+   Check the .gltf structure and the actual file bytes. Treat this plan as a starting
+   point for a future request.
+
+
+[11]  Janus scene budgets and evidence
+======================================
+
+The stable comparator is revision 832200d71a4055dc505cddadaf5f4cf9cd0435c3, pipeline
+2401. The goal was better shading and fewer triangles on ordinary laptops even before
+adding runtime normal maps. Compare the old scene with the reprocessed scene under
+identical camera, lighting, viewport and render settings. Then compare reprocessed
+normals off and on in a renderer that supports them.
+
+The nine visible models below have planned triangle targets. Measure the finished
+export separately. The texture sides are suggested delivery settings except for the
+chosen Evora pair. The README's 6144/3072 pair is an example. The final project choice
+was 6144/2048.
+
+    Asset                 Stable tris    Target tris    Base     Normal
+    evora                     352,661        300,000    6144       2048
+    diana                      99,369         70,000    1024       1024
+    janus                      51,441         40,000    1024       1024
+    augustus                  100,584         70,000    1024       1024
+    teapot                     10,098         10,000     512        512
+    plinth_janus               59,999         45,000    1024       1024
+    plinth_teapot              15,063         15,000     512        512
+    athlete                     4,950          5,000     512        512
+    armillary_sphere           99,907         70,000    1024       1024
+    Visible total             794,072        625,000    21.3% reduction
+    Hidden .phys              139,738        139,738    if unchanged
+    Scene incl. physics       933,810        764,738
+    Transient templates        27,940         27,940    if unchanged
+    All scene nodes           961,750        792,678
+
+The 934k versus 794k discrepancy comes from hidden collision meshes.
+armillary_sphere.phys alone accounts for 113,672 triangles. Simplifying that shape is
+a separate physics decision. Verify collision behavior if its openings or surfaces
+change. The application detaches transient_assets at startup. Template counts, spawned
+instances, culling and multiple passes make frame submissions different from scene
+inventory. The earlier aspiration of about 500k visible triangles was superseded by
+the 625k working plan.
+
+The companion janus-triangles.py needs only Python 3 and a glTF 2.0 JSON document or
+GLB header and JSON chunk. It visits the selected scene, counts triangle primitives
+from accessors and groups names, .phys descendants and transient templates. It also
+handles instancing counts. Use matching names to get the intended per-model
+comparisons. Without an export argument the After column is a projection.
+
+    python3 janus-triangles.py
+    python3 janus-triangles.py janus.gltf --physics
+    python3 janus-triangles.py janus.glb
+
+Memory estimates
+
+The working ceiling is about 512 MiB for the scene. The older scene was reported near
+350 MB. Treat that as approximate until the same build, units and capture conditions
+have been checked. File compression changes downloads and decoding costs. The A3D
+baseline uploads ordinary sRGB or linear RGBA8 textures and generates mipmaps when the
+sampler requires them. Estimate a square RGBA8 image in MiB as side^2 * 4 / 1048576.
+Multiply by approximately 4/3 for a complete mip chain. The exact total is the sum of
+the integer mip levels.
+
+    Square side      No mips    With mips     With a 2048 normal, both mipmapped
+            512          1.0          1.3          22.7
+           1024          4.0          5.3          26.7
+           2048         16.0         21.3          42.7
+           3072         36.0         48.0          69.3
+           4096         64.0         85.3         106.7
+           5120        100.0        133.3         154.7
+           6144        144.0        192.0         213.3
+           7168        196.0        261.3         282.7
+           8192        256.0        341.3         362.7
+
+    Combined texture pairs in MiB with full mipmaps
+    Base side         Normal 1024    Normal 2048    Normal 3072    Normal 4096
+         1024                10.7           26.7           53.3           90.7
+         2048                26.7           42.7           69.3          106.7
+         3072                53.3           69.3           96.0          133.3
+         4096                90.7          106.7          133.3          170.7
+         5120               138.7          154.7          181.3          218.7
+         6144               197.3          213.3          240.0          277.3
+         7168               266.7          282.7          309.3          346.7
+         8192               346.7          362.7          389.3          426.7
+
+Eight 2048-square originals cost 128 MiB at level zero and approximately 170.7 MiB
+with mips if all are resident at full size. A single 6144-square atlas has 12.5% more
+pixels and uses 192 MiB with mips. Packing waste, island spacing, resampling and
+visibility determine effective detail. Evora at 6144 + 2048 costs about 213.3 MiB for
+the two maps. Choosing 2048 instead of 3072 for normals saves about 26.7 MiB. The
+visual difference was reported to be small.
+
+If 350 MiB already includes those eight original mipmapped images, replacing just that
+set suggests 371.3 MiB with the new base alone or 392.7 MiB with the new Evora normal
+too. These are conditional estimates. Count other changes separately. The nine
+suggested pairs together consume about 274.7 MiB if all loaded once, before other
+textures, skybox, meshes, buffers, render targets, antialiasing and runtime overhead.
+Do not add that entire subtotal to an existing total that already includes the old
+assets.
+
+At the pinned revision GlTFImporter.cc maps diffuse/base color and specular material
+data. It does not connect a glTF normalTexture to the Janus lighting path. A normal
+map can be packed and visible in Blender without being sampled by that A3D build. This
+is a historical statement. Recheck the current importer, material model, tangent
+layout, shaders and sampler handling before assuming the limitation still applies.
+
+
+[12]  Why the workflow evolved and what changed in each release
+===============================================================
+
+The original Janus seam study
+
+The initial problem was cracks appearing after simplifying textured scan fragments.
+The next priorities were better shading normals and less surface noise on irregular
+triangulation. The archived study in section 14 tests one of 17 Janus OBJ pieces,
+model_0.obj, in Blender 4.3.2. Blender imported 112,472 usable triangles from 181,689
+OBJ face records. Repeated indices accounted for 69,217 zero-area records. The input
+had 1,680 coincident opposing boundary pairs with split UVs. Stitching merged 1,792
+vertices and preserved all triangle-corner UV values at that stage.
+
+The comparison used Blender Collapse at matched targets. Filling, denoising and normal
+transfer were disabled. Probe misses for direct and stitched versions were as follows.
+
+    Kept      Near seams, of 3,360       At face centers, of 112,472
+               Direct    Stitched          Direct    Stitched
+     50%            0           2               3           4
+     10%          566          85             982         586
+      3%        1,352         452           7,830       6,089
+
+At the 10% target, direct retained 11,246 triangles and stitched retained 11,247. Seam
+samples started 5% of the way from each original seam midpoint toward the opposite
+corner on each side. The probe extended twice the original median triangle side along
+each direction of the face normal. The near-seam miss rate fell from 16.85% to 2.53%.
+At 50% the difference was negligible. Neither result establishes a full-statue budget.
+
+At 10%, UV shifts over 0.01 occurred at 350 of 111,490 direct hits and 2,037 of
+111,886 stitched hits. This showed why a better joined surface still needs texture
+inspection after collapse. It helped motivate projecting the original color into a
+fresh atlas. The original MTL and photos were unavailable for the fragment test. The
+study could measure UV differences only.
+
+Prototype command line
+
+scanprep.py is a separate, historical background experiment for static triangle
+inputs. It is not imported by the extension. Use a new output folder each run. Example
+with all parts of one scan in the same coordinate system and their source textures
+available.
+
+    blender -b --factory-startup --python-exit-code 1 -P scanprep.py -- \
+      --out janus-trial --compare --ratio 0.10 --surface-check 120000 \
+      "model_*.obj"
+
+    blender -b --factory-startup --python-exit-code 1 -P scanprep.py -- \
+      --out scan-trial --target 70000 --denoise 2 --sigma 25 --transfer \
+      --glb scan.glb
+
+Use --target or --ratio, never both. --compare adds an unstitched control. Optional
+--fill D limits rim span, --max-edges limits the candidate edge count and
+--surface-check N samples centers. Compare control.blend, stitched_lod.blend and
+metrics.json, plus GLBs if requested. The script's ambiguous-join behavior, input
+restrictions and vertex transfer differ from Studio. Its --transfer option is the
+ancestor of the optional 60-degree copy.
+
+Release lineage verified against archived ZIPs
+
+    scanprep_denoise 1.0.0    Standalone preview. Disable when using Studio.
+    scanprep_studio  1.0.0    Cleanup, inspection, denoise, live decimation,
+                              validation and optional frozen normal transfer.
+                     1.1.0    Tangent bake, _Baked and material toggle.
+                              Optional dedicated normal UV layer.
+                     1.2.0    Shared UV0 and base-color reprojection. Reuses
+                              new_uv for the new behavior. Check old settings.
+                     1.2.1    Temporary scaling, UV repair and diagnostics
+                              distinguishing collapsed UVs from 3D failures.
+                     1.2.2    Skip exact zero-area triangles on the detached
+                              bake copy. Preserve valid small faces and normals.
+                     1.2.3    Keep verified exact seams on conflicting scans.
+                     1.2.4    Add 5120, 6144 and 7168 independently to both
+                              image menus while preserving saved codes.
+                     1.2.5    Add 3072 with code 8. Changed normal_map.py,
+                              README.txt and blender_manifest.toml only.
+                     1.2.6    Independent PNG/WebP packing and per-map quality.
+                              Changed normal_map.py, bake.py, README.txt and
+                              blender_manifest.toml. Same ID and minimum version.
+
+The 1.1 dedicated UV option let original color coordinates remain in place while the
+normal used a different layer. A runtime then had to honor each texture's UV selection
+and tangent basis. In 1.2+ the regenerated mode places both maps on a single UV set.
+Old baked objects keep the geometry, maps and layers saved with them. Choosing new_uv
+on a new bake now also rebuilds color, so verify the intended behavior before updating
+a legacy live mesh.
+
+
+[13]  Build, test and release procedure
+=======================================
+
+Use the matching ZIP as source. Preserve the extension ID and the root-level manifest
+and __init__.py. Work in a fresh directory, keep the original ZIP, and put builds
+outside the source directory. Background commands below use Bash. The environment
+variables isolate the test installation from an artist's normal profile.
+
+    mkdir -p source/scanprep_studio builds
+    unzip scanprep_studio-1.2.6.zip -d source/scanprep_studio
+    export BLENDER_USER_CONFIG="$PWD/test-profile/config"
+    export BLENDER_USER_EXTENSIONS="$PWD/test-profile/extensions"
+    export BLENDER_USER_SCRIPTS="$PWD/test-profile/scripts"
+
+    blender -b --factory-startup --command extension build \
+      --source-dir "$PWD/source/scanprep_studio" --output-dir "$PWD/builds"
+    ZIP="$PWD/builds/scanprep_studio-1.2.6.zip"
+    blender -b --factory-startup --command extension validate "$ZIP"
+    unzip -l "$ZIP"
+    blender -b --factory-startup --command extension install-file \
+      -r user_default -e "$ZIP"
+    blender -b --factory-startup -t 4 --python-exit-code 1 -P smoke.py
+
+For a changed release, update the manifest version and ZIP name, update README.txt and
+this handoff and compare the extracted source with the previous release. Exclude
+tests, caches, old ZIPs and .blend files. Run the test against the installed ZIP to
+catch packaging errors. The test in section 15 uses the user_default repository. It
+resets Blender's in-memory file, so run it in a new background process. It re-enables
+ScanPrep after factory resets.
+
+Evidence and limits
+
+    1.2.6 release checks, Blender 4.3.2 background
+
+        Installed 1.2.5 and saved all 81 resolution pairs, then upgraded the
+        isolated installation to the validated 1.2.6 ZIP. All pairs loaded
+        with PNG defaults. Formats and slider values survived save and reopen.
+
+        All four combinations passed a real Cycles bake, renaming, appending
+        only the result, glTF Separate export, unpacking and repacking. Automatic
+        image export preserved the packed bytes. An explicit WebP export of two
+        WebPs also preserved both at a different export quality. Tested a manual
+        normal-only bake, settings copied in both directions, and an injected
+        temporary-storage failure on the second map. The partial bake was removed
+        and a retry succeeded from the live mesh.
+
+        In a separate 512 x 512 linked-opacity test, all 262,144 alpha values
+        matched the 1.2.5 PNG at WebP settings 90 and 100. At normal quality 100
+        all 786,432 RGB channel values matched the reference. Color at 100 matched
+        the PNG wherever opacity was nonzero. Fully transparent RGB could differ.
+
+        The synthetic end-to-end smoke test passed at 1024 + 512, 3072 + 2048
+        and 4096 + 2048. The host stopped a 6144 + 2048 run during Cycles before
+        encoding. A separate 6144 + 2048 synthetic buffer test passed WebP packing,
+        save/reopen and exact byte reuse in glTF. A full 6144 bake remains unverified.
+        These tests used Blender 4.3.2. They do not measure the actual Janus scene
+        or establish interactive behavior in Blender 5.3.1.
+
+    1.2.5 release checks, Blender 4.3.2 background
+        Validated and installed the ZIP. A small multi-material glTF input
+        reported 10 safe seam pairs and 11 merged vertices. A 150-triangle
+        bake produced one UV layer and a packed 3072-square image for each
+        map. Exported GLB had two primitives, two 3072-square PNGs, both maps
+        on TEXCOORD_0 and no TEXCOORD_1. Checked embedded PNG dimensions.
+        Old 1.2.4 settings covered all 64 size pairs. All 81 size pairs in
+        1.2.5 survived save and reopen, including either or both at 3072.
+
+    1.2.5 handoff check, Blender 4.3.2 background
+        Installed the saved ZIP in an isolated profile. The original test exercises
+        cleanup, live denoise, 320-to-160 triangle reduction, a shared-UV
+        1024 + 512 bake, return to live, validation, renaming, save, append
+        into a blank file and normal on/off glTF Separate export. The test
+        reported zero misses among 320 probes and passed. The local Blender
+        build lacked optional Draco compression. These exports used ordinary
+        uncompressed geometry.
+
+    Remaining verification
+        The synthetic tests do not establish performance or image quality
+        on the complete Janus or Evora source files. The project owner
+        reported success on Janus after the zero-area fix. Interactive
+        overlays, target-laptop frame time and the exact Blender 5.3.1 UI
+        require their own checks. The exporter source review is separate
+        from the 4.3.2 timing measurements.
+
+Regression checklist for future development
+
+    A. Load an old .blend before editing saved identifiers. Exercise all
+       old size codes, new options, undo, redo, disable and re-enable.
+    B. Clean a multi-piece mesh with a UV split, mirrored part, shared and
+       separate materials, loose geometry, exact seams, point contact and
+       conflicting welds. Verify retained UV corners, material slots and
+       seam counts. Test filling on an intentional opening and a tiny hole.
+    C. Test boundary pinning, denoise Strength 0 and 1, apply, remove and
+       edit-without-count-change. Make sure stale snapshots are rejected.
+    D. Rename master, live, modifiers, baked results and image data-blocks.
+       Exercise target and transfer toggles, partner lookup and family return.
+       Bake twice and confirm the older snapshot never changes.
+    E. Reproduce collapsed UVs, small valid 3D faces and exact collinear
+       faces. Check survivor mapping, warning counts and shading. Force
+       an all-degenerate failure. Confirm the live object can be retried.
+    F. Test existing UV and regenerated modes, multiple input photographs,
+       linked alpha, missing photos, unsupported material links and tiny
+       or far-from-origin meshes. Compare the base and tangent map in light.
+    G. On failure check live selection, temporary data, cursor, visibility,
+       engine, device, samples and UV selection sync. On success save and
+       append only the renamed baked object into a fresh scene.
+    H. Export GLB and separate glTF with the map on/off. Inspect image URIs,
+       dimensions, material links, UV indices, tangents, duplicate stems
+       and A3D node names. Test camera-only re-export for any cache work.
+    I. Check both mixed format pairs, PNG defaults, linked opacity and the
+       original normal-only mode. Compare packed bytes to exported files.
+       Verify image paths after append, rename, unpack and repack. Simulate
+       a failed second encode. Check temporary files and retry from live.
+    J. Repeat representative tests in the production Blender version.
+       Include an interactive overlay test and a full-size RAM/time check
+       before claiming large-scene performance or release readiness.
+
+
+[14]  Source references and further reading
+===========================================
+
+Release authority
+
+    scanprep_studio-1.2.6.zip                 69,999 bytes
+    SHA-256  f15d75643449ea5ac3c1943e4a87daddf395e8c7da9c44f056c31dd3252f15a7
+
+Previous release
+
+    scanprep_studio-1.2.5.zip                 68,118 bytes
+    SHA-256  0e5a647512d5e0bbba3d77a51edfa4dcac44dd6e16a6f44f4e58350d26aa22be
+
+These checksums identify the archived ZIPs. Rebuilding can change ZIP metadata even
+when the extracted source is identical. Compare extracted files for a source diff.
+The notes below use 1.2.6 line numbers.
+
+    blender_manifest.toml, LICENSE             identity, minimum Blender, license
+    __init__.py 1–13                          module lifecycle
+    README.txt 1–329                          release guide, controls and cautions
+    cleanup.py 12–181, 184–332                assembly, corner data, reports
+    topology.py 39–160, 163–248               candidate verification and patching
+    filter.py 31–101                          adjacency and local filter
+    denoising.py 11–90, 96–182, 214–265       nodes, cache and slider compatibility
+    render.py 27–175, 182–356, 359–475        identity, snapshots, actions, export
+    inspect_edges.py 13–56, 86–150, 186–208   evaluated edges and GPU overlay
+    validate.py 17–61, 65–213, 351–373        cache, BVH probes and lifecycle
+    finish.py 13–140                          60-degree vertex path and return
+    normal_map.py 10–98, 101–238              format and size settings, dispatch, UI
+    bake.py 15–65, 89–211, 221–347            alignment, packing, passes, rollback
+    bake_geometry.py 9–69                     surviving face corners and normals
+    bake_uv.py 11–88, 89–215                  overlap, projection, pack, limits
+    base_color.py 19–156                      shader extraction, emission, opacity
+    bake_material.py 14–134, 137–199          private materials and switchable links
+
+Project sources and A3D baseline
+
+The main repository is on the user's GitLab. Its GitHub mirror was used to inspect the
+pinned commit. Access to private resources requires the owner's authorization. The
+full commit and pipeline links remain useful if build artifacts expire.
+
+Stable baseline
+https://gitlab.mkd.net/a3d/avara3d/-/commit/832200d71a4055dc505cddadaf5f4cf9cd0435c3
+https://gitlab.mkd.net/a3d/avara3d/-/pipelines/2401
+
+Scene inventory and material/image mappings
+https://github.com/morgankdavis/avara3d/blob/832200d71a4055dc505cddadaf5f4cf9cd0435c3/demos/janus/data/scenes/janus/janus.gltf
+
+App.cc — startup, transient templates, hidden groups and collision meshes
+https://github.com/morgankdavis/avara3d/blob/832200d71a4055dc505cddadaf5f4cf9cd0435c3/demos/janus/App.cc#L105-L158
+https://github.com/morgankdavis/avara3d/blob/832200d71a4055dc505cddadaf5f4cf9cd0435c3/demos/janus/App.cc#L730-L780
+
+GlTFImporter.cc — baseline material inputs, WebP preference and image sharing
+https://github.com/morgankdavis/avara3d/blob/832200d71a4055dc505cddadaf5f4cf9cd0435c3/lib/src/scene/importer/GlTFImporter.cc#L519-L668
+
+Sampler and OpenGL resource cache — minification, mipmaps and internal formats
+https://github.com/morgankdavis/avara3d/blob/832200d71a4055dc505cddadaf5f4cf9cd0435c3/lib/src/visual/material/Sampler.cc#L21
+https://github.com/morgankdavis/avara3d/blob/832200d71a4055dc505cddadaf5f4cf9cd0435c3/lib/src/render/backend/opengl/OGLResourceCache.cc#L306-L324
+https://github.com/morgankdavis/avara3d/blob/832200d71a4055dc505cddadaf5f4cf9cd0435c3/lib/src/render/backend/opengl/OGLResourceCache.cc#L570
+
+Khronos glTF Blender I/O source for the export investigation
+
+Version 5.3.43 at commit 726240f2320052a006d0f2b8736889855b920f8a.
+These are upstream implementation references. Verify again when Blender or the bundled
+exporter changes.
+
+Version, image format, compression options and material panel
+https://github.com/KhronosGroup/glTF-Blender-IO/blob/726240f2320052a006d0f2b8736889855b920f8a/addons/io_scene_gltf2/__init__.py#L20
+https://github.com/KhronosGroup/glTF-Blender-IO/blob/726240f2320052a006d0f2b8736889855b920f8a/addons/io_scene_gltf2/__init__.py#L361-L453
+https://github.com/KhronosGroup/glTF-Blender-IO/blob/726240f2320052a006d0f2b8736889855b920f8a/addons/io_scene_gltf2/__init__.py#L1640-L1675
+
+Original path resolution, name derivation and image URI creation
+https://github.com/KhronosGroup/glTF-Blender-IO/blob/726240f2320052a006d0f2b8736889855b920f8a/addons/io_scene_gltf2/blender/exp/material/image.py#L55-L112
+https://github.com/KhronosGroup/glTF-Blender-IO/blob/726240f2320052a006d0f2b8736889855b920f8a/addons/io_scene_gltf2/blender/exp/material/image.py#L193-L275
+
+Clean byte reuse versus conversion and temporary-file save
+https://github.com/KhronosGroup/glTF-Blender-IO/blob/726240f2320052a006d0f2b8736889855b920f8a/addons/io_scene_gltf2/blender/exp/material/encode_image.py#L402-L434
+https://github.com/KhronosGroup/glTF-Blender-IO/blob/726240f2320052a006d0f2b8736889855b920f8a/addons/io_scene_gltf2/blender/exp/material/encode_image.py#L464-L483
+
+Suffix allocation, final file writes and per-export cache clearing
+https://github.com/KhronosGroup/glTF-Blender-IO/blob/726240f2320052a006d0f2b8736889855b920f8a/addons/io_scene_gltf2/io/exp/image_data.py#L72
+https://github.com/KhronosGroup/glTF-Blender-IO/blob/726240f2320052a006d0f2b8736889855b920f8a/addons/io_scene_gltf2/blender/exp/exporter.py#L207-L219
+https://github.com/KhronosGroup/glTF-Blender-IO/blob/726240f2320052a006d0f2b8736889855b920f8a/addons/io_scene_gltf2/blender/exp/export.py#L56
+
+Blender 5.3.0 source for the 1.2.6 packing path
+
+Image saving, in-memory packing and packing clean external bytes
+https://github.com/blender/blender/blob/v5.3.0/source/blender/makesrna/intern/rna_image_api.cc#L96-L140
+https://github.com/blender/blender/blob/v5.3.0/source/blender/blenkernel/intern/image.cc#L1539-L1567
+https://github.com/blender/blender/blob/v5.3.0/source/blender/blenkernel/intern/image.cc#L1781-L1821
+
+WebP lossless selection and unpacking from an empty packed filepath
+https://github.com/blender/blender/blob/v5.3.0/source/blender/imbuf/intern/format_webp.cc#L148-L160
+https://github.com/blender/blender/blob/v5.3.0/source/blender/blenkernel/intern/packedFile.cc#L530-L600
+
+Working references for Blender and glTF
+
+Blender glTF material conventions and exporter settings
+https://docs.blender.org/manual/en/5.1/addons/import_export/scene_gltf2.html
+https://docs.blender.org/manual/en/latest/addons/scene_gltf2.html
+
+Cycles baking, tangent space, selected-to-active, cage and margin
+https://docs.blender.org/manual/en/latest/render/cycles/baking.html
+
+Native Blender modifiers
+https://docs.blender.org/manual/en/5.0/modeling/modifiers/generate/decimate.html
+https://docs.blender.org/manual/en/5.0/modeling/modifiers/modify/data_transfer.html
+
+Extension packaging and Blender API references
+https://docs.blender.org/manual/en/latest/advanced/command_line/extension_arguments.html
+https://docs.blender.org/manual/en/latest/advanced/extensions/getting_started.html
+https://docs.blender.org/api/current/bpy.types.Depsgraph.html
+https://docs.blender.org/api/current/bmesh.html
+https://docs.blender.org/api/current/mathutils.bvhtree.html
+
+Khronos glTF 2.0 specification and WebP extension
+https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html
+https://github.com/KhronosGroup/glTF/blob/main/extensions/2.0/Vendor/EXT_texture_webp/README.md
+
+Research bibliography from the original Janus study
+
+The following references explain related approaches and possible future experiments.
+They are not runtime dependencies. The historical study also cited the Blender glTF
+manual, Cycles baking manual and Khronos specification listed above.
+
+Zheng et al., Bilateral Normal Filtering for Mesh Denoising
+https://pubmed.ncbi.nlm.nih.gov/21173457/
+
+PyMeshLab filter list, including two-step mesh denoising
+https://pymeshlab.readthedocs.io/en/latest/filter_list.html
+
+Point Cloud Library — PCA normal estimation and neighborhood selection
+https://pointclouds.org/documentation/tutorials/normal_estimation.html
+
+Guskov and Wood, Topological Noise Removal
+https://multires.caltech.edu/pubs/tunnels.pdf
+
+Wood et al., Removing Excess Topology From Isosurfaces, especially figure 2
+https://hhoppe.com/isotoposimp.pdf#page=2
+
+CGAL — polygon mesh repair and the enclosing-surface alternative
+https://doc.cgal.org/latest/PMP_Mesh_repair/index.html
+https://doc.cgal.org/latest/Alpha_wrap_3/index.html
+
+MeshLib — optional tunnel investigation, limits and licensing information
+https://meshlib.io/documentation/Py/namespacemrmeshpy.html
+https://meshlib.io/documentation/Cpp/structMR_1_1DetectTunnelSettings.html
+https://meshlib.io/documentation/License.html
+
+meshoptimizer — attribute-aware simplification and position remapping
+https://meshoptimizer.org/#simplification
+
+RealityScan — reprojection from a detailed surface onto a simplified one
+https://rshelp.capturingreality.com/en-US/tools/reprojection.htm
+
+Archived project files
+
+The paths below are in the owner's saved files. These private links require the
+owner's account. The names, version history and code references above can be used
+offline with local copies. Keep the ZIP intact and store this text next to it. The
+study HTML contains the interactive seam comparison and measurements. The image is a
+companion illustration. The older CLI and triangle counter are separate tools.
+
+/A3D/scanprep_studio-1.2.6.zip
+https://chatgpt.com/library?file_id=libfile_fde3_f-9bd3f840174081918d9c947fc1b96ff1_a904ca587914819196f327f38e7ce27f&account_id=personal
+
+/A3D/scanprep_studio-1.2.5.zip
+https://chatgpt.com/library?file_id=libfile_fde3_f-cd0ccb7da80c8191b3249fb106f15d12_a904ca587914819196f327f38e7ce27f&account_id=personal
+
+/scanprep.py
+https://chatgpt.com/library?file_id=libfile_fde3_f-4a4cb2963d74819199eddd19aec5d416_a904ca587914819196f327f38e7ce27f&account_id=personal
+
+/A3D/janus-triangles.py
+https://chatgpt.com/library?file_id=libfile_fde3_f-f6059388ed448191890cfc3e329900c8_a904ca587914819196f327f38e7ce27f&account_id=personal
+
+/Janus-mesh-study.html
+https://chatgpt.com/library?file_id=libfile_fde3_f-5f6b9fd977bc81918d6683f6edd82e25_a904ca587914819196f327f38e7ce27f&account_id=personal
+
+/Janus-seam-comparison.png
+https://chatgpt.com/library?file_id=libfile_fde3_f-9b9cb2ee23a08191af06c5407f6c3a28_a904ca587914819196f327f38e7ce27f&account_id=personal
+
+/A3D/scanprep_studio-1.2.4.zip
+https://chatgpt.com/library?file_id=libfile_fde3_f-3dfead368668819194f0d1e587c67a7f_a904ca587914819196f327f38e7ce27f&account_id=personal
+
+/A3D/scanprep_studio-1.2.3.zip
+https://chatgpt.com/library?file_id=libfile_fde3_f-fc153fbddc20819196b9d683668342a3_a904ca587914819196f327f38e7ce27f&account_id=personal
+
+/A3D/scanprep_studio-1.2.2.zip
+https://chatgpt.com/library?file_id=libfile_fde3_f-0472727ee56881919f5e58fd67a4e23e_a904ca587914819196f327f38e7ce27f&account_id=personal
+
+/A3D/scanprep_studio-1.2.1.zip
+https://chatgpt.com/library?file_id=libfile_fde3_f-65aa93fd3b748191b4406089cd034766_a904ca587914819196f327f38e7ce27f&account_id=personal
+
+/A3D/scanprep_studio-1.2.0.zip
+https://chatgpt.com/library?file_id=libfile_fde3_f-18ca6a9c032c8191bf103451dc77b3b7_a904ca587914819196f327f38e7ce27f&account_id=personal
+
+/A3D/scanprep_studio-1.1.0.zip
+https://chatgpt.com/library?file_id=libfile_fde3_f-df3bbd5343b08191b953b28ba4be92f7_a904ca587914819196f327f38e7ce27f&account_id=personal
+
+/scanprep_studio-1.0.0.zip
+https://chatgpt.com/library?file_id=libfile_fde3_f-0be949b528b88191992e6efda65a87ea_a904ca587914819196f327f38e7ce27f&account_id=personal
+
+/scanprep_denoise-1.0.0.zip
+https://chatgpt.com/library?file_id=libfile_fde3_f-21178f4ce2c08191bf6fb3215676f647_a904ca587914819196f327f38e7ce27f&account_id=personal
+
+
+[15]  Runnable Blender smoke test
+=================================
+
+Copy just the text between the markers into smoke.py using a plain text editor.
+Preserve Python indentation. The section 13 command assumes the ZIP has been installed
+as an extension in user_default. Run this script only in a separate Blender background
+process. It resets the current in-memory scene twice, creates temporary files and
+deletes those test files on completion. A pass ends with SCANPREP SMOKE PASS.
+This version exercises WebP at 90 and 100, checks the stored format and compares
+the packed and exported bytes. Remove the two marked assignments for a PNG run.
+
+BEGIN smoke.py
+import json, tempfile
+from pathlib import Path
+import bpy
+
+bpy.ops.wm.read_factory_settings(use_empty=True)
+module = "bl_ext.user_default.scanprep_studio"
+assert bpy.ops.preferences.addon_enable(module=module) == {'FINISHED'}
+ops = bpy.ops.object
+ctx = bpy.context
+bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=3)
+assert ops.scanprep_clean() == {'FINISHED'}
+master = ctx.object
+assert master.get('sp_master')
+master.name = "ScanA"
+assert ops.scanprep_preview() == {'FINISHED'}
+assert 'scanprep_denoise_delta' in master.data.attributes
+master.scanprep_render.target = 160
+cfg = master.scanprep_bake
+cfg.generate = cfg.new_uv = cfg.enable = True
+cfg.color_resolution, cfg.resolution = '1024', '512'
+# Remove the following two assignments to check the legacy PNG defaults.
+cfg.color_format, cfg.normal_format = 'WEBP', 'WEBP'
+cfg.color_quality, cfg.normal_quality = 90, 100
+webp = (cfg.color_format == cfg.normal_format == 'WEBP')
+assert ops.scanprep_create_render() == {'FINISHED'}
+obj = ctx.object
+assert obj.get('sp_baked') and obj.get('sp_bake_color')
+assert len(obj.data.uv_layers) == 1 and not obj.modifiers
+live, = [x for x in ctx.scene.objects if x.get('sp_render')]
+assert live.scanprep_render.source == master
+assert [m.type for m in live.modifiers] == ['DECIMATE', 'DATA_TRANSFER']
+assert ops.scanprep_back_to_live() == {'FINISHED'}
+assert ctx.object == live and ops.scanprep_validate() == {'FINISHED'}
+live.name = "ChangedName"
+obj.name = "Delivery"
+with tempfile.TemporaryDirectory() as root:
+    blend = str(Path(root) / 'test.blend')
+    bpy.ops.wm.save_as_mainfile(filepath=blend)
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    assert bpy.ops.preferences.addon_enable(module=module) == {'FINISHED'}
+    with bpy.data.libraries.load(blend, link=False) as (src, dst):
+        dst.objects = ['Delivery']
+    final = dst.objects[0]
+    ctx.scene.collection.objects.link(final)
+    ctx.view_layer.objects.active = final
+    final.select_set(True)
+    assert len(bpy.data.objects) == 1 and final.get('sp_baked')
+    nodes = final.material_slots[0].material.node_tree.nodes
+    maps = {n.get('scanprep_bake_node'): n.image for n in nodes
+            if n.type == 'TEX_IMAGE'}
+    for role, size in [('base_color', 1024), ('image', 512)]:
+        assert maps[role].packed_file and maps[role].size[:] == (size, size)
+        if webp:
+            im = maps[role]
+            assert im.packed_file.data[8:12] == b'WEBP'
+            assert not im.filepath and not im.packed_files[0].filepath
+            assert im.source == 'FILE' and not im.is_dirty
+            assert im.colorspace_settings.name == ('sRGB' if role == 'base_color' else 'Non-Color')
+    for enabled in [True, False]:
+        if not enabled:
+            assert ops.scanprep_toggle_map() == {'FINISHED'}
+        dest = Path(root) / ('on.gltf' if enabled else 'off.gltf')
+        bpy.ops.export_scene.gltf(
+            filepath=str(dest), export_format='GLTF_SEPARATE',
+            use_selection=True, export_tangents=enabled,
+            export_image_format='AUTO', export_animations=False)
+        doc = json.loads(dest.read_text(encoding='utf-8'))
+        mat = doc['materials'][0]
+        assert ('normalTexture' in mat) == enabled
+        assert 'baseColorTexture' in mat['pbrMetallicRoughness']
+        assert len(doc['images']) == 1 + int(enabled)
+        attrs = doc['meshes'][0]['primitives'][0]['attributes']
+        assert 'TEXCOORD_0' in attrs and 'TEXCOORD_1' not in attrs
+        if enabled:
+            assert 'TANGENT' in attrs
+        assert all((dest.parent / i['uri']).is_file() for i in doc['images'])
+        if webp:
+            actual = {(dest.parent / i['uri']).read_bytes() for i in doc['images']}
+            used = ('base_color', 'image') if enabled else ('base_color',)
+            assert actual == {maps[role].packed_file.data for role in used}
+print("SCANPREP SMOKE PASS")
+END smoke.py
+
+End of ScanPrep 1.2.6 handoff.

@@ -2,6 +2,7 @@
 //  Section.h
 //  avara3d
 //
+//  Created by Morgan Davis on 12/27/26.
 //  Copyright © 2026 Morgan K Davis. All rights reserved.
 //
 
@@ -67,9 +68,15 @@ namespace Section {
         static void Draw(Panel& panel);
     };
 
-    /** @brief Platform and display information. */
+    /** @brief Display dimensions and settings. */
+    struct Display {
+        /** @brief Draws viewport size and scale, framebuffer and render sizes, MSAA and VSync. */
+        static void Draw(Panel& panel);
+    };
+
+    /** @brief Platform and graphics device information. */
     struct System {
-        /** @brief Draws graphics device, resolution and presentation settings. */
+        /** @brief Draws platform, architecture, renderer and GPU information. */
         static void Draw(Panel& panel);
     };
 

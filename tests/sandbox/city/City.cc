@@ -1,5 +1,10 @@
+//
 //  City.cc
 //  city
+//
+//  Created by Morgan Davis on 12/27/26.
+//  Copyright © 2026 Morgan K Davis. All rights reserved.
+//
 
 #include "City.h"
 

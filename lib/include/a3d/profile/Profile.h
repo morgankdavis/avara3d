@@ -1,5 +1,5 @@
 //
-//  Profiling.h
+//  Profile.h
 //  avara3d
 //
 //  Created by Morgan Davis on 12/25/25.

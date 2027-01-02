@@ -107,27 +107,29 @@ std::unique_ptr<Scene> App::init() {
         scene->physicsWorld(std::move(physicsWorld));
         scene->inputContext(Window::InputContext());
 
-        /*  root
+        /*  janus.gltf root
                 camera
                 environment
-                    environment.phys
-                        armillary_sphere.phys
-                        evora.phys
+                    armillary_sphere
+                    athlete
                     evora
                     lights
                         ...
-                    lion
+                    environment.phys
+                        armillary_sphere.phys
+                        evora.phys
                 dynamics
-                    dynamics.phys
-                        augustus.phys
-                        diana.phys
-                        teapot.phys
                     augustus
                     diana
                     janus
                     plinth_janus
                     plinth_teapot
                     teapot
+                    dynamics.phys
+                        augustus.phys
+                        diana.phys
+                        janus.phys
+                        teapot.phys
                 transient_assets
                     ball
                     coin
@@ -141,7 +143,7 @@ std::unique_ptr<Scene> App::init() {
         // configure the environment nodes
 
         auto environmentRoot = scene->rootNode()->childNamed("environment");
-        for (const auto hoverIgnoreNode : ConfigureEnvironmentNodes(*environmentRoot)) {
+        for (const auto& hoverIgnoreNode : ConfigureEnvironmentNodes(*environmentRoot)) {
             _pickIgnores.push_back({.node = hoverIgnoreNode, .purposes = PickPurpose::Hover});
         }
 
@@ -175,7 +177,7 @@ std::unique_ptr<Scene> App::init() {
 
         ConfigureTransientsTracker(_transientsTracker);
 
-        // configure the camera controller
+        // configure the camera & camera controller
 
         _cameraNode = scene->rootNode()->childNamed("camera");
         _cameraNode->camera()->contrast(0.75f);
@@ -671,17 +673,17 @@ namespace {
 
     Ground CreateGround() {
 
-        auto gridMinor = Ground::Procedural::GridComponent {.color = Color {0.1f},
-                                                            .spacing = 1.0f,
-                                                            .lineWidthPixels = 1.0f,
-                                                            .reliefStrength = -0.125f};
+        auto gridMajor = Ground::Procedural::GridComponent {.color = Color {0.125f},
+                                                    .spacing = 10.0f,
+                                                    .lineWidthPixels = 1.0f,
+                                                    .reliefStrength = -0.125f};
 
-        auto gridMajor = Ground::Procedural::GridComponent {.color = Color {0.15f},
-                                                            .spacing = 10.0f,
-                                                            .lineWidthPixels = 1.0f,
-                                                            .reliefStrength = -0.125f};
+        auto gridMinor = Ground::Procedural::GridComponent {.color = Color {0.07f},
+                                                    .spacing = 1.0f,
+                                                    .lineWidthPixels = 1.0f,
+                                                    .reliefStrength = -0.125f};
 
-        auto grid = Ground::Procedural::Grid {.color = Color {.065f},
+        auto grid = Ground::Procedural::Grid {.color = Color {.035f},
                                               .minor = gridMinor,
                                               .major = gridMajor,
                                               .specularIntensity = 0.05f,
@@ -702,7 +704,8 @@ namespace {
 
     Atmosphere CreateAtmosphere() {
 
-        auto atmosphericHaze = Atmosphere::Haze {.color = {0.04f, 0.0425f, 0.045f, 0.05f}, .density = 0.5f};
+        // auto atmosphericHaze = Atmosphere::Haze {.color = {0.04f, 0.0425f, 0.045f, 0.05f}, .density = 0.5f};
+        auto atmosphericHaze = Atmosphere::Haze {.color = {0.035f, 0.0375f, 0.04f, 0.05f}, .density = 0.5f};
 
         auto limbGlow = Atmosphere::LimbGlow {.color = {0.20f, 0.28f, 0.48f, 0.04f}, .intensity = 0.1f};
 
@@ -720,7 +723,7 @@ namespace {
         world->surface(SphereSurface {.center = {0.0f, -5000.0f, 0.0f}, .radius = 5000.0f});
         world->ground(ground);
         world->atmosphere(atmosphere);
-        world->fog(Fog{.color = {0.02f, 0.0225f, 0.025f, 0.005f}});
+        world->fog(Fog {.color = {0.02f, 0.0225f, 0.025f, 0.005f}});
 
         return world;
     }
@@ -780,15 +783,18 @@ namespace {
         root.childNamed("dynamics.phys")->hidden(true);
 
         if (auto node = root.childNamed("janus")) {
+            if (auto physNode = root.childNamed("janus.phys", true)) {
 
-            auto body = PhysicsBody::DynamicBody();
+                auto shape = PhysicsShape::ConcavePolyhedronShape(physNode->mesh());
+                auto body = PhysicsBody::DynamicBody(shape);
 
-            body->mass(40.0f);
-            body->friction(STONE_FRICTION);
-            body->restitution(STONE_RESTITUTION);
-            body->angularSleepingThreshold(0.25f);
+                body->mass(40.0f);
+                body->friction(STONE_FRICTION);
+                body->restitution(STONE_RESTITUTION);
+                body->angularSleepingThreshold(0.25f);
 
-            node->physicsBody(std::move(body));
+                node->physicsBody(std::move(body));
+            }
         }
 
         if (auto node = root.childNamed("plinth_janus")) {
@@ -804,53 +810,56 @@ namespace {
         }
 
         if (auto node = root.childNamed("diana")) {
+            if (auto physNode = root.childNamed("diana.phys", true)) {
 
-            auto physNode = root.childNamed("diana.phys", true);
-            auto shape = PhysicsShape::ConcavePolyhedronShape(physNode->mesh());
-            auto body = PhysicsBody::DynamicBody(shape);
+                auto shape = PhysicsShape::ConcavePolyhedronShape(physNode->mesh());
+                auto body = PhysicsBody::DynamicBody(shape);
 
-            body->mass(100.0f);
-            body->friction(STONE_FRICTION);
-            body->restitution(STONE_RESTITUTION);
-            body->angularSleepingThreshold(0.25f);
+                body->mass(100.0f);
+                body->friction(STONE_FRICTION);
+                body->restitution(STONE_RESTITUTION);
+                body->angularSleepingThreshold(0.25f);
 
-            auto extent = node->mesh()->localExtent();
-            body->centerOfMass(body->centerOfMass() + extent * vec3 {0.0f, 0.0f, -0.025f});
+                auto extent = node->mesh()->localExtent();
+                body->centerOfMass(body->centerOfMass() + extent * vec3 {0.0f, 0.0f, -0.025f});
 
-            node->physicsBody(std::move(body));
+                node->physicsBody(std::move(body));
+            }
         }
 
         if (auto node = root.childNamed("augustus")) {
+            if (auto physNode = root.childNamed("augustus.phys", true)) {
 
-            auto physNode = root.childNamed("augustus.phys", true);
-            auto shape = PhysicsShape::ConcavePolyhedronShape(physNode->mesh());
-            auto body = PhysicsBody::DynamicBody(shape);
+                auto shape = PhysicsShape::ConcavePolyhedronShape(physNode->mesh());
+                auto body = PhysicsBody::DynamicBody(shape);
 
-            body->mass(120.0f);
-            body->friction(STONE_FRICTION);
-            body->restitution(STONE_RESTITUTION);
-            body->angularSleepingThreshold(0.25f);
+                body->mass(120.0f);
+                body->friction(STONE_FRICTION);
+                body->restitution(STONE_RESTITUTION);
+                body->angularSleepingThreshold(0.25f);
 
-            auto extent = node->mesh()->localExtent();
-            body->centerOfMass(body->centerOfMass() + extent * vec3 {0.1f, 0.05f, -0.15f});
+                auto extent = node->mesh()->localExtent();
+                body->centerOfMass(body->centerOfMass() + extent * vec3 {0.1f, 0.05f, -0.15f});
 
-            node->physicsBody(std::move(body));
+                node->physicsBody(std::move(body));
+            }
         }
 
         if (auto node = root.childNamed("teapot")) {
+            if (auto physNode = root.childNamed("teapot.phys", true)) {
 
-            auto physNode = root.childNamed("teapot.phys", true);
-            auto shape = PhysicsShape::ConcavePolyhedronShape(physNode->mesh());
-            auto body = PhysicsBody::DynamicBody(shape);
+                auto shape = PhysicsShape::ConcavePolyhedronShape(physNode->mesh());
+                auto body = PhysicsBody::DynamicBody(shape);
 
-            body->mass(15.0f);
-            body->friction(0.5f);
-            body->restitution(0.2f);
-            body->rollingFriction(0.05f);
-            body->spinningFriction(0.05f);
-            body->angularSleepingThreshold(0.25f);
+                body->mass(15.0f);
+                body->friction(0.5f);
+                body->restitution(0.2f);
+                body->rollingFriction(0.05f);
+                body->spinningFriction(0.05f);
+                body->angularSleepingThreshold(0.25f);
 
-            node->physicsBody(std::move(body));
+                node->physicsBody(std::move(body));
+            }
         }
 
         if (auto node = root.childNamed("plinth_teapot")) {

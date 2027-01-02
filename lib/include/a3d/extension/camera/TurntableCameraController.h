@@ -239,10 +239,10 @@ private:
     bool       _orbitButtonActive;
     bool       _orbitButtonDragging;
     DragMode   _orbitButtonDragMode;
-    math::vec2 _orbitButtonPressPosition;
+    math::vec2 _orbitButtonPendingDelta;
     bool       _panButtonActive;
     bool       _panButtonDragging;
-    math::vec2 _panButtonPressPosition;
+    math::vec2 _panButtonPendingDelta;
 };
 
 } // namespace a3d::ext

@@ -2,6 +2,7 @@
 //  Section.cc
 //  avara3d
 //
+//  Created by Morgan Davis on 12/27/26.
 //  Copyright © 2026 Morgan K Davis. All rights reserved.
 //
 
@@ -69,6 +70,10 @@ namespace {
             return std::format("{}:{:02}", elapsed / 60, elapsed % 60);
         }
         return std::format("{}:{:02}:{:02}", elapsed / 3600, elapsed / 60 % 60, elapsed % 60);
+    }
+
+    string FormatDimensions(math::uvec2 dimensions) {
+        return std::format("{}×{}", dimensions.x, dimensions.y);
     }
 
     string FormatViewportScale(const DisplayStats& stats) {
@@ -301,11 +306,21 @@ void Section::Scene::Draw(Panel& panel) {
     panel.value("cameras", FormatCount(stats.cameras));
 }
 
+void Section::Display::Draw(Panel& panel) {
+
+    const auto& stats = StatsPanelData::Current().stats().display;
+
+    panel.value("viewport", FormatDimensions(stats.viewportSize));
+    panel.wrappedValue("viewport scale", FormatViewportScale(stats));
+    panel.value("framebuffer", FormatDimensions(stats.framebufferSize));
+    panel.value("render size", FormatDimensions(stats.renderSize));
+    panel.value("msaa", stats.msaaSamples > 1 ? std::format("{}x", stats.msaaSamples) : "off");
+    panel.value("vsync", stats.vSyncEnabled ? "on" : "off");
+}
+
 void Section::System::Draw(Panel& panel) {
 
-    auto&       data = StatsPanelData::Current();
-    const auto& stats = data.stats().display;
-    const auto  info = data.world().rendererInfo().value_or(RendererInfo {});
+    const auto info = StatsPanelData::Current().world().rendererInfo().value_or(RendererInfo {});
 
     const auto field = [&](string_view label, string_view value) {
         panel.wrappedValue(label, value.empty() ? "unavailable" : value);
@@ -320,17 +335,6 @@ void Section::System::Draw(Panel& panel) {
         gpu = gpu.substr(0, gpu.rfind(" ("));
     }
     field("gpu", util::string::Lowercase(gpu));
-
-    panel.spacer(STATS_GROUP_GAP);
-    const auto size = [](math::uvec2 dimensions) {
-        return std::format("{}×{}", dimensions.x, dimensions.y);
-    };
-    panel.value("viewport", size(stats.viewportSize));
-    panel.wrappedValue("viewport scale", FormatViewportScale(stats));
-    panel.value("framebuffer", size(stats.framebufferSize));
-    panel.value("render size", size(stats.renderSize));
-    panel.value("msaa", stats.msaaSamples > 1 ? std::format("{}x", stats.msaaSamples) : "off");
-    panel.value("vsync", stats.vSyncEnabled ? "on" : "off");
 }
 
 void Section::Debug::Draw(Panel& panel) {
@@ -422,6 +426,9 @@ void StatsPanelData::drawContents(Panel& panel) {
                 draw("scene", FormatCount(nodes) + (nodes == 1 ? " node" : " nodes"), Section::Scene::Draw);
                 break;
             }
+            case Kind::Display:
+                draw("display", FormatDimensions(frame.display.renderSize), Section::Display::Draw);
+                break;
             case Kind::System:
                 draw("system", env::platformName, Section::System::Draw);
                 break;

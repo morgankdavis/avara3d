@@ -447,9 +447,12 @@ void Window::cursorCaptured(bool captured) {
     if (captureChanged && _inputContext) {
         _inputContext->rebaseMouseMotion();
     }
-    if (captureChanged && !captured && _highDPIEnabled && UsesPixelCoordinates()) {
+#if !defined(A3D_WEB)
+    // the next press can arrive before GLFW reports any motion at the restored cursor position
+    if (captureChanged && !captured) {
         refreshCursorPosition();
     }
+#endif
 }
 
 bool Window::cursorHidden() const {
@@ -633,6 +636,12 @@ void Window::GLFWCursorPositionCallback(GLFWwindow* glfwWindow, double xPos, dou
     auto window = WindowFromGLFWwindow(glfwWindow);
 
 #if defined(A3D_WEB)
+    // Browser unlock is asynchronous. Ignore late virtual motion so the restored
+    // cursor position becomes the first sample after rebaseMouseMotion().
+    if (!window->cursorCaptured() && glfwGetInputMode(glfwWindow, GLFW_CURSOR) == GLFW_CURSOR_DISABLED) {
+        return;
+    }
+
     // with automatic resizing, GLFW cursor positions are already in logical window coordinates.
     // a fixed-size canvas can still be scaled independently by CSS.
     if (!window->_canvasAutoResizeEnabled) {

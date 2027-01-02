@@ -2,7 +2,7 @@
 //  PointLight.cc
 //  avara3d
 //
-//  Created by Morgan Davis on 7/31/2024.
+//  Created by Morgan Davis on 7/31/24.
 //  Copyright © 2026 Morgan K Davis. All rights reserved.
 //
 

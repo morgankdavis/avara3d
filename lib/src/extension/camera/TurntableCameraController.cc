@@ -40,10 +40,10 @@ TurntableCameraController::TurntableCameraController(const Config& config):
     _orbitButtonActive {false},
     _orbitButtonDragging {false},
     _orbitButtonDragMode {DragMode::Orbit},
-    _orbitButtonPressPosition {0.0f},
+    _orbitButtonPendingDelta {0.0f},
     _panButtonActive {false},
     _panButtonDragging {false},
-    _panButtonPressPosition {0.0f} {
+    _panButtonPendingDelta {0.0f} {
 
     this->config(config);
     resolveTarget();
@@ -237,6 +237,9 @@ TurntableCameraController::UpdateResult TurntableCameraController::update(Deskto
         }
     };
 
+    // the press position can still be in virtual cursor coordinates after capture ends.
+    // accumulate relative motion starting next update to exclude any pre-press motion.
+
     // orbit button: click candidate / orbit / modified drag
 
     if (input.mouseButtonPressed(_config.controls.orbitButton)) {
@@ -244,7 +247,7 @@ TurntableCameraController::UpdateResult TurntableCameraController::update(Deskto
         _orbitButtonActive = true;
         _orbitButtonDragging = false;
 
-        _orbitButtonPressPosition = position;
+        _orbitButtonPendingDelta = vec2 {0.0f};
 
         if (input.keyDown(_config.controls.dollyModifier)) {
             _orbitButtonDragMode = DragMode::Dolly;
@@ -256,13 +259,12 @@ TurntableCameraController::UpdateResult TurntableCameraController::update(Deskto
             _orbitButtonDragMode = DragMode::Orbit;
         }
     }
-
-    if (_orbitButtonActive && input.mouseButtonDown(_config.controls.orbitButton)) {
+    else if (_orbitButtonActive && input.mouseButtonDown(_config.controls.orbitButton)) {
 
         if (!_orbitButtonDragging) {
 
-            const vec2  totalDelta = position - _orbitButtonPressPosition;
-            const float dragDistance = math::length(totalDelta);
+            _orbitButtonPendingDelta += dragDelta;
+            const float dragDistance = math::length(_orbitButtonPendingDelta);
 
             if (dragDistance > 0.0f && dragDistance >= _config.dragThreshold) {
 
@@ -270,7 +272,7 @@ TurntableCameraController::UpdateResult TurntableCameraController::update(Deskto
 
                 // apply the entire displacement from the original press so
                 // crossing the threshold doesn't discard the first few pixels
-                applyDrag(_orbitButtonDragMode, totalDelta);
+                applyDrag(_orbitButtonDragMode, _orbitButtonPendingDelta);
             }
         }
         else {
@@ -290,23 +292,20 @@ TurntableCameraController::UpdateResult TurntableCameraController::update(Deskto
         _orbitButtonDragging = false;
     }
 
-    // dedicated pan button
-
     // dedicated pan button: click candidate / pan
 
     if (input.mouseButtonPressed(_config.controls.panButton)) {
 
         _panButtonActive = true;
         _panButtonDragging = false;
-        _panButtonPressPosition = position;
+        _panButtonPendingDelta = vec2 {0.0f};
     }
-
-    if (_panButtonActive && input.mouseButtonDown(_config.controls.panButton)) {
+    else if (_panButtonActive && input.mouseButtonDown(_config.controls.panButton)) {
 
         if (!_panButtonDragging) {
 
-            const vec2  totalDelta = position - _panButtonPressPosition;
-            const float dragDistance = math::length(totalDelta);
+            _panButtonPendingDelta += dragDelta;
+            const float dragDistance = math::length(_panButtonPendingDelta);
 
             if (dragDistance > 0.0f && dragDistance >= _config.dragThreshold) {
 
@@ -314,7 +313,7 @@ TurntableCameraController::UpdateResult TurntableCameraController::update(Deskto
 
                 // apply the entire displacement from the original press so
                 // crossing the threshold doesn't discard the first few pixels
-                pan(totalDelta);
+                pan(_panButtonPendingDelta);
             }
         }
         else {

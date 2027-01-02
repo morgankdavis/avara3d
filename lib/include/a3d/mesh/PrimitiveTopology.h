@@ -2,7 +2,7 @@
 //  PrimitiveTopology.h
 //  avara3d
 //
-//  Created by Morgan Davis on 1/7/2026.
+//  Created by Morgan Davis on 1/7/26.
 //  Copyright © 2026 Morgan K Davis. All rights reserved.
 //
 

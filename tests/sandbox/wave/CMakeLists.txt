@@ -1,4 +1,4 @@
-# Stage only the models this sandbox uses. Keep a single source copy in rigidbody.
+# stage only the models this sandbox uses. keep a single source copy in rigidbody.
 set(model_dir "${CMAKE_CURRENT_SOURCE_DIR}/../rigidbody/data/models")
 set(data_dir "${CMAKE_CURRENT_BINARY_DIR}/data")
 foreach (model rubber_duck apple_lod orange_lod banana_lod pear_lod pineapple_lod)

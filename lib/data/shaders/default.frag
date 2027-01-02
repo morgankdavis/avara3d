@@ -49,6 +49,11 @@ void main() {
         }
 
         vec3 surfaceNormalEye = normalize(frag_vertNorm_eye);
+        // reverse normals on back faces of double-sided materials
+        if (!gl_FrontFacing) {
+            surfaceNormalEye = -surfaceNormalEye;
+        }
+
         fragColor.rgb = CalcAmbientLighting(Ka.rgb);
         fragColor.rgb += CalcDirectionalLighting(Kd.rgb, Ks.rgb, frag_vertPos_eye, surfaceNormalEye,
             specularExponent);
