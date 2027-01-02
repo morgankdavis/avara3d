@@ -64,12 +64,18 @@ function(a3d_add_program TARGET_NAME)
 		set(PROGRAM_INSTALL_DESTINATION
 				"${ARG_INSTALL_DESTINATION}/${PROGRAM_NAME}")
 
-		# Installs the primary output:
-		#   Debug web:   program/program.html
-		#   Release web: program/program.js
-		#   Native:      program/program executable
+		# installs the primary output:
+		#   Web with launcher: program/program.html
+		#   Embedded web:      program/program.js
+		#   Native:            program/program executable
 		install(TARGETS ${TARGET_NAME}
 				DESTINATION "${PROGRAM_INSTALL_DESTINATION}")
+
+		if (A3D_WINDOWS AND MSVC)
+			install(FILES "$<TARGET_PDB_FILE:${TARGET_NAME}>"
+					DESTINATION "${PROGRAM_INSTALL_DESTINATION}"
+					CONFIGURATIONS RelWithDebInfo)
+		endif ()
 
 		a3d_install_emscripten_outputs(
 				${TARGET_NAME}
