@@ -8,8 +8,8 @@ Avara3D combines real-time rendering, rigid-body physics, and fixed-step simulat
 
 - A scene-oriented C++20 API
 - Fixed-step simulation with pause, single-step, and bounded catch-up
-- Rigid-body simulation via Bullet Physics with static, dynamic, and kinematic bodies and reusable collision shapes
-- OpenGL / WebGL rendering pipeline divided into scene gathering, render packetization, and backend execution
+- Rigid-body simulation via Bullet Physics with static, dynamic, and kinematic bodies, reusable collision shapes, and convex decomposition
+- OpenGL / WebGL rendering pipeline divided into scene gathering, pass assembly and sorting, resource resolution, and backend execution
 - Separate subsystems for simulation, physics, rendering, input, and tooling
 - Native Linux, macOS, and Windows targets plus WebAssembly browser builds
 - Built-in runtime statistics with CPU/GPU timings, rendering and physics metrics, GPU resource usage, and interactive
